@@ -60,3 +60,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0051](0051-kolla-toolchain.md) | Kolla-Ansible's toolchain: a stable/2026.1 commit, the repository's Python, its own collections | accepted |
 | [0052](0052-kolla-passwords-in-openbao.md) | Kolla's passwords in OpenBao KV v2, on the bastion only in RAM during a run | accepted |
 | [0053](0053-openstack-api-tls-and-vips.md) | TLS of the OpenStack APIs from OpenBao's PKI, on two VIPs | accepted |
+| [0054](0054-first-openstack-deployment.md) | The first OpenStack deployment: services, memory tuning, tenant MTU, software sources | accepted |
