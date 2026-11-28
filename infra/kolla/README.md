@@ -12,8 +12,8 @@ run on the bastion as `akasha` from this folder. The toolchain is in
 ansible.cfg                Kolla's Ansible settings and collections path
 collections/requirements.yml
 globals.yml
-globals.d/                 one file per topic (network, TLS, services, tuning)
-config/                    service overrides (galera.cnf, nova/nova-compute.conf, …)
+globals.d/                 one file per topic: 10-network, 20-tls, 30-services, 40-tuning, 50-docker
+config/                    service overrides merged into Kolla's (galera.cnf, neutron.conf, neutron/ml2_conf.ini)
 multinode                  V1b inventory: 1 controller + 2 computes, 3 OVN gateway chassis
 ```
 
@@ -31,3 +31,8 @@ run `kolla-ansible` with `--diff`: it prints the files it copies, keys and passw
 own test CA and unencrypted keys.
 
 Reference snippets: [research/03](../../docs/research/03-kolla-2026.1-findings.md).
+
+The first deployment ([ADR-0054](../../docs/adr/0054-first-openstack-deployment.md)): which
+services run, the memory tuning, tenant MTU 1500 on the jumbo underlay, Docker pinned; the
+commands are in runbook `openstack-deploy.md`. Never run `kolla-ansible post-deploy`: `read`
+writes the admin's `clouds.yaml` to the tmpfs instead.

@@ -164,6 +164,9 @@ live in OpenBao at `kv/kolla/passwords/<name>`, the certificate and its key at
 `kv/kolla/tls/haproxy`. On the bastion they exist only while Kolla runs, on the tmpfs without
 swap `/run/akasha-kolla` (role `bastion_kolla_passwords`, tag `kolla_passwords`):
 * the copy `passwords.yml`, with `infra/kolla/passwords.yml` a link to it;
+* `clouds.yaml`, the admin's credentials for the `openstack` CLI (ADR-0054), instead of Kolla's
+  `post-deploy`, which would write them to the disk:
+  `export OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-internal`;
 * `certificates/`, Kolla's `kolla_certificates_dir`: `haproxy.pem` and `haproxy-internal.pem`
   (the certificate, the intermediate and the key), `proxysql-cert.pem`, `proxysql-key.pem` and
   `proxysql-ca.pem` (MariaDB's TLS), and `ca/akasha-root-ca.crt`;
@@ -185,6 +188,7 @@ mise exec -- uv run --locked --quiet python infra/opentofu/scripts/tofu_passphra
   | ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.10 'sudo -iu akasha akasha-kolla-passwords read'
 # WARNING: 'docker_registry_password' not found in Vault    (Kolla leaves it empty on purpose)
 # read: 107 passwords; the APIs' certificate valid until <date> (<n> days)
+# wrote /run/akasha-kolla/clouds.yaml: export OS_CLIENT_CONFIG_FILE=… OS_CLOUD=kolla-admin-internal
 # linked /home/akasha/akasha/infra/kolla/passwords.yml; ...
 ```
 
@@ -214,9 +218,9 @@ akasha-kolla-passwords clean        # when done; a timer removes files older tha
   `infra/kolla/passwords.yml`**: they replace the link with a plain file, and the 107 passwords
   land on the bastion's disk. `read` and `init` then refuse; `clean` removes it, but its blocks
   may remain.
-* **Not yet**, because they write secrets outside the tmpfs:
-  * `post-deploy`: the admin's credentials in `infra/kolla`; where they live is decided in
-    P2 step 5;
+* **Never, or not yet**, because they write secrets outside the tmpfs:
+  * `post-deploy`, never: the admin's credentials in `infra/kolla`, on the disk; `read` writes
+    `clouds.yaml` to the tmpfs instead (ADR-0054);
   * `certificates`, never: its own test CA and private keys without a passphrase; the APIs'
     certificate comes from OpenBao's PKI (ADR-0053);
   * `octavia-certificates`: keys in `infra/kolla/octavia-certificates/` and

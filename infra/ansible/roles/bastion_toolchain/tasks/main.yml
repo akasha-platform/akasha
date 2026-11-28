@@ -101,10 +101,11 @@
       changed_when: >-
         'installed 0 tools' not in (bastion_toolchain_mise_install.stdout ~ bastion_toolchain_mise_install.stderr)
 
-    # The default group and the group kolla (Kolla-Ansible, ADR-0051), which only the bastion
-    # installs.
+    # The default group and the groups kolla (Kolla-Ansible, ADR-0051) and openstack (the
+    # openstack CLI, ADR-0054), which only the bastion installs. uv sync removes what the
+    # groups it is given do not hold: always both.
     - name: Install the Python tools pinned in uv.lock
-      ansible.builtin.command: mise exec -- uv sync --locked --group kolla
+      ansible.builtin.command: mise exec -- uv sync --locked --group kolla --group openstack
       args:
         chdir: "{{ bastion_toolchain_repo_dir }}"
       register: bastion_toolchain_uv_sync
@@ -164,12 +165,15 @@
     # Nothing in mise.lock is missing, and the virtual environment matches uv.lock.
     missing=$(mise ls --missing)
     echo "mise_missing=$(printf '%s' "$missing" | grep -c . || true)"
-    if mise exec -- uv sync --locked --group kolla --check >/dev/null 2>&1; then echo uv_synced=yes; fi
+    if mise exec -- uv sync --locked --group kolla --group openstack --check >/dev/null 2>&1; then
+      echo uv_synced=yes
+    fi
     # For information: the versions in use.
     echo "tofu=$(mise exec -- tofu version | awk 'NR == 1 { print $2 }')"
     echo "uv=$(mise exec -- uv --version | awk '{ print $2 }')"
     echo "ansible=$(mise exec -- uv run --locked ansible --version | awk 'NR == 1 { print $3 }' | tr -d ']')"
     echo "kolla=$(mise exec -- uv run --locked kolla-ansible --version | awk '{ print $2 }')"
+    echo "openstack=$(mise exec -- uv run --locked openstack --version 2>&1 | awk '{ print $2 }')"
     echo "commit=$(git rev-parse HEAD)"
     # Tracked files only: untracked files never stop the checkout (force: false ignores them).
     status=$(git status --porcelain --untracked-files=no)

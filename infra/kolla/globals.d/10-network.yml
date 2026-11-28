@@ -1,6 +1,6 @@
 ---
-# Networking (ADR-0006, ADR-0041, ADR-0053). Still open, for a later step: the tenant MTU (B2,
-# step 5).
+# Networking (ADR-0006, ADR-0041, ADR-0053). The tenant MTU (ADR-0054) is set in
+# config/neutron.conf and config/neutron/ml2_conf.ini: Kolla has no variable for it.
 
 # The three NICs, named alike on every node by cloud-init (ADR-0041):
 # mgmt on br-mgmt (10.10.0.x): management and the OpenStack APIs;
@@ -12,6 +12,9 @@ neutron_external_interface: "ext"
 
 # OVN, not Kolla's default openvswitch agent (ADR-0006).
 neutron_plugin_agent: "ovn"
+# Distributed floating IPs (ADR-0006): a floating IP's traffic leaves from the compute that runs
+# the instance, through its ext NIC, not through a gateway chassis (Kolla's default: false).
+neutron_ovn_distributed_fip: true
 
 # Two VIPs on mgmt, held by keepalived on os-ctl01 (ADR-0053). Their names are in the lab's DNS
 # (role router_dns) and in the APIs' certificate: endpoints use the names, never the addresses.

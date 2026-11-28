@@ -1,0 +1,18 @@
+---
+# Services of the first deployment (ADR-0054). Kolla's defaults: group_vars/all/ of the pinned
+# commit. Keystone, Glance (file back end), Nova, Placement and Neutron (OVN, globals.d/
+# 10-network.yml) stay on by default; ProxySQL and HAProxy follow MariaDB and the VIPs.
+
+# Off: memory on an 8 GB controller (ADR-0030); decided again after step 6's measurement.
+enable_heat: false
+enable_fluentd: false
+enable_horizon: false
+
+# Cinder with the LVM back end on os-ctl01 (group storage): the volume group cinder-volumes
+# on the raw disk lv_cinder, created by the role os_node_prep (playbook openstack-nodes.yml).
+# Volumes are exported with tgtadm (Kolla's default on Debian).
+enable_cinder: true
+enable_cinder_backend_lvm: true
+cinder_volume_group: "cinder-volumes"
+# Follows enable_cinder by default, with a Ceph driver: no backup back end in the lab.
+enable_cinder_backup: false

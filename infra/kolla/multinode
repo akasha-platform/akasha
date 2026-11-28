@@ -1,8 +1,8 @@
 # Kolla-Ansible's inventory of layout V1b (ADR-0006, ADR-0051): one controller, two computes.
 # Copied from ansible/inventory/multinode of kolla-ansible at the pinned commit
-# d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe (stable/2026.1); only the groups above
-# [baremetal:children] are changed. On a bump, diff the rest with the new commit's sample.
-# Which of the nodes act as OVN gateway chassis is decided in P2 step 5.
+# d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe (stable/2026.1). Changed: the groups above
+# [baremetal:children], and [ovn-controller-network] (three gateway chassis, ADR-0006,
+# ADR-0054). On a bump, diff the rest with the new commit's sample and keep these changes.
 [control]
 os-ctl01        ansible_host=10.10.0.11
 
@@ -585,8 +585,12 @@ ovn-controller-network
 [ovn-controller-compute:children]
 compute
 
-[ovn-controller-network:children]
-network
+# Three OVN gateway chassis (ADR-0006, V1b): the controller and both computes, not only the
+# group network.
+[ovn-controller-network]
+os-ctl01
+os-cmp01
+os-cmp02
 
 [ovn-database:children]
 control

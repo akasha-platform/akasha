@@ -1,7 +1,7 @@
 ---
 # OpenStack nodes (ADR-0041): VM base, router client, trust in OpenBao's SSH user CA (ADR-0050),
-# read-only node checks. Kolla-Ansible configures them in P2; their host firewall is designed
-# then too.
+# read-only node checks, and what Kolla-Ansible needs before its bootstrap-servers (ADR-0054):
+# Docker's pins, Cinder's volume group. Kolla-Ansible configures the rest.
 # No -K: the VMs' default user has passwordless sudo (ADR-0035). Always dry-run first; vm_base
 # needs the private file:
 #   uv run ansible-playbook playbooks/openstack-nodes.yml --check --diff -e @~/akasha-private/lab_vms.yml
@@ -33,3 +33,5 @@
           debian: [os-node]
     - role: os_node
       tags: [node]
+    - role: os_node_prep
+      tags: [prep]

@@ -1,0 +1,6 @@
+---
+# Docker CE on the nodes (ADR-0054): from Docker's repository, as Kolla installs it, pinned to a
+# version past the release cooldown (ADR-0022). Kolla pins only docker-ce; the role os_node_prep
+# pins docker-ce-cli, docker-ce-rootless-extras and containerd.io to the same release. Change
+# them together, on purpose, after the cooldown.
+docker_apt_package_pin: "5:29.10.0-1~debian.13~trixie"
