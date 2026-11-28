@@ -90,8 +90,8 @@ one worker per API, no Heat, no fluentd, no `cinder_backup`, Galera buffer pool 
 RabbitMQ absolute memory watermark, `reserved_host_memory_mb` set from measurements
 (expected ~1.8–2.6 GB per compute). Kolla's Prometheus is enabled explicitly (off by default).
 **Risk:** 8 GB is tight for the controller (measured references range from ~10 to ~12.3 GB for
-comparable setups); real usage is measured right after deployment. Tenant MTU (1442 vs ≈ 8942
-with jumbo frames on `br-tun`) is still open.
+comparable setups); real usage is measured right after deployment. Tenant networks get MTU
+1500 over the jumbo underlay `br-tun` ([ADR-0054](../adr/0054-first-openstack-deployment.md)).
 Passwords and TLS material come from OpenBao. Details: [ADR-0004](../adr/0004-kolla-ansible-2026-1.md),
 [ADR-0006](../adr/0006-openstack-topology-v1b.md), [research note](../research/03-kolla-2026.1-findings.md).
 
