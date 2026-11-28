@@ -40,3 +40,12 @@ bastion_kolla_passwords_tls_min_days: 7
 # The trust anchor of the checks, and the CA given to Kolla's containers: the root-owned copy
 # the role lab_trust installs, not the toolchain user's checkout, which that user can change.
 bastion_kolla_passwords_root_ca: /usr/local/share/ca-certificates/akasha-root-ca.crt
+
+# The admin's clouds.yaml that `read` writes on the tmpfs instead of Kolla's post-deploy, which
+# would write it to the disk (ADR-0054). The same four clouds as Kolla's template
+# (ansible/templates/clouds.yaml.j2): kolla-admin, kolla-admin-system and their -internal
+# variants. Keystone's URLs follow the VIPs' names (infra/kolla/globals.d/10-network.yml); the
+# admin user, its project and the region are Kolla's defaults.
+bastion_kolla_passwords_keystone_public_url: https://api.akasha.internal:5000
+bastion_kolla_passwords_keystone_internal_url: https://api-int.akasha.internal:5000
+bastion_kolla_passwords_os_cacert: /etc/ssl/certs/ca-certificates.crt

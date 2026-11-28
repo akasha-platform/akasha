@@ -53,3 +53,6 @@ One runbook per alert or known failure mode, written when the failure mode is in
 * [router.md](router.md) — edge router DNS (Unbound), time (chrony), firewall and forwarding:
   run, check, DNS not answering, add a name, lost time sources, commit-confirmed loading,
   locked out, fake-client test, roll back
+* [openstack-deploy.md](openstack-deploy.md) — OpenStack with Kolla-Ansible: a Kolla session,
+  prepare the nodes (Docker pins, Cinder's volume group), bootstrap, pull and record digests,
+  prechecks, deploy and its checks, smoke test with CirrOS, failure modes

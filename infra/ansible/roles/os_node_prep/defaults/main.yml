@@ -1,0 +1,27 @@
+---
+# What Kolla-Ansible needs on the OpenStack nodes before `bootstrap-servers` (ADR-0054).
+
+# Docker's packages, from Docker's repository, as apt pins (ADR-0022, ADR-0054). Kolla pins
+# docker-ce itself (docker_apt_package_pin in infra/kolla/globals.d/50-docker.yml): its version
+# here is only checked after the install. The others are pinned here, to the same release,
+# past the cooldown. Change them together, on purpose. Versions as Docker's repository for
+# Debian 13 lists them.
+os_node_prep_docker_ce_version: "5:29.10.0-1~debian.13~trixie"
+os_node_prep_docker_pins:
+  docker-ce-cli: "5:29.10.0-1~debian.13~trixie"
+  docker-ce-rootless-extras: "5:29.10.0-1~debian.13~trixie"
+  containerd.io: "2.4.2-4~debian.13~trixie"
+# Recommended by docker-ce-cli, not needed by Kolla: never installed (Pin-Priority -1).
+os_node_prep_docker_blocked:
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Cinder's volume group on the controller's raw disk lv_cinder (ADR-0041), as
+# infra/kolla/globals.d/30-services.yml names it. The role creates it only on a blank disk and
+# only with `-e os_node_prep_cinder_confirm=true`; otherwise it checks and changes nothing.
+os_node_prep_cinder_host: os-ctl01
+# By its serial, so the path written is the disk checked (the role os_node sees it as vdb).
+os_node_prep_cinder_device: /dev/disk/by-id/virtio-lv_cinder
+os_node_prep_cinder_serial: lv_cinder
+os_node_prep_cinder_vg: cinder-volumes
+os_node_prep_cinder_confirm: false

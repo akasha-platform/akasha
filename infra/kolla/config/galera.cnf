@@ -1,0 +1,7 @@
+# MariaDB on the 8 GB controller (ADR-0054, research/03), merged into Kolla's galera.cnf. The
+# values are ESTIMATED and measured in P2 step 6. Kolla's defaults: a buffer pool of 40 % of
+# the host's memory, 10000 connections.
+[mysqld]
+innodb_buffer_pool_size = 512M
+max_connections = 1000
+performance_schema = OFF

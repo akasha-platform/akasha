@@ -1,0 +1,18 @@
+# {{ ansible_managed }}
+# Docker's packages that Kolla-Ansible does not pin (ADR-0054); Kolla pins docker-ce in
+# /etc/apt/preferences.d/docker. Priority 1000: apt installs exactly these versions, even to
+# go back. If a pinned version leaves the repository, apt installs the newest one without an
+# error: the role os_node_prep checks the installed versions.
+{% for package, version in os_node_prep_docker_pins | dictsort %}
+
+Package: {{ package }}
+Pin: version {{ version }}
+Pin-Priority: 1000
+{% endfor %}
+{% for package in os_node_prep_docker_blocked | sort %}
+
+# Not needed by Kolla: never installed, even as a recommendation.
+Package: {{ package }}
+Pin: version *
+Pin-Priority: -1
+{% endfor %}

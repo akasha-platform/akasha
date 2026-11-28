@@ -1,0 +1,39 @@
+---
+argument_specs:
+  main:
+    short_description: Prepare the OpenStack nodes for Kolla-Ansible (ADR-0054)
+    description:
+      - Pins Docker's packages that Kolla does not pin, blocks the plugins Kolla does not
+        need, and, once Docker is installed, checks every version (apt silently installs
+        the newest one when a pinned version is gone).
+      - Disables cloud-init after the first boot, so that it never rewrites /etc/hosts again
+        (Kolla's hosts entries; RabbitMQ needs the node's name on its management address).
+      - On the controller (Kolla's group storage), creates Cinder's LVM volume group on the
+        blank raw disk lv_cinder, only with an explicit confirmation; an existing volume group
+        on that disk is left alone.
+    options:
+      os_node_prep_docker_ce_version:
+        type: str
+        description: docker-ce's version, pinned by Kolla; checked after the install.
+      os_node_prep_docker_pins:
+        type: dict
+        description: Package name to exact version, written as apt pins with priority 1000.
+      os_node_prep_docker_blocked:
+        type: list
+        elements: str
+        description: Docker packages never installed (Pin-Priority -1).
+      os_node_prep_cinder_host:
+        type: str
+        description: The node that holds Cinder's volume group (Kolla's group storage).
+      os_node_prep_cinder_device:
+        type: str
+        description: The controller's raw disk for Cinder, as the guest sees it.
+      os_node_prep_cinder_serial:
+        type: str
+        description: The disk's serial, checked before anything is written to it.
+      os_node_prep_cinder_vg:
+        type: str
+        description: The volume group Cinder's LVM back end uses.
+      os_node_prep_cinder_confirm:
+        type: bool
+        description: Allows creating the physical volume and the volume group on a blank disk.

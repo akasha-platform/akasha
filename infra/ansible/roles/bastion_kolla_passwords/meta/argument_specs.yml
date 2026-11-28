@@ -5,7 +5,8 @@ argument_specs:
     description:
       - Mounts a tmpfs without swap for the toolchain user, installs akasha-kolla-passwords
         (init, read, clean) and a timer that removes a copy older than the age limit.
-      - read also writes HAProxy's and ProxySQL's certificate files there, after checking them.
+      - read also writes HAProxy's and ProxySQL's certificate files there, after checking them,
+        and the admin's clouds.yaml (ADR-0054).
     options:
       bastion_kolla_passwords_user:
         type: str
@@ -51,6 +52,15 @@ argument_specs:
       bastion_kolla_passwords_tls_min_days:
         type: int
         description: Days before the certificate's expiry from which read refuses.
+      bastion_kolla_passwords_keystone_public_url:
+        type: str
+        description: Keystone's public URL, in the admin's clouds.yaml.
+      bastion_kolla_passwords_keystone_internal_url:
+        type: str
+        description: Keystone's internal URL, in the admin's clouds.yaml.
+      bastion_kolla_passwords_os_cacert:
+        type: path
+        description: The CA bundle the openstack CLI checks the APIs against.
       bastion_kolla_passwords_root_ca:
         type: path
         description: The lab's root CA, root-owned (role lab_trust); trust anchor of the checks.

@@ -182,6 +182,38 @@ Chosen by the owner on 2026-11-28 (the options in bold). It answers open questio
   * a new Geneve network has MTU 1500, and the external network 1500.
 * **Step 5f:** the smoke test passes, and the instance sees MTU 1500 on its interface.
 
+## Updates
+
+* 2026-11-28, from the code and its independent review (P2 step 5b), with the owner's choices:
+  * **Missing from the configuration until now, decided in ADR-0006:**
+    * `neutron_ovn_distributed_fip: true` (Kolla's default is false);
+    * `[ovn-controller-network]` listing the three nodes (Kolla's sample lists the group
+      `network` only, so `os-ctl01` alone).
+  * **`/etc/hosts`.** The nodes' user-data has `manage_etc_hosts: true`. It wins over the
+    `cloud.cfg.d` file Kolla writes, so at every boot cloud-init would put back
+    `127.0.1.1 <name>` and drop Kolla's entries. RabbitMQ needs the name on the management
+    address. The owner chose to disable cloud-init on the three nodes after the first boot:
+    `/etc/cloud/cloud-init.disabled`, written by `os_node_prep`. A reboot of each node checks
+    that the network and the name hold.
+  * **Docker:**
+    * apt installs the newest version without an error when a pinned version is gone
+      (VERIFIED). So `os_node_prep` checks the installed versions after `bootstrap-servers`
+      and fails otherwise;
+    * `docker-buildx-plugin` and `docker-compose-plugin`, recommended by `docker-ce-cli` and
+      not needed by Kolla, are blocked (Pin-Priority -1);
+    * the pinned versions: `docker-ce`, `docker-ce-cli` and `docker-ce-rootless-extras`
+      `5:29.10.0` (2026-11-18), `containerd.io` `2.4.2-4` (2026-11-16).
+  * **RabbitMQ:** quorum queues' write-ahead log may hold 512 MiB by default, as much as the
+    watermark. It is capped at 64 MiB (`raft.wal_max_size_bytes`).
+  * **What `bootstrap-servers` does on Debian** is less than the Context says:
+    * journald and `ping_group_range` are RedHat only;
+    * libvirt's AppArmor profile is removed on Ubuntu only;
+    * it removes `open-iscsi` (iscsid runs in a container).
+  * **Cinder's disk** is written through `/dev/disk/by-id/virtio-lv_cinder`, the disk the
+    role checks by its serial.
+  * **Smoke test.** With distributed floating IPs, a ping to a floating IP does not cross the
+    Geneve tunnel. The MTU is proved between two instances on the two computes.
+
 ## More Information
 
 * Kolla-Ansible's source at the pinned commit:

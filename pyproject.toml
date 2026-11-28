@@ -23,6 +23,9 @@ dev = [
 # Kolla-Ansible 2026.1, installed on the bastion only: `uv sync --locked --group kolla`
 # (ADR-0051). It uses the dev group's ansible-core (Kolla needs >=2.19,!=2.19.0,<2.21).
 kolla = ["kolla-ansible"]
+# The `openstack` CLI, on the bastion only: `uv sync --locked --group kolla --group openstack`
+# (ADR-0054). Its admin credentials are a clouds.yaml on the tmpfs (akasha-kolla-passwords read).
+openstack = ["python-openstackclient"]
 
 [tool.uv]
 package = false

@@ -1,0 +1,136 @@
+---
+# Before Kolla-Ansible's bootstrap-servers (ADR-0054): cloud-init disabled after the first boot
+# and Docker's pins on every node, Cinder's volume group on the controller. Run again after
+# bootstrap-servers: it then checks the installed Docker versions.
+
+# The nodes' user-data has manage_etc_hosts: true, which wins over Kolla's cloud.cfg.d file:
+# at every boot cloud-init would put back `127.0.1.1 <name>` and drop Kolla's entries, and
+# RabbitMQ needs the name on the management address. The network, the hostname and the keys
+# cloud-init wrote at the first boot stay; a rebuilt VM starts with cloud-init again.
+- name: Disable cloud-init after the first boot
+  ansible.builtin.copy:
+    dest: /etc/cloud/cloud-init.disabled
+    content: "# akasha (ADR-0054): cloud-init ran at the first boot; Ansible and Kolla manage the rest.\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Pin Docker's packages that Kolla does not pin, block the plugins Kolla does not need
+  ansible.builtin.template:
+    src: akasha-docker.pref.j2
+    dest: /etc/apt/preferences.d/akasha-docker
+    owner: root
+    group: root
+    mode: "0644"
+
+# apt installs the newest version without an error when a pinned one is gone: check what is
+# installed. Before bootstrap-servers nothing is, and there is nothing to check.
+- name: Read the installed Docker packages
+  ansible.builtin.shell: |
+    set -uo pipefail
+    for p in docker-ce {{ (os_node_prep_docker_pins.keys() | list + os_node_prep_docker_blocked) | join(' ') }}; do
+      v=$(dpkg-query -W -f '${db:Status-Abbrev} ${Version}' "$p" 2>/dev/null | awk '$1 == "ii" { print $2 }')
+      echo "$p=${v:-absent}"
+    done
+  args:
+    executable: /bin/bash
+  register: os_node_prep_docker
+  changed_when: false
+  check_mode: false
+
+- name: Check that Docker is absent, or exactly the pinned versions without the blocked plugins
+  vars:
+    os_node_prep_docker_expected: >-
+      {% set e = ['docker-ce=' ~ os_node_prep_docker_ce_version] %}
+      {%- for k, v in os_node_prep_docker_pins.items() %}{% set _ = e.append(k ~ '=' ~ v) %}{% endfor %}
+      {%- for k in os_node_prep_docker_blocked %}{% set _ = e.append(k ~ '=absent') %}{% endfor %}
+      {{- e }}
+  ansible.builtin.assert:
+    that:
+      - >-
+        'docker-ce=absent' in os_node_prep_docker.stdout_lines
+        or os_node_prep_docker_expected | difference(os_node_prep_docker.stdout_lines) | length == 0
+    fail_msg: >-
+      Docker is not the pinned versions (a pinned version left Docker's repository?): expected
+      {{ os_node_prep_docker_expected }}, installed {{ os_node_prep_docker.stdout_lines }}.
+    quiet: true
+
+# --- Cinder's volume group, controller only ------------------------------------------------
+
+- name: Prepare Cinder's volume group
+  when: inventory_hostname == os_node_prep_cinder_host
+  block:
+    - name: Install LVM
+      ansible.builtin.apt:
+        name: lvm2
+        state: present
+
+    # The disk must be lv_cinder (its serial), and either blank or already this volume group's
+    # only physical volume. Anything else stops the role before it writes.
+    - name: Read the raw disk and the volume group
+      ansible.builtin.shell: |
+        set -uo pipefail
+        dev={{ os_node_prep_cinder_device }}
+        echo "serial=$(lsblk -dno SERIAL "$dev")"
+        rc=0; probe=$(blkid -p -o export "$dev") || rc=$?
+        echo "blkid_rc=$rc"
+        echo "fstype=$(printf '%s\n' "$probe" | sed -n 's/^TYPE=//p')"
+        echo "pv_vg=$(pvs --noheadings -o vg_name "$dev" 2>/dev/null | tr -d ' ')"
+        echo "vg_pvs=$(vgs --noheadings -o pv_count {{ os_node_prep_cinder_vg }} 2>/dev/null | tr -d ' ')"
+      args:
+        executable: /bin/bash
+      register: os_node_prep_cinder
+      changed_when: false
+      check_mode: false
+
+    - name: Point at the disk's state
+      ansible.builtin.set_fact:
+        os_node_prep_cinder_ready: >-
+          {{ ('pv_vg=' ~ os_node_prep_cinder_vg) in os_node_prep_cinder.stdout_lines
+             and 'vg_pvs=1' in os_node_prep_cinder.stdout_lines }}
+        os_node_prep_cinder_blank: >-
+          {{ 'blkid_rc=2' in os_node_prep_cinder.stdout_lines
+             and 'pv_vg=' in os_node_prep_cinder.stdout_lines
+             and 'vg_pvs=' in os_node_prep_cinder.stdout_lines }}
+
+    - name: Check that the disk is lv_cinder, blank or already Cinder's volume group
+      ansible.builtin.assert:
+        that:
+          - ('serial=' ~ os_node_prep_cinder_serial) in os_node_prep_cinder.stdout_lines
+          - os_node_prep_cinder_ready | bool or os_node_prep_cinder_blank | bool
+        fail_msg: "Nothing was written. {{ os_node_prep_cinder.stdout_lines }}"
+        quiet: true
+
+    - name: Stop unless the creation is confirmed
+      ansible.builtin.assert:
+        that:
+          - os_node_prep_cinder_ready | bool or os_node_prep_cinder_confirm | bool
+        fail_msg: >-
+          {{ os_node_prep_cinder_device }} (serial {{ os_node_prep_cinder_serial }}) is blank.
+          Creating the volume group {{ os_node_prep_cinder_vg }} on it writes to the whole disk:
+          run again with -e os_node_prep_cinder_confirm=true (runbook openstack-deploy.md).
+          Nothing was written.
+        quiet: true
+
+    - name: Create the physical volume and the volume group
+      community.general.lvg:
+        vg: "{{ os_node_prep_cinder_vg }}"
+        pvs: "{{ os_node_prep_cinder_device }}"
+        state: present
+      when: not os_node_prep_cinder_ready | bool
+
+    - name: Read the volume group
+      ansible.builtin.command: vgs --noheadings -o vg_name,pv_count,vg_size --units g {{ os_node_prep_cinder_vg }}
+      register: os_node_prep_cinder_vgs
+      changed_when: false
+      check_mode: false
+      when: not ansible_check_mode
+
+    - name: Check the volume group
+      ansible.builtin.assert:
+        that:
+          - os_node_prep_cinder_vgs.stdout.split()[0] == os_node_prep_cinder_vg
+          - os_node_prep_cinder_vgs.stdout.split()[1] == '1'
+        fail_msg: "{{ os_node_prep_cinder_vgs.stdout }}"
+        quiet: true
+      when: not ansible_check_mode

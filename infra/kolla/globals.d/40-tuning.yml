@@ -1,0 +1,19 @@
+---
+# Memory tuning for an 8 GB controller (ADR-0054, research/03). The values are ESTIMATED and
+# measured in P2 step 6 (open question A2). config/galera.cnf holds MariaDB's part.
+
+# One API worker and one RPC worker per service, instead of min(vCPUs, 5) and min(vCPUs, 3).
+openstack_service_workers: 1
+openstack_service_rpc_workers: 1
+
+# memcached's cache, in MB (Kolla's default: 256).
+memcached_max_memory: "64"
+
+# RabbitMQ blocks publishers above this absolute limit; RabbitMQ advises an absolute value in a
+# container, whose cgroup it may not read right.
+# Kolla 2026.1 uses quorum queues: their write-ahead log may hold up to raft.wal_max_size_bytes
+# in memory (RabbitMQ's default: 512 MiB, as much as the watermark). 64 MiB: written to the
+# disk sooner, enough for the lab's load.
+rabbitmq_extra_config:
+  vm_memory_high_watermark.absolute: "512MiB"
+  raft.wal_max_size_bytes: 67108864
