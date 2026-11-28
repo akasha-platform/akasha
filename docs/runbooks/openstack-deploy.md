@@ -75,7 +75,7 @@ ssh -o LogLevel=error debian@10.10.0.11 'sudo vgs cinder-volumes; sudo pvs'
 
 In a Kolla session: `K bootstrap-servers`. On Debian, Kolla writes its block in `/etc/hosts`
 (and a cloud-init setting that the user-data overrides, hence the step above), installs Docker
-CE from Docker's repository, the user `kolla`, Docker's Python SDK and `kolla.target`, and
+CE from Docker's repository, Docker's Python SDK and `kolla.target`, and
 removes `open-iscsi` (iscsid runs in a container). Then, from the laptop, in `infra/ansible`,
 the role checks the versions apt installed:
 
@@ -83,20 +83,47 @@ the role checks the versions apt installed:
 uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e @~/akasha-private/lab_vms.yml   # changed=0, no failure
 ```
 
-And, from the bastion as `akasha`:
+Kolla works as `debian` (`ansible_user`): it creates no user `kolla` (`create_kolla_user` is
+false). And, from the laptop:
 
 ```bash
-for n in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -o LogLevel=error debian@$n '
-  hostname; getent hosts $(hostname); sudo docker version --format "{{.Server.Version}}"
+for n in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -o BatchMode=yes -o LogLevel=error debian@$n '
+  echo "== $(hostname)"; getent ahostsv4 $(hostname) | awk "{print \$1}" | sort -u
+  grep -c "^127\.0\.1\.1" /etc/hosts; sudo docker version --format "{{.Server.Version}}"
+  sudo cat /etc/docker/daemon.json | tr -d "\n "; echo
   gpg --show-keys --with-colons /etc/apt/keyrings/docker.asc 2>/dev/null | awk -F: "/^fpr/{print \$10; exit}"'; done
-# each node's name on its 10.10.0.x address (never 127.0.1.1); 29.10.0;
-# Docker's key 9DC858229FC7DD38854AE2D88D81803C0EBFCD88
+# the node's own 10.10.0.x address only, as RabbitMQ's precheck asks (getent ahostsv4: getent
+# hosts also lists IPv6 link-local addresses); 0; 29.10.0;
+# "bridge":"none","ip-forward":false,"iptables":false; 9DC858229FC7DD38854AE2D88D81803C0EBFCD88
 ```
 
-**Reboot one node at a time** (`os-cmp02`, then `os-cmp01`, then `os-ctl01`), from the laptop:
-`ssh debian@10.10.0.22 'sudo systemctl reboot'`, wait for SSH, then check that the name still
-resolves to its 10.10.0.x address, the three NICs (`ip -br addr`) and `sudo docker info`
-still work. cloud-init no longer runs; the network it wrote at the first boot stays.
+**Reboot one node at a time** (`os-cmp02`, then `os-cmp01`, then `os-ctl01`), from the laptop.
+`systemctl reboot` returns at once and SSH still answers for a moment: wait for a new
+`boot_id`, never only for SSH. cloud-init no longer runs; the network it wrote at the first
+boot stays (checked on 2026-11-28).
+
+```bash
+check() { ssh -o BatchMode=yes -o LogLevel=error debian@$1 '
+  echo "== $(hostname) booted $(uptime -s)"; cloud-init status 2>/dev/null | head -n 1
+  grep -c "^127\.0\.1\.1" /etc/hosts; getent ahostsv4 $(hostname) | awk "{print \$1}" | sort -u
+  ip -br addr show mgmt; ip -br addr show tun; ip -br link show ext
+  ip -o link show tun | grep -o "mtu [0-9]*"
+  ip -4 route show default; resolvectl dns mgmt | awk "{print \$NF}"
+  getent hosts router.akasha.internal; chronyc -n tracking | grep -E "^Reference|^Leap"
+  systemctl is-active docker'; }
+rb() { local n=$1 old new
+  old=$(ssh -o BatchMode=yes -o LogLevel=error debian@$n cat /proc/sys/kernel/random/boot_id)
+  ssh -o BatchMode=yes -o LogLevel=error debian@$n 'sudo systemctl reboot' || true
+  until new=$(ssh -o BatchMode=yes -o ConnectTimeout=3 -o LogLevel=error debian@$n cat /proc/sys/kernel/random/boot_id 2>/dev/null) \
+        && [ -n "$new" ] && [ "$new" != "$old" ]; do sleep 5; done
+  echo "rebooted: $old -> $new"; check $n; }
+rb 10.10.0.22      # then 10.10.0.21, then 10.10.0.11 (and: sudo vgs cinder-volumes)
+# status: disabled; 0; the node's address; mgmt and tun with their addresses, ext up without
+# one; mtu 9000; default via 10.10.0.1; DNS 10.10.0.1; chrony Normal; docker active
+```
+
+If a node does not come back: its serial console from `insa` (runbook `lab-vms.md`), then
+`sudo rm /etc/cloud/cloud-init.disabled && sudo reboot`.
 
 ## 3. Pull the images and run the prechecks
 

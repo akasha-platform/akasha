@@ -182,6 +182,44 @@ Chosen by the owner on 2026-11-28 (the options in bold). It answers open questio
   * a new Geneve network has MTU 1500, and the external network 1500.
 * **Step 5f:** the smoke test passes, and the instance sees MTU 1500 on its interface.
 
+### Implementation (2026-11-28): step 5c
+
+Code from PR #99; applied on the lab on 2026-11-28. Steps 5d to 5f add their own sections.
+
+* **The bastion** (`bastion.yml --tags toolchain,kolla_passwords`):
+  * the first run reported `changed=3`: the checkout `977a71f`, `uv sync` with the group
+    `openstack`, and the helper. The second run reported `changed=0`;
+  * `openstack 10.5.0`, and `uv sync --locked --group kolla --group openstack --check` makes no
+    changes.
+* **`os_node_prep`** (`openstack-nodes.yml --tags prep`):
+  * before it ran, on `os-ctl01`, `lv_cinder` was `vdb`, 120 GiB, blank (`blkid` rc 2);
+  * the dry run stopped on `os-ctl01` at the confirmation, as designed;
+  * confirmed by the owner, the run created `cinder-volumes` (1 PV `/dev/vdb`, 120.00 GiB, no
+    LV), and wrote `cloud-init.disabled` and the Docker pins on the three nodes;
+  * the second run, without the confirmation, reported `changed=0`.
+* **`bootstrap-servers`:**
+  * the three nodes each reported `changed=21`, with `failed=0`;
+  * the next run of `os_node_prep` reported `changed=0`. So the installed versions are the
+    pinned ones (Docker 29.10.0), without the buildx and compose plugins;
+  * `daemon.json` has `iptables` false, `bridge` none and `ip-forward` false, so Docker adds no
+    firewall rule;
+  * Docker's key is `9DC858229FC7DD38854AE2D88D81803C0EBFCD88`;
+  * `open-iscsi` was removed;
+  * `getent ahostsv4 <name>` gives only the node's 10.10.0.x address, which RabbitMQ's
+    precheck asks. `/etc/hosts` holds Kolla's block and no `127.0.1.1` line.
+  * Kolla creates no user `kolla` (`create_kolla_user` is false): it works as `debian`. The
+    Context above is wrong on that point.
+* **A reboot of each node** (`os-cmp02`, `os-cmp01`, `os-ctl01`, one at a time, waiting for a new
+  `boot_id`). Each node came back with:
+  * cloud-init `disabled`, and `/etc/hosts` unchanged;
+  * the three NICs (`ext` up without an address), MTU 9000 on `tun`;
+  * the router as gateway and DNS server, and chrony synchronised;
+  * Docker active, and `cinder-volumes` still in place on `os-ctl01`.
+
+  The network that cloud-init wrote at the first boot holds without it (VERIFIED).
+* **The first reboot check proved nothing.** Waiting for SSH only returned before the node went
+  down. The runbook now waits for a new `boot_id`.
+
 ## Updates
 
 * 2026-11-28, from the code and its independent review (P2 step 5b), with the owner's choices:
