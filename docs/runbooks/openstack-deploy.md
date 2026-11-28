@@ -129,13 +129,22 @@ If a node does not come back: its serial console from `insa` (runbook `lab-vms.m
 
 ```bash
 K pull
-for n in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -o LogLevel=error debian@$n \
-  'sudo docker image ls --digests --format "{{.Repository}}:{{.Tag}} {{.Digest}}"' | sort; done
-K prechecks
+K prechecks --limit baremetal --use-test-images
 ```
 
-Record the digests in ADR-0054's Implementation. A later `pull` is a change of its own: it
-brings the images rebuilt since under the same tag.
+And the digests, from the laptop:
+
+```bash
+for n in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -o BatchMode=yes -o LogLevel=error debian@$n \
+  'sudo docker image ls --digests --format "{{.Repository}}:{{.Tag}} {{.Digest}}"' | sort; done
+```
+
+* **Digests:** record them in ADR-0054's Implementation. A later `pull` is a change of its
+  own: it brings the images rebuilt since under the same tag.
+* **`--use-test-images`:** Kolla's `quay.io` images are test images. The owner chose to use
+  them for now (ADR-0054 Updates, open question B17).
+* **`--limit baremetal`:** the precheck "passwordless sudo" would fail on `localhost`.
+  `akasha` has no sudo (ADR-0040), and a deployment does not need it on the bastion.
 
 ## 4. Deploy
 

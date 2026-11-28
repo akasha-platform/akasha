@@ -220,6 +220,67 @@ Code from PR #99; applied on the lab on 2026-11-28. Steps 5d to 5f add their own
 * **The first reboot check proved nothing.** Waiting for SSH only returned before the node went
   down. The runbook now waits for a new `boot_id`.
 
+### Implementation (2026-11-29): step 5d
+
+* **`kolla-ansible pull`:**
+  * `exit=0`, `failed=0` on all hosts;
+  * `os-ctl01` got 31 images and each compute 10;
+  * each node's free disk dropped by about 5 GB, to 50 GB on `os-ctl01` and 88 GB on each
+    compute;
+  * the bastion's available memory fell to 316 MiB at its lowest during the pull (484 MiB
+    before), a figure for open question A2.
+* **The images:** `quay.io/openstack.kolla/<name>:2026.1-debian-trixie`, pulled on
+  2026-11-28.
+  * There are 34 different images. An image present on several nodes has the same digest on
+    each.
+  * There are none for Heat, Horizon or fluentd.
+  * On `os-ctl01`, `ovn-sb-db-relay` is new in 2026.1, and `nova-novncproxy` (instance consoles)
+    is on by default.
+  * The computes run `nova-compute`, `nova-libvirt`, `nova-ssh`, `ovn-controller`,
+    `openvswitch-*`, `neutron-metadata-agent`, `iscsid`, `cron` and `kolla-toolbox`.
+
+  | Image | Digest |
+  |---|---|
+  | `cinder-api` | `sha256:f6eb0c91bbc65697fd1363cd041d7829da9925b10ee63f3981629604fb57b2a9` |
+  | `cinder-scheduler` | `sha256:9e0e758fad0576f99a4448b2885377c813106aa2b6b00b68bc7193d4531103c8` |
+  | `cinder-volume` | `sha256:50e0fe8474588efebdfd05c796038b0384bc7269044edbe28fd12f0e4d710394` |
+  | `cron` | `sha256:f106f439d3b39470dca8a7c420066e2c13a9f315f6293e0aaa1a58be35b90b27` |
+  | `glance-api` | `sha256:f8fea6c7d1e90da396ab5d23ec5833de69498a3be5ccc70a3b28c33933774eea` |
+  | `haproxy` | `sha256:4190ece890652a2a00cc782433dd4d54b5001a405c8887e15bc1a4d30625e2b2` |
+  | `iscsid` | `sha256:40cbfd0a148a9b2c2a8446a7de7d3a6a3d718b5b8685dc58a2940a51daa892f0` |
+  | `keepalived` | `sha256:7b17ae9f3033b3b70363cdd191238f2174920a7d98454cca2e8670c46bb0bf10` |
+  | `keystone-fernet` | `sha256:2994a7e5fffe8c92a348c826b79900d792c122660ca0d1428b2d89e0dedc417c` |
+  | `keystone` | `sha256:b72aa654ff752592ce078b0cedd2591546dc49baaea5f11467229fe6987bfdbb` |
+  | `keystone-ssh` | `sha256:d0d5d368f8e16b96a483211a2c51ee8f69c0cb763ddb9d6b6103281a5a20734a` |
+  | `kolla-toolbox` | `sha256:a2bdc1c0236aae5fee357d1b8747fad7159bc4baf4c75a2cdc07732d4d4f014a` |
+  | `mariadb-server` | `sha256:7d776c82bc0aff4ce61dd22ad4544760785c1debc928e1127183ff37a457de97` |
+  | `memcached` | `sha256:bf04b606e7edf9cb16800fd255eebd3f68c54519c58b748f364b28c03eb8b080` |
+  | `neutron-metadata-agent` | `sha256:8a68aa03f502289c85352ed40d61c5374cb9a48b30c486b1af77c473c1f18783` |
+  | `neutron-server` | `sha256:3373b7fc7f7193ac37f6cd37e871be20791289c33db12847cbb00b5129f4bc69` |
+  | `nova-api` | `sha256:b78dbeb5bbc281eb676ed00d958092f759cfb38c78ef236efbb78774ad0d931d` |
+  | `nova-compute` | `sha256:d06e2b654eaa304b75bfff5f4ce32f21c0246bd60385f9b1037b98511a95cdb8` |
+  | `nova-conductor` | `sha256:6aa767b6eacfad0ee53d70a4f060c3ccf94c41c24dd7f2ebeda66be6f94b614e` |
+  | `nova-libvirt` | `sha256:8f89a446028629124bebcbdd443e7b786998f63b9a1224f4ab94961ef88a7082` |
+  | `nova-novncproxy` | `sha256:9a8c739ebd439e2d82192e0e440b16051e7a1e0694595374f1caf921d04633e1` |
+  | `nova-scheduler` | `sha256:0059faf4b33be2dfc0d62928a2fac974d5fd6284ad1731e63c7b4841731a602b` |
+  | `nova-ssh` | `sha256:c8089275501deab68178752437ab80ca39ac1d412faf86d7c3b88ff0d3b22dd8` |
+  | `openvswitch-db-server` | `sha256:f0eca41216f41c2321d47cf0429258201883a640a3380b75f0313abe96251fc8` |
+  | `openvswitch-vswitchd` | `sha256:32d7e0eef0af613fb81f5577e28cfbf4221d27fc133d7c5480ec1a4015e3e217` |
+  | `ovn-controller` | `sha256:76077d7e73bec69d80a3d226dc499abbd98e414ad18cb7063c5332da64955bd6` |
+  | `ovn-nb-db-server` | `sha256:ac22c72d495c4ea8d40412d3fca2b40a75a9aa950333772fd386f584501e5b05` |
+  | `ovn-northd` | `sha256:79a9b099df4bd0f37ff0fb83930943aaf4d9695d26c3e54aedac372a32bd7730` |
+  | `ovn-sb-db-relay` | `sha256:72eafd4558df59e447b49189284312eff025d991d61539bd975c47a6797c1ae9` |
+  | `ovn-sb-db-server` | `sha256:46a1b8621260d99ea61a513728b13d2ff687dcefdcae2e71c1bb8a066706f795` |
+  | `placement-api` | `sha256:0b9f8edfc2318d7d2cc19b1bb3b2b99e62442b9ff7e3fe056d5054bb16b6e402` |
+  | `proxysql` | `sha256:18c6a2e15c9735ee674059a6f097f592c4dc29831e902b52790d6519cccb6db6` |
+  | `rabbitmq` | `sha256:6bebb7d04a2af8315b34407b48e7884dc31aba07a2c4023075a1a4899b3581b4` |
+  | `tgtd` | `sha256:eaf743f63c4a37a2bb0d85e3ce79cfe58eb3c97c5231c8700c7ad8b7e7ea7f21` |
+
+* **`kolla-ansible prechecks`:**
+  * the first run failed in two places (Updates, 2026-11-29);
+  * with `--limit baremetal --use-test-images`, it reported `exit=0` and `failed=0` on the three
+    nodes: 122 checks on `os-ctl01`, 43 on each compute.
+
 ## Updates
 
 * 2026-11-28, from the code and its independent review (P2 step 5b), with the owner's choices:
@@ -251,6 +312,24 @@ Code from PR #99; applied on the lab on 2026-11-28. Steps 5d to 5f add their own
     role checks by its serial.
   * **Smoke test.** With distributed floating IPs, a ping to a floating IP does not cross the
     Geneve tunnel. The MTU is proved between two instances on the two computes.
+
+* 2026-11-29, from the first `kolla-ansible prechecks` (P2 step 5d), with the owner's choices:
+  * **Kolla's images are test images.** The precheck "Check if using quay.io/openstack.kolla
+    images" refuses them: "meant only for testing purposes", unless `--use-test-images` is
+    given (VERIFIED: `prechecks/tasks/registry_checks.yml`, and only `prechecks` takes the
+    flag).
+    * The owner chose to deploy with them now, from the digests recorded above.
+    * To build the images (`kolla-build` from the pinned commit, in CI, pushed to a registry
+      of akasha's, signed) is open question B17, for a later phase.
+    * Production teams build their own: they then decide when a fix arrives and can prove
+      where an image comes from.
+  * **The deployment host's sudo.** The precheck "Check if ansible user can do passwordless
+    sudo" runs on every host of the inventory, `localhost` (the bastion) included. `akasha`
+    has no sudo, by design (ADR-0040).
+    * A deployment does not run on `localhost`: no play of `site.yml` targets the group
+      `deployment` (VERIFIED). The only tasks that run `become` there are those of
+      `validate-config`, when it logs an error (INFERRED: none missed).
+    * The owner chose `--limit baremetal` for `prechecks`, and keeps `akasha` without sudo.
 
 ## More Information
 
