@@ -163,6 +163,44 @@ Step 5, after the deployment:
   `--cacert`;
 * nothing listens on `10.10.0.101:3306`.
 
+### Implementation (2026-11-28)
+
+Code from PRs #95 and #96; applied on the lab on 2026-11-28. The checks before deployment
+passed; those after it wait for step 5.
+
+* **Stack `openbao`**, from the laptop through the tunnel:
+  * the plan showed the policy `kolla-tls` and an in-place update of `operator_user`; the apply
+    reported `1 added, 1 changed, 0 destroyed`, and a second plan was empty;
+  * read back as admin: `kolla-tls` holds one rule, and the operator has `token_policies`
+    `["operator","kolla-passwords","kolla-tls"]`, with its address binding and TTL unchanged.
+* **The certificate**, issued by the admin in the same session, with the laptop's swap off:
+  * written to `kv/kolla/tls/haproxy`, version 1, then `max_versions` 2;
+  * `CN=api.akasha.internal`, issued by the akasha intermediate, with
+    `DNS:api.akasha.internal, DNS:api-int.akasha.internal, IP:10.10.0.101, IP:10.10.0.100`;
+  * valid until 2027-11-28;
+  * the key never showed on the screen.
+* **DNS** (`router.yml --tags dns`):
+  * the dry run's diff added exactly the four records;
+  * the first run reported `changed=2` (the file and Unbound's restart), the second
+    `changed=0`;
+  * from the bastion, both names and both addresses resolve forward and back.
+* **The bastion** (`bastion.yml --tags toolchain,kolla_passwords`):
+  * the first run reported `changed=2` (checkout `591a816` and the helper), the second
+    `changed=0`;
+  * the root-owned anchor `/usr/local/share/ca-certificates/akasha-root-ca.crt` has the same
+    SHA-256 as `infra/pki/akasha-root-ca.crt`.
+* **`read`:** it gave 107 passwords and "the APIs' certificate valid until 2027-11-28 (365
+  days)". On the tmpfs, as `akasha`, mode `600`, are the six certificate files:
+  * `haproxy.pem` holds the certificate and the intermediate, and is identical to
+    `haproxy-internal.pem`;
+  * `proxysql-cert.pem` verifies against the root through `proxysql-ca.pem`;
+  * both keys match their certificates;
+  * `ca/akasha-root-ca.crt` is the `lab_trust` copy.
+
+  `clean` left the tmpfs empty.
+* **Waiting for step 5,** the Confirmation items after deployment: HTTPS on both VIPs, the
+  catalog's endpoints, ProxySQL's TLS, `OS_CACERT`, and nothing on `10.10.0.101:3306`.
+
 ## Updates
 
 * 2026-11-28, from the independent review of the code (P2 step 4b), with the owner's choices:
