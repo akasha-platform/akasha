@@ -215,7 +215,9 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
    to the commit with "Fix MariaDB cluster recovery" (past the cooldown on 2026-12-03).
 3. ✅ Kolla's passwords in OpenBao KV v2 (ADR-0052, A5), copied to a tmpfs without swap on the
    bastion only for a run; generated once and checked with `gather-facts` on 2026-11-28.
-4. ⏳ TLS of the API from OpenBao's PKI; one VIP or two (B4).
+4. ✅ TLS of the APIs from OpenBao's PKI on two VIPs, `api-int` and `api` (ADR-0053, B4); with
+   MariaDB's TLS through ProxySQL. Applied and checked on 2026-11-28; HTTPS itself is checked
+   at step 5.
 5. ⏳ Deployment of the core services without Octavia; tenant MTU (B2); smoke tests.
 6. ⏳ Real memory use (A2) and `reserved_host_memory_mb`.
 7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18.
