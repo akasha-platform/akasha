@@ -166,3 +166,27 @@ Step 6d, after `kolla-ansible reconfigure` of Nova and Neutron:
 * Research: [research/02](../research/02-topology-and-nesting.md),
   [research/03](../research/03-kolla-2026.1-findings.md).
 * Related: ADR-0016, ADR-0030, ADR-0041, ADR-0054.
+
+## Updates
+
+* 2026-11-29, from step 6d, with the owner's choice:
+  * **`metadata_workers` saves no memory.** In Neutron `stable/2026.1`, the OVN metadata
+    agent's `metadata_workers` is a number of worker *threads*, 0 by default with ML2/OVN
+    (VERIFIED: `neutron/conf/agent/metadata/config.py`,
+    `neutron/agent/ovn/metadata/server_socket.py`). Threads share the process's memory. The
+    saving of about 100–150 MiB per node assumed above was an estimate, never checked in
+    Neutron's source.
+  * **What the agent's memory is.** `docker top` after instances had booted, with one worker:
+    * one agent process of about 150 MiB;
+    * `privsep-helper` daemons of about 117 MiB each, which run the agent's privileged
+      operations (namespaces, interfaces): two on `os-ctl01` and three on each compute. They
+      start as networks and instances appear, which explains the growth from about 230 to
+      440 MiB.
+
+    The container was back to about 440 MiB on the computes and 332 MiB on `os-ctl01`, as
+    before the change.
+  * **The owner chose to go back to Kolla's value** (2): the override
+    `config/neutron/neutron_ovn_metadata_agent.ini` is removed, and step 6d runs
+    `reconfigure -t neutron` again. A deviation from Kolla without a benefit is not kept.
+  * The room on `os-ctl01` for step 7 (about 1.4 GiB) is unchanged: it comes from the lowest
+    `MemAvailable` measured, which this saving was never part of.
