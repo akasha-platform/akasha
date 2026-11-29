@@ -15,6 +15,22 @@ One runbook per alert or known failure mode, written when the failure mode is in
 - **Links:** ADRs, research notes, dashboards
 ```
 
+## Writing command blocks
+
+Lessons from the lab, for the commands of a runbook or a step:
+* **`ssh` inside a script read on stdin** (`ssh host 'bash -s' <<'EOF'`): give the inner `ssh`
+  `-n`. Without it, that `ssh` reads the rest of the script, and bash ends early without an
+  error.
+* **An `ERR` trap with `set -E`** also fires inside `$( … )`, and `grep -c` exits 1 when it
+  counts 0. Run `trap - ERR` before the cleanup (such as `akasha-kolla-passwords clean`), or the
+  trap stops the script before it.
+* **A sampler in a transient unit** (`systemd-run`) ends its own loop with exit code 0.
+  `RuntimeMaxSec` stops it with a timeout, which systemd counts as failed: on `insa`, the unit
+  then stays in `systemctl --failed` until `systemctl reset-failed` (ADR-0055).
+* **`ssh -t` prints "Connection to <address> closed"** when the session ends. With `insa`,
+  that address is the host's Tailscale address: add `-o LogLevel=error`, so that it does not
+  end up in a log, a pull request or a chat.
+
 ## Index
 
 * [opentofu-l0.md](opentofu-l0.md) — OpenTofu L0 stack: passphrase in the keyring, init/plan/apply,
@@ -55,4 +71,5 @@ One runbook per alert or known failure mode, written when the failure mode is in
   locked out, fake-client test, roll back
 * [openstack-deploy.md](openstack-deploy.md) — OpenStack with Kolla-Ansible: a Kolla session,
   prepare the nodes (Docker pins, Cinder's volume group), bootstrap, pull and record digests,
-  prechecks, deploy and its checks, smoke test with CirrOS, failure modes
+  prechecks, deploy and its checks, smoke test with CirrOS, change a setting (`reconfigure`),
+  failure modes

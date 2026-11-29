@@ -221,9 +221,10 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
 5. ✅ Deployment of the core services without Octavia; tenant MTU (B2); smoke tests
    (ADR-0054). Deployed on 2026-11-29; the checks of ADR-0053 and the CirrOS smoke test passed
    the same day.
-6. ⏳ Real memory use (A2) and `reserved_host_memory_mb`.
-   Split by the owner on 2026-11-29: 6a measurement (done the same day), 6b ADR-0055, 6c code,
-   6d `reconfigure` and a second measurement, 6e documentation.
+6. ✅ Real memory use (A2) and `reserved_host_memory_mb` (ADR-0055).
+   Split by the owner on 2026-11-29: 6a measurement, 6b ADR-0055, 6c code, 6d `reconfigure`
+   and a second measurement, 6e documentation; all done the same day. Nova may place 5239 MiB
+   of instances on each compute; about 1.3 GiB is left on `os-ctl01` for step 7.
 7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18.
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
