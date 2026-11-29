@@ -1,0 +1,168 @@
+---
+status: accepted
+date: 2026-11-29
+decision-makers: dhuy21
+---
+
+# Measured memory of the OpenStack nodes: Nova's reserved memory, the metadata agent, Horizon
+
+## Context and Problem Statement
+
+P2 step 6 answers open question A2 for OpenStack: how much memory the deployed cloud really
+uses (ADR-0054), and so what Nova may give to instances. Three settings wait for it:
+* Nova's `reserved_host_memory_mb`, which stays at Nova's default of 512 (ADR-0054);
+* Horizon, off until this measurement (ADR-0054);
+* the room left on `os-ctl01` for step 7 (Octavia and Kolla's Prometheus).
+
+Nova schedules on the compute's `MemTotal` minus `reserved_host_memory_mb`, with
+`ram_allocation_ratio` 1.0, and counts no overhead per instance (VERIFIED, ADR-0030). Memory
+that the compute uses itself, or that QEMU uses on top of an instance's RAM, is Nova's to
+keep out through the reserve. Otherwise the compute runs out of memory, and its OOM killer
+stops an instance's QEMU.
+
+**The measurement (step 6a, 2026-11-29):**
+* Transient units logged every 15 seconds for 4 hours on the bastion, `os-ctl01`, both
+  computes and `insa`: `MemAvailable`, swap, PSI, swap-in and swap-out, the RSS of every
+  QEMU, and `docker stats` every 5 minutes. On `insa`, the lab's domains only.
+* After 15 minutes, a load:
+  * one 1 GiB CirrOS instance on each compute, with 743 MiB written to a tmpfs in the guest;
+  * two rounds of four 256 MiB instances created at once and deleted. Each round was `ACTIVE`
+    after 21 seconds.
+
+**Results:**
+
+| | Lowest `MemAvailable` (MiB) | Notes |
+|---|---|---|
+| `os-ctl01` (7947) | **2485** | 2633 → 2494 over the 4 hours (−140 MiB, slowing); 3170 at step 5e, before the smoke test; no swap, PSI 0 |
+| each compute (7543) | 4484 under load; about 5800 idle | PSI below 1 % for a few seconds under load |
+| the bastion (768 MiB VM) | 422 under load; 225 during `deploy` (step 5e) | 16 MiB in swap, no swap-in or swap-out during the 4 hours |
+| `insa` (31 839) | 4070 under load | 10 MiB swapped out under load, PSI 0 |
+
+* **The compute's own use** (`MemTotal − MemAvailable − the instances' RSS`) is 1710 to
+  1760 MiB once the cloud has done some work. It was 1372 MiB right after the deployment.
+  * `neutron_ovn_metadata_agent` takes 444 to 451 MiB (230 at step 5e);
+  * `nova_compute` 271 to 311 MiB (159 at step 5e);
+  * a haproxy of 26 MiB for each network with instances.
+* **QEMU's overhead for an instance**, measured with `smaps_rollup`: the 1 GiB instance's QEMU
+  held RSS 953–954 MiB and anonymous 925–926 MiB, with about 134 MiB still free in the guest.
+  That gives 35 to 65 MiB above the guest's touched memory (INFERRED: the guest's free pages
+  are taken as never touched). That matches the 25–114 MiB measured on `insa` (ADR-0030).
+  Planned at 100 MiB per instance.
+* **`os-ctl01`**, `docker stats`, about 3.9 GiB in all:
+  * Neutron about 1.5 GiB: `neutron_rpc_server` 384, `neutron_ovn_metadata_agent` 334,
+    `neutron_ovn_maintenance_worker` 289, `neutron_server` 253, `neutron_periodic_worker` 246;
+  * `mariadb` 349, `nova_scheduler` 236;
+  * the largest growth over the 4 hours: `nova_scheduler` +58, `neutron_rpc_server` +29,
+    `mariadb` +17.
+* **The metadata agent's workers.** Kolla's template sets `metadata_workers = 2` for the OVN
+  metadata agent, whatever `openstack_service_workers` is (VERIFIED:
+  `roles/neutron/templates/neutron_ovn_metadata_agent.ini.j2`). It can be overridden in
+  `config/neutron/neutron_ovn_metadata_agent.ini` (`roles/neutron/tasks/config.yml`). The
+  agent runs on the three nodes. Instances only call it while they boot.
+* **`insa`'s 3 GiB gate** (ADR-0030), with this measurement:
+  * MemTotal 31 839 MiB;
+  * minus the host's own share, 1 639 MiB at its highest (MemTotal − MemAvailable − all QEMU
+    RSS);
+  * minus the allocations, 25 650 MiB;
+  * minus the measured QEMU overhead at its highest, 581 MiB in all (`os-ctl01` +144,
+    `os-cmp01` +136, `os-cmp02` +119, core +90, router +69, bastion +23);
+
+  gives **3 969 MiB**, above the 3 072 MiB minimum.
+* **Memory given back.** When the instances were deleted, each compute's QEMU on `insa` shrank
+  by up to 0.9 GiB (INFERRED: free page reporting). ADR-0030 counts every allocation in full,
+  so this changes no figure.
+
+## Decision Drivers
+
+* No OOM on a compute when its instances use all their memory: Nova must not promise memory
+  the compute needs for itself.
+* `os-ctl01` keeps at least 1 GiB of `MemAvailable` at its lowest once the services of
+  step 7 run (the owner's criterion, 2026-11-29). It has no swap.
+* Octavia (the K3s load balancers of P4) and monitoring come before a web UI.
+* `insa` keeps 3 GiB free (ADR-0030).
+
+## Considered Options
+
+* **`reserved_host_memory_mb` per compute:**
+  * **2304 MiB**: 1760 of the compute's own use, plus 100 for each of the two instances P4
+    puts on a compute, plus about 350 for the drift;
+  * 2560 MiB, a wider margin;
+  * 2048 MiB, a margin of about 100 MiB.
+* **Savings:**
+  * **`metadata_workers = 1`** on the three nodes;
+  * the VNC console off (`nova_console: "none"`, VERIFIED in `group_vars/all/nova.yml`): about
+    118 MiB of `nova_novncproxy` on `os-ctl01`, and no unauthenticated VNC port for each
+    instance on the computes. Instances then have their console log and rescue mode only.
+* **Horizon:**
+  * **off, decided again after step 7 is measured**;
+  * on now;
+  * off for good.
+* **The K3s layout of P4** (5.5–6 GiB of instances on each compute, overview), which no longer
+  fits:
+  * **open question B1, decided at P4**;
+  * change the VMs' sizes now (ADR-0030).
+
+## Decision Outcome
+
+Chosen by the owner on 2026-11-29 (the options in bold). It answers the OpenStack part of open
+question A2.
+
+* **`reserved_host_memory_mb = 2304`** on both computes, in
+  `infra/kolla/config/nova/nova-compute.conf` (`[DEFAULT]`). Kolla merges that file into
+  `nova.conf` of the service `nova-compute` (VERIFIED: `roles/nova-cell/tasks/config.yml`).
+  `ram_allocation_ratio` keeps Nova's 1.0. Nova may then place **5 239 MiB** of instances on
+  each compute.
+* **`metadata_workers = 1`**, in `infra/kolla/config/neutron/neutron_ovn_metadata_agent.ini`
+  (`[DEFAULT]`), on the three nodes.
+* **The VNC console stays** (`nova_console` keeps `novnc`): the owner keeps the instances'
+  screen for debugging. B18 (the nodes' firewall) covers the VNC ports.
+* **Horizon stays off.** It is decided again once step 7 is deployed and measured.
+* **Room on `os-ctl01` for step 7:** 2485 − 1024 ≈ **1.4 GiB**, less the drift and whatever
+  `metadata_workers` saves. Octavia and Prometheus are estimated at 0.6 to 1.0 GiB
+  (ESTIMATED, research/03). Step 7 measures them against the 1 GiB floor.
+* **The bastion keeps 768 MiB** (ADR-0030): 225 MiB at its lowest during `deploy`, and a little
+  swap, never during normal work. Its memory during a sandboxed `tofu` run with the OpenStack
+  provider (ADR-0032) is measured at P3 (open question A25).
+* **P4:** 5 239 MiB per compute is below the 5.5–6 GiB of the planned K3s layout. Open question
+  B1 records it, and P4 chooses the cuts.
+
+### Consequences
+
+* Good, because a compute cannot be promised the memory it uses itself: with both P4
+  instances full, about 350 MiB stays free.
+* Good, because the reserve comes from a measurement under load, not from an estimate.
+* Good, because one metadata worker per node saves memory on the controller and on both
+  computes, for a service used only at boot.
+* Bad, because each compute gives instances 5.1 GiB instead of the 7 GiB Nova saw before, and
+  the K3s layout of P4 has to shrink.
+* Bad, because the drift on `os-ctl01` is measured over 4 hours only: step 6d measures it
+  again, and step 7 starts Prometheus, which then watches it continuously.
+* Bad, because one metadata worker serves the instances' boots one at a time. INFERRED: that
+  is enough for a few instances at once.
+* Neutral: the reserve is the same on both computes. A compute that carries more instances
+  than P4 plans needs more.
+
+### Confirmation
+
+Step 6d, after `kolla-ansible reconfigure` of Nova and Neutron:
+* each compute's Placement inventory shows `MEMORY_MB` with `reserved` 2304;
+* `metadata_workers = 1` in the agent's configuration on the three nodes, and the agent's
+  memory measured again, with what it saved;
+* `MemAvailable` on the four VMs measured again, to compare with this measurement (the drift);
+* an instance still boots and gets its key from the metadata service.
+
+## More Information
+
+* The logs of step 6a stayed on the owner's laptop. They are not in the repository.
+* **The transient units on `insa`.** `RuntimeMaxSec` ends a unit with a timeout, which systemd
+  counts as failed. On `insa` the unit stayed `failed` until `systemctl reset-failed`, and so
+  would have been listed by `systemctl --failed` on the school's machine. A sampler should
+  end its own loop with exit code 0 instead.
+* Kolla-Ansible's source at the pinned commit:
+  * `roles/neutron/templates/neutron_ovn_metadata_agent.ini.j2`, `roles/neutron/tasks/config.yml`;
+  * `roles/nova-cell/templates/nova.conf.j2` (`reserved_host_memory_mb = 0` for Ironic
+    only), `roles/nova-cell/tasks/config.yml`;
+  * `group_vars/all/nova.yml` (`nova_console`).
+* Research: [research/02](../research/02-topology-and-nesting.md),
+  [research/03](../research/03-kolla-2026.1-findings.md).
+* Related: ADR-0016, ADR-0030, ADR-0041, ADR-0054.

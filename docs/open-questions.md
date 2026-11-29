@@ -9,7 +9,6 @@ item here.
 | # | Test | Why | Phase |
 |---|---|---|---|
 | A1 | Cold boot of all VMs (`virsh destroy`) — does single-node Galera restart alone or need `kolla-ansible mariadb-recovery`? | Kolla design note and Galera docs disagree | P2 |
-| A2 | Real memory use of `os-ctl01` and per-compute overhead (`docker stats`, `free`, `virsh dommemstat`); bastion memory during `kolla-ansible deploy` (lower `forks` if needed) and during a sandboxed `tofu` run with the OpenStack provider (ADR-0032) | Controller may need more than 8 GB; sets `reserved_host_memory_mb`; 768 MiB bastion (ADR-0030) is ESTIMATED | P2 |
 | A4 | barman-cloud (CloudNativePG) and K3s `etcd-s3` uploads to versitygw | Inferred compatibility | P4–P5 |
 | A6 | cert-manager Vault issuer against OpenBao | Not documented by cert-manager | P5 |
 | A7 | OpenTofu `openbao` key provider against OpenBao 2.7 (Transit keys for the L2 and L3 states, ADR-0032) | Documented against Vault 1.14 | P3 |
@@ -19,12 +18,13 @@ item here.
 | A11 | Live migration of a K3s VM between computes; evacuation; expected "No valid host" for hard anti-affinity | Failure drills | P7 |
 | A12 | Restore drills: etcd snapshot, CloudNativePG PITR, OpenBao raft snapshot, restic from AWS | A backup is only real once restored | P7 |
 | A18 | An OpenStack instance gets the lab's NTP server from OVN DHCP (the rest of A18 is settled: ADR-0036 Updates, 2026-11-27) | Assumption of ADR-0029/ADR-0036 for L2 | P2 |
+| A25 | Bastion memory during a sandboxed `tofu` run with the OpenStack provider (ADR-0032); the rest of A2 is answered (ADR-0055: 225 MiB at its lowest during `kolla-ansible deploy`) | The 768 MiB bastion (ADR-0030) is ESTIMATED for that run | P3 |
 
 ## B. Decisions deliberately deferred
 
 | # | Decision | Options | Phase |
 |---|---|---|---|
-| B1 | RAM cut-downs if K3s guests lack memory | shorter metrics/log retention · one PostgreSQL instance for prod · merge CI node into workers · defer/drop Octavia (NodePort) · replace Kyverno with native ValidatingAdmissionPolicy (~0.45 GB, loses image-signature checks) | after A2 (P4) |
+| B1 | RAM cut-downs for the K3s guests: Nova may place 5 239 MiB on each compute (ADR-0055: `reserved_host_memory_mb` 2304), below the planned 5.5–6 GiB per compute (server 2.5 + worker 3–3.5, or CI node + worker) | smaller flavours · shorter metrics/log retention · one PostgreSQL instance for prod · merge CI node into workers · defer/drop Octavia (NodePort) · replace Kyverno with native ValidatingAdmissionPolicy (~0.45 GB, loses image-signature checks) | P4 |
 | B6 | Add `net01` (dedicated network node) | only if ≥ 1.5 GB spare after A2 | P7 |
 | B8 | Root disks of K3s VMs; metadata delivery | Cinder boot-from-volume (no disk copy on live migration, uses the 120 G Cinder LV) · local ephemeral on the computes · config drive (blocks block migration) vs metadata service | P3/P4 |
 | B12 | SSH authentication of the CI runner to the bastion wrapper (ADR-0032): the OpenBao SSH CA is out of the runner's reach and Tailscale SSH would bypass `ForceCommand`; a static low-value key as a GitHub secret is the remaining option, a long-lived secret | static key · other | P3 |
