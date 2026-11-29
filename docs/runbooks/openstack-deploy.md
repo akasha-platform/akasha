@@ -269,6 +269,8 @@ for c in os-cmp01 os-cmp02; do       # the instance boots for a while after ACTI
 done
 ip2=$(O port list --server smoke-os-cmp02 -f value -c "Fixed IP Addresses" | grep -o "192\.168\.100\.[0-9]*")
 S ${F[os-cmp01]} "ping -c 3 -s 1472 $ip2"                          # 1500-byte packets across tun (Geneve)
+ssh -n debian@10.10.0.11 'sudo docker exec ovn_nb_db ovn-nbctl --no-leader-only --columns=cidr,options list DHCP_Options' \
+  | grep -o 'ntp_server="[^"]*"'                                   # ntp_server="10.20.0.1" (ADR-0036)
 ```
 
 A volume, on one instance:
