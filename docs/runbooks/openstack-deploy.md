@@ -45,6 +45,25 @@ O() { OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-i
 akasha-kolla-passwords clean          # at the end; the timer removes a forgotten copy after 8 hours
 ```
 
+A session holds every password of the cloud, the APIs' private key and the admin's
+`clouds.yaml` on the bastion. It is opened for a task and closed right after: the running
+cloud does not need it, since each node keeps its own configuration in `/etc/kolla`.
+
+Kolla-Ansible is the tool of the cloud's whole life, not of its installation only. A session
+is needed for:
+* every `kolla-ansible` command: a changed setting (`reconfigure`), a new service (`deploy`),
+  an upgrade, `mariadb-recovery` or `mariadb-backup`;
+* the yearly renewal of the APIs' certificate (`reconfigure -t loadbalancer`, ADR-0053);
+* a change of a Kolla password (Kolla's password rotation, ADR-0052);
+* an `openstack` command as the admin from the bastion.
+
+The resources inside OpenStack (projects, users, networks, images, flavors) are OpenTofu's
+from P3 on, with their own credentials.
+
+When a script reaches the bastion on stdin (`ssh … 'sudo -iu akasha bash -s' <<'EOF'`), an
+`ssh` inside it must have `-n`. Without it, that `ssh` reads the rest of the script, and bash
+ends early without an error.
+
 ## 1. Prepare the nodes (once)
 
 From the laptop, in `infra/ansible`. The role `os_node_prep`, on the three nodes:
@@ -148,75 +167,106 @@ for n in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -o BatchMode=yes -o LogLevel=e
 
 ## 4. Deploy
 
+The log can hold secrets, so it stays on the tmpfs, which `clean` empties:
+
 ```bash
-K deploy
+K deploy > /run/akasha-kolla/deploy.log 2>&1; echo "deploy exit=$?"
+grep -E "^(localhost|os-c)[^ ]* +: ok=" /run/akasha-kolla/deploy.log   # the recap
+grep -A2 "^fatal:" /run/akasha-kolla/deploy.log                       # each followed by "...ignoring" if ignored
 ```
 
-A failed `deploy` can be run again: it continues where the state is. Then, in the same session:
+It takes about 16 minutes. A failed `deploy` can be run again: it continues where the state
+is.
+
+The recap must show `failed=0`. One `fatal` is expected on a first deployment, counted as
+`ignored=1` on `os-ctl01`: "Check MariaDB service port liveness" finds no MariaDB yet, and
+Kolla then bootstraps a new cluster (ADR-0054 Implementation).
+
+Then, in the same session:
 
 ```bash
-O endpoint list -c "Service Name" -c Interface -c URL --sort-column "Service Name"   # https://api-int… and https://api…
+O endpoint list -c "Service Name" -c Interface -c URL --sort-column "Service Name"   # internal https://api-int…, public https://api… (no admin endpoints)
 O compute service list; O network agent list; O volume service list               # all up
 (exec 3<>/dev/tcp/10.10.0.101/3306) 2>/dev/null && echo "3306 OPEN on .101 (wrong)" || echo "3306 closed on .101"
 openssl s_client -starttls mysql -connect api-int.akasha.internal:3306 -verify_return_error \
   -CAfile /usr/local/share/ca-certificates/akasha-root-ca.crt </dev/null 2>/dev/null | grep -E "^subject=|Verify return code"
 ```
 
-From the laptop, which does not trust the lab's root (ADR-0047):
+From the laptop, which does not trust the lab's root (ADR-0047) and does not use the lab's DNS:
+`--resolve` gives curl the name's address.
 
 ```bash
-for h in api-int api; do curl -sS --cacert infra/pki/akasha-root-ca.crt https://$h.akasha.internal:5000/v3 | jq -r .version.id; done
-curl -sS https://api.akasha.internal:5000/v3 2>&1 | tail -1                               # fails: unknown CA
+for p in api-int=10.10.0.100 api=10.10.0.101; do n=${p%%=*}.akasha.internal
+  echo "$n: $(curl -sS --resolve $n:5000:${p#*=} --cacert infra/pki/akasha-root-ca.crt https://$n:5000/v3 | jq -r .version.id)"
+done
+curl -sS --resolve api.akasha.internal:5000:10.10.0.101 https://api.akasha.internal:5000/v3 2>&1 | head -n 1   # fails: error 60, unknown CA
+```
+
+Containers and memory on each node, from the laptop:
+
+```bash
+for n in 11 21 22; do ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.$n 'hostname
+  sudo docker ps -a --filter health=unhealthy --filter status=restarting --format "{{.Names}} {{.Status}}"
+  sudo docker ps -a --filter status=exited --format "{{.Names}} {{.Status}}"; free -m | sed -n 2p'; done   # nothing listed
 ```
 
 ## 5. Smoke test
 
-In a Kolla session, with the admin's project cloud. Everything is created with the prefix
-`smoke-` and deleted at the end. The CirrOS image is checked against its SHA-256 before use.
+In a Kolla session on the bastion, with the admin's project cloud (`O`). Everything is created
+with the prefix `smoke-` and deleted at the end. Two choices of the owner (ADR-0054
+Implementation): the instances get an SSH key made for the test on the tmpfs, not CirrOS's
+published password, and only the bastion may reach them (SSH and ping), besides ping between
+the instances. The key also proves the metadata service: the instance can get it only from
+there.
+
+The image, checked against its SHA-256, and the resources:
 
 ```bash
-cd ~ && curl -sSfLO https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img   # redirects to GitHub
-echo "7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  cirros-0.6.3-x86_64-disk.img" | sha256sum -c
-cd ~/akasha/infra/kolla
+img=~/cirros-0.6.3-x86_64-disk.img
+curl -sSfL -o $img https://download.cirros-cloud.net/0.6.3/cirros-0.6.3-x86_64-disk.img   # redirects to GitHub
+echo "7d6355852aeb6dbcd191bcda7cd74f1536cfe5cbf8a10495a7283a8396e4b75b  $img" | sha256sum -c
 O network create --external --provider-network-type flat --provider-physical-network physnet1 smoke-ext
 O subnet create --network smoke-ext --subnet-range 10.20.0.0/24 --gateway 10.20.0.1 --no-dhcp \
   --allocation-pool start=10.20.0.100,end=10.20.0.250 smoke-ext-subnet
 O network create smoke-net
-O network show smoke-ext -c mtu -f value; O network show smoke-net -c mtu -f value               # 1500, 1500
 O subnet create --network smoke-net --subnet-range 192.168.100.0/24 --dns-nameserver 10.20.0.1 smoke-subnet
+O network show smoke-ext -c mtu -f value; O network show smoke-net -c mtu -f value               # 1500, 1500
 O router create smoke-router
 O router set --external-gateway smoke-ext smoke-router
 O router add subnet smoke-router smoke-subnet
-O image create --disk-format qcow2 --container-format bare --file ~/cirros-0.6.3-x86_64-disk.img smoke-cirros
+O image create --disk-format qcow2 --container-format bare --file $img smoke-cirros
 O flavor create --vcpus 1 --ram 256 --disk 1 smoke-tiny
 O security group create smoke-sg
-O security group rule create --protocol icmp smoke-sg
-O security group rule create --protocol tcp --dst-port 22 smoke-sg
+O security group rule create --protocol icmp --remote-ip 10.10.0.10/32 smoke-sg
+O security group rule create --protocol icmp --remote-group smoke-sg smoke-sg
+O security group rule create --protocol tcp --dst-port 22 --remote-ip 10.10.0.10/32 smoke-sg
+k=/run/akasha-kolla/smoke_ed25519; kh=/run/akasha-kolla/smoke_known_hosts
+ssh-keygen -q -t ed25519 -N '' -C smoke -f $k
+O keypair create --public-key $k.pub smoke-key
+declare -A F
 for c in os-cmp01 os-cmp02; do
   O server create --flavor smoke-tiny --image smoke-cirros --network smoke-net --security-group smoke-sg \
-    --availability-zone nova:$c --wait smoke-$c
-  fip=$(O floating ip create smoke-ext -f value -c floating_ip_address)
-  O server add floating ip smoke-$c "$fip"
-  echo "$c $fip"
+    --key-name smoke-key --availability-zone nova:$c --wait smoke-$c
+  F[$c]=$(O floating ip create smoke-ext -f value -c floating_ip_address)
+  O server add floating ip smoke-$c "${F[$c]}"
 done
-O server list -c Name -c Status -c Networks --long -c Host
+O server list --long -c Name -c Status -c Host -c Networks          # ACTIVE, one on each compute
 ```
 
-From the bastion, for each floating IP (the router lets `br-mgmt` reach `br-ext`, ADR-0037):
+The checks. `S` logs in to an instance; `-n` keeps it from reading stdin (runbook's "A Kolla
+session"):
 
 ```bash
-ping -c 3 <fip>
-ping -c 3 -M do -s 1472 <fip>          # 1500 bytes through br-ext (distributed FIP: not through tun)
-```
-
-The tenant MTU over Geneve, between the two computes: log in to one instance (CirrOS's user
-`cirros`, its published default password `gocubsgo`) and ping the other's fixed address:
-
-```bash
-ssh cirros@<fip of smoke-os-cmp01>
-ip link show eth0 | grep -o "mtu [0-9]*"         # mtu 1500 (from OVN's DHCP)
-ping -c 3 -s 1472 <fixed IP of smoke-os-cmp02>   # 1500-byte packets across tun
-exit
+S() { local ip=$1; shift; ssh -n -i $k -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
+        -o UserKnownHostsFile=$kh -o ConnectTimeout=5 cirros@$ip "$@"; }
+for c in os-cmp01 os-cmp02; do       # the instance boots for a while after ACTIVE
+  for i in $(seq 36); do S ${F[$c]} true 2>/dev/null && break; sleep 5; done
+  S ${F[$c]} 'ip link show eth0 | grep -o "mtu [0-9]*"'            # mtu 1500 (from OVN's DHCP)
+  ping -c 3 ${F[$c]}                                               # the router lets br-mgmt reach br-ext (ADR-0037)
+  ping -c 3 -M do -s 1472 ${F[$c]}                                 # 1500 bytes through br-ext, not through tun
+done
+ip2=$(O port list --server smoke-os-cmp02 -f value -c "Fixed IP Addresses" | grep -o "192\.168\.100\.[0-9]*")
+S ${F[os-cmp01]} "ping -c 3 -s 1472 $ip2"                          # 1500-byte packets across tun (Geneve)
 ```
 
 A volume, on one instance:
@@ -226,21 +276,32 @@ O volume create --size 1 smoke-vol
 until [ "$(O volume show smoke-vol -c status -f value)" = available ]; do sleep 2; done
 O server add volume smoke-os-cmp01 smoke-vol
 until [ "$(O volume show smoke-vol -c status -f value)" = in-use ]; do sleep 2; done
+S ${F[os-cmp01]} 'grep -E " vd[a-z]$" /proc/partitions'             # vda and vdb, 1048576 blocks
 ```
 
-Delete everything, in this order:
+Delete everything, in this order; the commands can be run again:
 
 ```bash
 O server remove volume smoke-os-cmp01 smoke-vol
-until [ "$(O volume show smoke-vol -c status -f value)" = available ]; do sleep 2; done
+for i in $(seq 60); do s=$(O volume show smoke-vol -c status -f value 2>/dev/null); case $s in detaching|in-use) sleep 2;; *) break;; esac; done
 O volume delete smoke-vol
 for c in os-cmp01 os-cmp02; do O server delete --wait smoke-$c; done
 for f in $(O floating ip list --network smoke-ext -f value -c ID); do O floating ip delete "$f"; done
 O router remove subnet smoke-router smoke-subnet; O router unset --external-gateway smoke-router
 O router delete smoke-router; O subnet delete smoke-subnet; O network delete smoke-net
 O subnet delete smoke-ext-subnet; O network delete smoke-ext
-O security group delete smoke-sg; O flavor delete smoke-tiny; O image delete smoke-cirros
-rm -f ~/cirros-0.6.3-x86_64-disk.img
+O security group delete smoke-sg; O flavor delete smoke-tiny; O image delete smoke-cirros; O keypair delete smoke-key
+rm -f $img $k $k.pub $kh
+{ O server list -f value -c Name; O volume list -f value -c Name; O network list -f value -c Name
+  O router list -f value -c Name; O security group list -f value -c Name; O flavor list --all -f value -c Name
+  O image list -f value -c Name; O keypair list -f value -c Name; } | grep -c '^smoke-'     # 0
+O floating ip list -f value -c ID | wc -l                                                    # 0
+```
+
+The volume group keeps one LV, Cinder's thin pool, at 0 % data:
+
+```bash
+ssh -o BatchMode=yes debian@10.10.0.11 'sudo lvs -o lv_name,lv_attr,lv_size,data_percent cinder-volumes'   # cinder-volumes-pool twi-aotz-- 114.00g 0.00
 ```
 
 ## Failure modes
@@ -259,3 +320,14 @@ rm -f ~/cirros-0.6.3-x86_64-disk.img
   compute down, or the flavor does not fit (`reserved_host_memory_mb`, ADR-0054).
 * **The floating IP does not answer**: `O network agent list` (OVN controllers and gateways up),
   the security group's ICMP rule, then `ip -br link` on the compute (`ext` up, in `br-ex`).
+* **The floating IP answers ping but SSH is refused for the key**: the instance did not get
+  the key from the metadata service. `O console log show smoke-<host>` shows what CirrOS
+  fetched; check the OVN Metadata agent of that compute.
+* **A later `deploy` stops on "MariaDB cluster exists but is stopped"**: the volume `mariadb`
+  exists, so Kolla expects a running cluster, and nothing answers on port 3306 (after a cold
+  boot of `os-ctl01`, open question A1). `K mariadb-recovery`, then `deploy` again.
+* **Volumes fail to write, `cinder-volumes-pool` near 100 %** (`sudo lvs cinder-volumes` on
+  `os-ctl01`): the thin pool is full. Delete volumes or snapshots, or grow the pool; open
+  question B19.
+* **`curl` from the laptop: "Could not resolve host"**: the laptop does not use the lab's DNS.
+  Give the address with `--resolve <name>:<port>:<VIP>`.

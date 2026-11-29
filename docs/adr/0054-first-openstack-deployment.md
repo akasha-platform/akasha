@@ -281,6 +281,70 @@ Code from PR #99; applied on the lab on 2026-11-28. Steps 5d to 5f add their own
   * with `--limit baremetal --use-test-images`, it reported `exit=0` and `failed=0` on the three
     nodes: 122 checks on `os-ctl01`, 43 on each compute.
 
+### Implementation (2026-11-29): steps 5e and 5f
+
+**Step 5e, `kolla-ansible deploy`,** in a new Kolla session:
+* `exit=0` after 16 minutes, `failed=0` everywhere:
+
+  | Host | ok | changed | skipped | ignored |
+  |---|---|---|---|---|
+  | `localhost` (the bastion) | 4 | 0 | 0 | 0 |
+  | `os-ctl01` | 452 | 281 | 323 | 1 |
+  | `os-cmp01` | 109 | 75 | 81 | 0 |
+  | `os-cmp02` | 106 | 73 | 76 | 0 |
+
+  * `localhost` only gathers facts and groups hosts (the play `hosts: all` of `site.yml`).
+  * The one `fatal` is ignored by design. "Check MariaDB service port liveness" waits for
+    MariaDB on port 3306 (`lookup_cluster.yml`, `ignore_errors: true`); on a first deployment
+    nothing answers. Kolla decides that the cluster is new because the Docker volume `mariadb`
+    did not exist before, and bootstraps it (`bootstrap_cluster.yml`, VERIFIED).
+* **The checks of ADR-0053** after deployment passed (its Implementation, 2026-11-29).
+* **Services:**
+  * `nova-scheduler` and `nova-conductor` on `os-ctl01`, `nova-compute` on both computes: all
+    `enabled up`;
+  * an OVN Controller Gateway agent and an OVN Metadata agent on each of the three nodes, all
+    alive. All three nodes are gateway chassis: Kolla sets `enable-chassis-as-gw` on every
+    host of `[ovn-controller-network]` (VERIFIED, `ovn-controller/tasks/setup-ovs.yml`);
+  * `cinder-scheduler` and `cinder-volume` (`os-ctl01@lvm-1`): `up`;
+  * no container unhealthy, restarting or exited: 35 run on `os-ctl01`, 10 on each compute.
+* **Memory,** figures for open question A2 (MiB, `MemAvailable`):
+
+  | Host | Total | Before | Lowest during `deploy` | Settled after |
+  |---|---|---|---|---|
+  | `os-ctl01` | 7947 | 7292 | 3503 (still falling at the end) | 3170 |
+  | each compute | 7543 | | | about 6170 |
+  | the bastion | | | 225 | |
+
+  * On `os-ctl01`, MariaDB takes 314 MiB, and each Neutron process 170 to 280 MiB
+    (`docker stats`). Nothing swaps: the nodes have no swap.
+  * The bastion's tmpfs held 3 MiB at most (32 MiB), the log of `deploy` 568 KiB.
+
+**Step 5f, the smoke test,** from the bastion, in the same kind of session:
+* the CirrOS 0.6.3 image matched its SHA-256;
+* `smoke-ext` (flat, `physnet1`) and `smoke-net` (Geneve) both got MTU 1500;
+* one instance on each compute, `ACTIVE`;
+* SSH into both with a key that only the metadata service could have given them, and
+  `eth0` at `mtu 1500` (from OVN's DHCP);
+* from the bastion, each floating IP answered ping, also with 1472-byte packets that may not
+  fragment (`-M do`);
+* 1472-byte pings between the two instances, across the Geneve tunnel on `tun`, answered;
+* a 1 GiB volume went `available`, then `in-use`, and the instance saw it as `vdb`;
+* then everything named `smoke-` was deleted (none left), and the session closed.
+
+Two changes to the smoke test, chosen by the owner: an SSH key made for the test on the tmpfs
+instead of CirrOS's published password, and a security group that lets only the bastion in
+(SSH and ping; ping also between the instances).
+
+Not checked: that Neutron refuses a tenant network above 1500 (Consequences, INFERRED).
+
+**Cinder runs thin.** After the cleanup, the volume group `cinder-volumes` still holds one
+LV, `cinder-volumes-pool`, a thin pool of 114 GiB at 0 % data. Cinder's `lvm_type` defaults to
+`auto`, "thin when supported", and the driver creates that pool when it starts; Kolla sets
+neither (VERIFIED: Cinder `stable/2026.1`, `cinder/volume/drivers/lvm.py`). With
+`max_over_subscription_ratio` at its default 20.0 (`cinder/volume/driver.py`), volumes may
+add up to 20 times the pool. If the pool fills, every volume's writes fail. Open question B19
+decides it with P3's quotas.
+
 ## Updates
 
 * 2026-11-28, from the code and its independent review (P2 step 5b), with the owner's choices:
