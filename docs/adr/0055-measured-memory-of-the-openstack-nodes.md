@@ -151,6 +151,53 @@ Step 6d, after `kolla-ansible reconfigure` of Nova and Neutron:
 * `MemAvailable` on the four VMs measured again, to compare with this measurement (the drift);
 * an instance still boots and gets its key from the metadata service.
 
+### Implementation (2026-11-29): step 6d
+
+**The change** (PR #104). The bastion's clone was updated first (runbook `bastion.md`, "Update
+the code"), then, in a Kolla session, `kolla-ansible reconfigure -t nova-cell,neutron`:
+* `exit=0` after 5 minutes, `failed=0` on every host;
+* the handlers that ran: restart `nova-compute` (both computes), wait for the compute services'
+  versions, restart `neutron-ovn-metadata-agent` (three nodes). The start times of every
+  container on the three nodes, before and after, show that nothing else restarted;
+* the rendered files: `reserved_host_memory_mb = 2304` in `/etc/kolla/nova-compute/nova.conf`
+  on both computes, `metadata_workers = 1` in the agent's file on the three nodes;
+* Placement, one minute later (openstacksdk): `MEMORY_MB` total 7543, reserved 2304, allocation
+  ratio 1.0, on `os-cmp01` and `os-cmp02`;
+* one CirrOS instance on each compute booted and got its SSH key from the metadata service.
+  Then everything named `d6-` was deleted (none left).
+
+**The revert** (PR #105, Updates): `reconfigure -t neutron`, `exit=0` after 2 minutes. Only the
+handler that restarts `neutron-ovn-metadata-agent` ran, and the three nodes have
+`metadata_workers = 2` again.
+
+**The second measurement,** at 16:58 UTC, 10.6 hours after the end of step 6a, without load
+(`MemAvailable`, MiB, one reading on each host):
+
+| | Step 6a | Step 6d | Notes |
+|---|---|---|---|
+| `os-ctl01` | hourly means 2663 → 2579; lowest 2485 | 2521 | the metadata agent restarted at 11:25 UTC: 231 MiB instead of 334 |
+| each compute | about 5810 to 5850 idle | 6067 and 6071 | the agent (444 → 230) and `nova_compute` (302 → 258) restarted |
+| the bastion | 492 at the start, 528 at the end | 510 | 16 MiB in swap, unchanged |
+| `insa` | 5771 at the end | 5883 | each lab QEMU's RSS at or below its value at the end of step 6a |
+
+* **`os-ctl01`.** The containers that have run since the deployment grew by about 140 MiB in
+  the 10.6 hours: `neutron_periodic_worker` 246 → 340, `mariadb` 349 → 380, each of the
+  others by 4 MiB or less. In step 6a the growth was elsewhere: `nova_scheduler` grew by 58 MiB
+  under load and by 3 MiB in these 10.6 hours, while `neutron_periodic_worker` stayed flat.
+  Memory grows in steps with activity, not steadily with time (INFERRED from two
+  measurements; the cause of the periodic worker's step is not known).
+* **The room for step 7.** `MemAvailable` on `os-ctl01` dips by about 100 MiB for one reading
+  every few minutes (step 6a's log). With the metadata agent grown back (its `privsep-helper`
+  daemons, Updates), it is about 2420 now, and its lowest about 2320 to 2360: 2356 was read
+  after an instance booted. The room for step 7 is therefore about **1.3 GiB** (2356 − 1024),
+  not 1.4. Step 7 measures Octavia and Prometheus against it.
+* **The computes.** With the agent and `nova_compute` grown back, each is about 5810, as in
+  step 6a: no drift, and the reserve of 2304 holds.
+* **`insa`.** Its gate of 3969 MiB uses the highest values of step 6a and does not change.
+
+**Confirmation:** the four items pass. The second one ended with Kolla's value again
+(Updates).
+
 ## More Information
 
 * The logs of step 6a stayed on the owner's laptop. They are not in the repository.

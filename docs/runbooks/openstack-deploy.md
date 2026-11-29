@@ -3,6 +3,8 @@
 Design:
 * [ADR-0054](../adr/0054-first-openstack-deployment.md): services, memory tuning, tenant MTU,
   Docker and images, credentials, smoke test;
+* [ADR-0055](../adr/0055-measured-memory-of-the-openstack-nodes.md): Nova's reserved memory,
+  measured;
 * [ADR-0053](../adr/0053-openstack-api-tls-and-vips.md): the VIPs and TLS;
 * [ADR-0052](../adr/0052-kolla-passwords-in-openbao.md): passwords on the bastion's tmpfs;
 * [ADR-0006](../adr/0006-openstack-topology-v1b.md): 1 controller, 2 computes, 3 OVN gateway
@@ -304,6 +306,53 @@ The volume group keeps one LV, Cinder's thin pool, at 0 % data:
 ssh -o BatchMode=yes debian@10.10.0.11 'sudo lvs -o lv_name,lv_attr,lv_size,data_percent cinder-volumes'   # cinder-volumes-pool twi-aotz-- 114.00g 0.00
 ```
 
+## 6. Change a setting
+
+For a changed file of `infra/kolla` on `main`, such as `config/nova/nova-compute.conf`
+(ADR-0055). Kolla-Ansible runs from the bastion's clone, so update it first (runbook
+`bastion.md`, "Update the code"), then open a Kolla session.
+
+`reconfigure` writes the configuration again and restarts only the containers whose files
+changed. `-t` limits it to the roles concerned, with the tags of Kolla-Ansible's playbooks
+(`site.yml`, `nova.yml`): `nova-cell` for `nova-compute`, `neutron`, `loadbalancer` for HAProxy.
+
+```bash
+K reconfigure -t nova-cell,neutron > /run/akasha-kolla/reconfigure.log 2>&1; echo "reconfigure exit=$?"
+grep -E "^(localhost|os-c)[^ ]* +: ok=" /run/akasha-kolla/reconfigure.log                      # failed=0
+grep -A2 "^fatal:" /run/akasha-kolla/reconfigure.log                                          # nothing
+grep "^RUNNING HANDLER" /run/akasha-kolla/reconfigure.log | sed 's/ \*.*//' | sort | uniq -c   # what restarted
+```
+
+The handlers that ran name the containers that restarted: only the services of the changed
+file. Then check the setting in the file Kolla rendered on the node (`/etc/kolla/<service>/`):
+
+```bash
+ssh debian@10.10.0.21 'sudo grep -H reserved_host_memory_mb /etc/kolla/nova-compute/nova.conf'   # 2304
+```
+
+For Nova's reserved memory, Placement shows what the scheduler uses, about a minute after
+`nova-compute` restarted:
+
+```bash
+OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml mise exec -- uv run --locked python - <<'PY'
+import openstack
+c = openstack.connect(cloud="kolla-admin-internal")
+for rp in c.placement.resource_providers():
+    for inv in c.placement.resource_provider_inventories(rp):
+        if inv.resource_class == "MEMORY_MB":
+            print(rp.name, "MEMORY_MB total", inv.total, "reserved", inv.reserved, "ratio", inv.allocation_ratio)
+PY
+# os-cmp01 MEMORY_MB total 7543 reserved 2304 ratio 1.0, and the same for os-cmp02
+```
+
+If the change touches instances, run the smoke test (section 5), then `clean`.
+
+* **Memory measured after a change:** a restarted container is smaller until the cloud has
+  worked again. Compare after an instance has booted, not right after the restart (ADR-0055
+  Updates).
+* **Going back:** revert the commit on `main`, update the bastion's clone, and run
+  `reconfigure` with the same tags. A file removed from `config/` falls back to Kolla's value.
+
 ## Failure modes
 
 * **`kolla_certificates_dir` / "certificate file is not found"** (prechecks): no `read` in this
@@ -317,7 +366,8 @@ ssh -o BatchMode=yes debian@10.10.0.11 'sudo lvs -o lv_name,lv_attr,lv_size,data
   again (`/etc/cloud/cloud-init.disabled` missing, a rebuilt VM): run `os_node_prep`, then
   `K bootstrap-servers` to put Kolla's block back.
 * **An instance stays in `ERROR` with "No valid host"**: `O compute service list` shows the
-  compute down, or the flavor does not fit (`reserved_host_memory_mb`, ADR-0054).
+  compute down, or the flavor does not fit (`reserved_host_memory_mb` 2304: 5239 MiB of
+  instances on each compute, ADR-0055).
 * **The floating IP does not answer**: `O network agent list` (OVN controllers and gateways up),
   the security group's ICMP rule, then `ip -br link` on the compute (`ext` up, in `br-ex`).
 * **The floating IP answers ping but SSH is refused for the key**: the instance did not get
