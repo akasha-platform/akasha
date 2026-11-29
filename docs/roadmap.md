@@ -218,7 +218,9 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
 4. ✅ TLS of the APIs from OpenBao's PKI on two VIPs, `api-int` and `api` (ADR-0053, B4); with
    MariaDB's TLS through ProxySQL. Applied and checked on 2026-11-28; HTTPS itself is checked
    at step 5.
-5. ⏳ Deployment of the core services without Octavia; tenant MTU (B2); smoke tests.
+5. ✅ Deployment of the core services without Octavia; tenant MTU (B2); smoke tests
+   (ADR-0054). Deployed on 2026-11-29; the checks of ADR-0053 and the CirrOS smoke test passed
+   the same day.
 6. ⏳ Real memory use (A2) and `reserved_host_memory_mb`.
 7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18.
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,

@@ -201,6 +201,27 @@ passed; those after it wait for step 5.
 * **Waiting for step 5,** the Confirmation items after deployment: HTTPS on both VIPs, the
   catalog's endpoints, ProxySQL's TLS, `OS_CACERT`, and nothing on `10.10.0.101:3306`.
 
+### Implementation (2026-11-29): after the deployment
+
+Checked after `kolla-ansible deploy` (ADR-0054, step 5e), in a Kolla session on the bastion
+and from the laptop. Every Confirmation item after deployment passed.
+
+* **The catalog:** each of the six services (Keystone, Nova, Neutron, Glance, Cinder,
+  Placement) has an `internal` endpoint on `https://api-int.akasha.internal:<port>` and a
+  `public` one on `https://api.akasha.internal:<port>`. There is no `admin` endpoint: Kolla
+  no longer registers them (release note `drop-admin-endpoints`, VERIFIED).
+* **The CLI over HTTPS:** the `openstack` CLI, with `clouds.yaml` from `read`, worked on the
+  internal endpoint (cloud `kolla-admin-internal`) and on the public one (`kolla-admin`, a
+  token issued). So the system CA bundle that `read` names is enough for `OS_CACERT`.
+* **MariaDB:** `10.10.0.100:3306` answers and `10.10.0.101:3306` is closed. ProxySQL's
+  STARTTLS on `api-int.akasha.internal:3306` presents `CN=api.akasha.internal`, issued by the
+  akasha intermediate, and verifies against the root (`Verify return code: 0`).
+* **From the laptop,** which does not trust the root (ADR-0047):
+  * `curl --cacert infra/pki/akasha-root-ca.crt` gets Keystone's `v3.14` on both names;
+  * without `--cacert`, curl refuses the certificate (error 60);
+  * the laptop does not use the lab's DNS, so the names are given with `curl --resolve
+    <name>:5000:<VIP>`. The runbook has the commands.
+
 ## Updates
 
 * 2026-11-28, from the independent review of the code (P2 step 4b), with the owner's choices:

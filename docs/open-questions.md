@@ -32,6 +32,8 @@ item here.
 | B14 | Off-AWS copy of the L2/L3 states, like ADR-0031's for L0, or none (they can be rebuilt by import) | copy after apply · none | P3 |
 | B15 | Tailnet policy: the CI tag may reach only the bastion's SSH port (change to the owner's tailnet policy, ADR-0008 step 4c) | yes · other | P3 |
 | B17 | Own Kolla images: Kolla's `quay.io/openstack.kolla` images are "meant only for testing" (ADR-0054 Updates). `kolla-build` from the pinned commit in CI, pushed to a registry of akasha's (GHCR?), signed (cosign) and with an SBOM; then `docker_registry` and `docker_namespace` change | build in CI · keep the test images | P4–P5 |
+| B18 | Host firewall of the OpenStack nodes (`os-ctl01`, `os-cmp01`, `os-cmp02`): Kolla sets none and Docker adds no rule (ADR-0054), so every service listens to the whole management network and the tailnet. Which ports, from which ranges, without breaking Kolla's own traffic (Galera, RabbitMQ, OVN, iSCSI, VNC, live migration) | nftables role like `vm_firewall` · rely on the router and the lab's ranges | after P2, before P3 |
+| B19 | Cinder's thin provisioning: the LVM back end runs a thin pool `cinder-volumes-pool` (114 GiB) and lets volumes add up to 20 times it (`max_over_subscription_ratio` 20.0, ADR-0054 Implementation). A full pool fails every volume's writes at once | thick (`lvm_type = default`) · thin with a lower ratio, quotas and an alert on the pool's fill | P3 |
 
 ## C. Questions never discussed yet
 
