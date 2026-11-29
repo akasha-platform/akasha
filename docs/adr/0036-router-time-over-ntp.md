@@ -149,6 +149,47 @@ Confirmed on 2026-11-23 (`chronyc -n tracking` and `sources` on the router):
 
 Unbound and chrony together raised the router's used memory from 97 to 111 MiB (`free -m`).
 
+### Implementation (2026-11-29): OpenStack instances (open question A18, P2 step 7a)
+
+**The setting** (PR #109): `[ovn] ovn_dhcp4_global_options = ntp_server:10.20.0.1` in
+`infra/kolla/config/neutron/ml2_conf.ini`. Neutron sets these DHCPv4 options on each subnet
+when it is created and on every existing subnet when it starts (VERIFIED:
+`neutron/conf/plugins/ml2/drivers/ovn/ovn_conf.py`, `stable/2026.1`). An empty value
+(`ntp_server:`) unsets it everywhere; removing the line alone may leave it on existing subnets.
+* `kolla-ansible reconfigure -t neutron`: `exit=0`, `failed=0`. Only the four containers that
+  read `ml2_conf.ini` restarted, all on `os-ctl01`: `neutron_server`, `neutron_rpc_server`,
+  `neutron_periodic_worker`, `neutron_ovn_maintenance_worker`
+  (`roles/neutron/tasks/config.yml`). The computes reported `changed=0`, and the metadata
+  agents kept running.
+
+**The test,** with resources named `a18-` (deleted afterwards), like the smoke test:
+* a Debian 13 instance (`debian-13-genericcloud-amd64-20261123-2671.qcow2`, SHA-512 checked)
+  on a Geneve network behind a Neutron router, on `os-cmp01`;
+* OVN's `DHCP_Options` for `192.168.100.0/24` held `ntp_server="10.20.0.1"`, next to the MTU,
+  the DNS server and the route to the metadata service;
+* in the instance:
+  * `networkctl` showed `NTP: 10.20.0.1` on `ens3`, learnt by DHCPv4;
+  * systemd-timesyncd (the image has no chrony) logged "Contacted time server
+    10.20.0.1:123" and its initial synchronisation;
+  * `NTPSynchronized=yes`.
+
+  The request left through the Neutron router's SNAT on `ext`, so the router's firewall
+  (NTP from 10.20.0.0/24 on `ext`) and chrony's `allow` let it in.
+* The first measured offset was +1.33 s, corrected by that initial synchronisation. INFERRED:
+  an instance starts from its virtual RTC, which counts whole seconds, plus the boot time.
+
+**The router's stratum 4.** The same day, `chronyc sources` on the router showed:
+* the two PTB servers at stratum 1, reach 377, combined (`+`) but not selected;
+* the selected source (`*`): a Debian pool server at stratum 3, with an error bound of
+  ±7.6 ms against the PTB's ±18–19 ms;
+* the router 0.1 ms from NTP time.
+
+chrony selects on the synchronisation distance and adds only 1 ms per stratum (VERIFIED:
+`chrony.conf(5)`, `stratumweight`, default 0.001 s), so the closer pool server wins. The owner
+kept it as it is.
+
+The rest of open question A18 was settled on 2026-11-27 (Updates); A18 is closed.
+
 ## More Information
 
 * The probes (read-only Python, no extra package) were run on 2026-11-22 from `insa` and from

@@ -27,6 +27,13 @@ Lessons from the lab, for the commands of a runbook or a step:
 * **A sampler in a transient unit** (`systemd-run`) ends its own loop with exit code 0.
   `RuntimeMaxSec` stops it with a timeout, which systemd counts as failed: on `insa`, the unit
   then stays in `systemctl --failed` until `systemctl reset-failed` (ADR-0055).
+* **A script run as `akasha` on the bastion** (`sudo -iu akasha bash -s`) starts in the home
+  directory: `cd ~/akasha` first. mise finds `uv` through the repository's `mise.toml`, so
+  outside it every `mise exec -- uv run …` fails ("uv couldn't exec process").
+* **Stop early:** start such a script with one cheap call that must work (for OpenStack,
+  `O token issue`) and `exit 1` if it fails, instead of letting every later command fail.
+* **`ssh-keygen` in a script read on stdin:** remove the old key files first. If the key exists,
+  `ssh-keygen` asks "Overwrite (y/n)?" and reads the answer from the script itself.
 * **`ssh -t` prints "Connection to <address> closed"** when the session ends. With `insa`,
   that address is the host's Tailscale address: add `-o LogLevel=error`, so that it does not
   end up in a log, a pull request or a chat.

@@ -227,6 +227,11 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
    of instances on each compute; about 1.3 GiB is left on `os-ctl01` for step 7.
 7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18; the
    external watcher at the owner's home (open question B20).
+   Split by the owner on 2026-11-29: 7a A18, 7b Kolla's Prometheus, 7c Octavia, 7d the external
+   watcher, 7e measurement, Horizon and documentation. A compute's own memory use stays at or
+   below 1950 MiB once the exporters run, or the owner decides first.
+   * 7a ✅ 2026-11-29: OVN's DHCP gives instances the router as NTP server; a Debian 13
+     instance synchronised to it (ADR-0036 Implementation).
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 

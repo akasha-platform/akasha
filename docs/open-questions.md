@@ -17,7 +17,6 @@ item here.
 | A10 | KSM A/B: profit, ksmd CPU, Galera/RabbitMQ/etcd latency with KSM on vs off | No published nested benchmark | P7 |
 | A11 | Live migration of a K3s VM between computes; evacuation; expected "No valid host" for hard anti-affinity | Failure drills | P7 |
 | A12 | Restore drills: etcd snapshot, CloudNativePG PITR, OpenBao raft snapshot, restic from AWS | A backup is only real once restored | P7 |
-| A18 | An OpenStack instance gets the lab's NTP server from OVN DHCP (the rest of A18 is settled: ADR-0036 Updates, 2026-11-27) | Assumption of ADR-0029/ADR-0036 for L2 | P2 |
 | A25 | Bastion memory during a sandboxed `tofu` run with the OpenStack provider (ADR-0032); the rest of A2 is answered (ADR-0055: 225 MiB at its lowest during `kolla-ansible deploy`) | The 768 MiB bastion (ADR-0030) is ESTIMATED for that run | P3 |
 
 ## B. Decisions deliberately deferred
