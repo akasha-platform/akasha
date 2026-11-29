@@ -14,7 +14,7 @@ collections/requirements.yml
 globals.yml
 globals.d/                 one file per topic: 10-network, 20-tls, 30-services, 40-tuning, 50-docker
 config/                    service overrides merged into Kolla's (galera.cnf, neutron.conf, neutron/ml2_conf.ini,
-                           neutron/neutron_ovn_metadata_agent.ini, nova/nova-compute.conf)
+                           nova/nova-compute.conf)
 multinode                  V1b inventory: 1 controller + 2 computes, 3 OVN gateway chassis
 ```
 
