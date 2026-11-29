@@ -125,7 +125,7 @@ recover or wipe those volumes on purpose before Kolla runs again.
    keeps it: for `core`, `core-data.qcow2` stays in `vol-list` and in the pool directory.
 
    ```bash
-   ssh -t insa 'virsh -c qemu:///system list --all; virsh -c qemu:///system vol-list akasha; sudo ls -la /var/lib/libvirt/akasha/pool'
+   ssh -t -o LogLevel=error insa 'virsh -c qemu:///system list --all; virsh -c qemu:///system vol-list akasha; sudo ls -la /var/lib/libvirt/akasha/pool'
    ```
 
 5. `tofu plan -out=l0.plan` (only `module.<vm>.` resources to add), `tofu apply l0.plan`, then

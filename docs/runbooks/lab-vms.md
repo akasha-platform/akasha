@@ -69,7 +69,7 @@ image's. Reboot the VM once that is done (`uname -r` against `ls /boot/vmlinuz-*
 From the laptop (the owner is in `insa`'s `libvirt` group):
 
 ```bash
-ssh -t insa 'virsh -c qemu:///system console router'    # press Enter for a prompt; leave with Ctrl+]
+ssh -t -o LogLevel=error insa 'virsh -c qemu:///system console router'    # press Enter for a prompt; leave with Ctrl+]
 ```
 
 Log in as `debian` with the console password. The serial log on `insa`
@@ -104,11 +104,12 @@ console by cloud-init, then add it to `~/.ssh/known_hosts`:
 
 The serial log is appended to across boots and VM rebuilds (`append="on"`), so it also holds
 the fingerprints of earlier VMs with the same name. Before destroying a VM you will recreate,
-note its length (`ssh -t insa 'sudo wc -l /var/log/libvirt/qemu/<vm>-serial.log'`), and read
-only the lines after it:
+note its length
+(`ssh -t -o LogLevel=error insa 'sudo wc -l /var/log/libvirt/qemu/<vm>-serial.log'`), and
+read only the lines after it:
 
 ```bash
-ssh -t insa 'sudo tail -n +<length+1> /var/log/libvirt/qemu/<vm>-serial.log | grep -A3 "BEGIN SSH HOST KEY FINGERPRINTS"'
+ssh -t -o LogLevel=error insa 'sudo tail -n +<length+1> /var/log/libvirt/qemu/<vm>-serial.log | grep -A3 "BEGIN SSH HOST KEY FINGERPRINTS"'
 ssh-keyscan -t ed25519 <address> 2>/dev/null > ~/akasha-private/<vm>-hostkey
 ssh-keygen -lf ~/akasha-private/<vm>-hostkey          # must show the same SHA256
 cat ~/akasha-private/<vm>-hostkey >> ~/.ssh/known_hosts   # only once both match
