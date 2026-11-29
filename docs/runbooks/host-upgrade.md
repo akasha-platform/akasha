@@ -7,7 +7,7 @@ machine room the same day (old kernels stay selectable in GRUB, but only from th
 ## Before
 
 ```bash
-ssh -t insa 'uname -r; cat /etc/debian_version; systemctl --failed --no-legend;
+ssh -t -o LogLevel=error insa 'uname -r; cat /etc/debian_version; systemctl --failed --no-legend;
   sudo virsh list --all --autostart;
   LC_ALL=C apt-get --simulate full-upgrade | grep -E "^(Inst|Remv)"'
 ```
@@ -18,10 +18,10 @@ libvirt, qemu. No lab VM may be running.
 ## Upgrade (survives a dropped SSH session)
 
 ```bash
-ssh -t insa 'sudo systemd-run --unit=akasha-upgrade -p RemainAfterExit=yes \
+ssh -t -o LogLevel=error insa 'sudo systemd-run --unit=akasha-upgrade -p RemainAfterExit=yes \
   --setenv=DEBIAN_FRONTEND=noninteractive \
   apt-get -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef full-upgrade'
-ssh -t insa 'sudo journalctl -u akasha-upgrade -f'     # Ctrl-C when apt has finished
+ssh -t -o LogLevel=error insa 'sudo journalctl -u akasha-upgrade -f'     # Ctrl-C when apt has finished
 ```
 
 `--force-confold` keeps locally modified configuration files (for example
@@ -31,7 +31,7 @@ shows `status=0/SUCCESS`, `sudo dpkg --audit` prints nothing, no package is left
 ## Reboot
 
 ```bash
-ssh -t insa 'sudo systemctl reboot'
+ssh -t -o LogLevel=error insa 'sudo systemctl reboot'
 until ssh -o ConnectTimeout=5 -o BatchMode=yes insa true 2>/dev/null; do sleep 10; done
 ```
 
@@ -41,7 +41,7 @@ in GRUB ("Advanced options"), then read `journalctl -b -1 -p err`.
 ## After
 
 ```bash
-ssh -t insa 'uname -r; cat /etc/debian_version; systemctl --failed --no-legend;
+ssh -t -o LogLevel=error insa 'uname -r; cat /etc/debian_version; systemctl --failed --no-legend;
   sudo pvs -a; sudo lvs; findmnt /var/lib/libvirt/akasha;
   systemctl is-active tailscaled libvirtd var-lib-libvirt-akasha.mount;
   sudo journalctl -b -p err --no-pager | tail -20'
