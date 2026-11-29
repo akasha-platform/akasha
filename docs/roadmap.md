@@ -225,7 +225,8 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
    Split by the owner on 2026-11-29: 6a measurement, 6b ADR-0055, 6c code, 6d `reconfigure`
    and a second measurement, 6e documentation; all done the same day. Nova may place 5239 MiB
    of instances on each compute; about 1.3 GiB is left on `os-ctl01` for step 7.
-7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18.
+7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18; the
+   external watcher at the owner's home (open question B20).
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 
