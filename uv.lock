@@ -24,6 +24,7 @@ kolla = [
     { name = "kolla-ansible" },
 ]
 openstack = [
+    { name = "python-octaviaclient" },
     { name = "python-openstackclient" },
 ]
 
@@ -39,7 +40,10 @@ dev = [
     { name = "yamllint" },
 ]
 kolla = [{ name = "kolla-ansible", git = "https://opendev.org/openstack/kolla-ansible?rev=d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe" }]
-openstack = [{ name = "python-openstackclient" }]
+openstack = [
+    { name = "python-octaviaclient" },
+    { name = "python-openstackclient" },
+]
 
 [[package]]
 name = "ansible-compat"
@@ -1171,6 +1175,25 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/88/e4/3255e451e799ac437bc164f941ad434a06534d6542082d2ec414c9e8ff25/python_manilaclient-6.4.0.tar.gz", hash = "sha256:20d13c802f68dab33c04b204a4b8864908b4b6eb6794cc6ee5b92385e6156943", size = 311654, upload-time = "2026-11-19T09:01:35.586Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3a/0c/c794f49f4873f8c1550df5609246cde7ad19934e845f41e003858ad62fd8/python_manilaclient-6.4.0-py3-none-any.whl", hash = "sha256:32128fc361f09172fb52517e6f8b3ed2ba42eda78b9b934a65839227b9b49c6b", size = 416588, upload-time = "2026-11-19T09:01:34.022Z" },
+]
+
+[[package]]
+name = "python-octaviaclient"
+version = "3.15.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cliff" },
+    { name = "keystoneauth1" },
+    { name = "osc-lib" },
+    { name = "oslo-serialization" },
+    { name = "oslo-utils" },
+    { name = "pbr" },
+    { name = "python-openstackclient" },
+    { name = "requests" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3e/3e/786de2bf88f5df9682b5997a85aa9f840c24402001ec2b4f79d23978ae33/python_octaviaclient-3.15.0.tar.gz", hash = "sha256:b099024634386fa243b4554fd5ec7996cb02df337c6dc413a4a3ff8475aeaa3b", size = 98219, upload-time = "2026-08-27T12:49:19.569Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/13/99/6ab64bddc4d4cd97a58e127ec763443a797dfbbfb50cd8e6e04a7031fda3/python_octaviaclient-3.15.0-py3-none-any.whl", hash = "sha256:fe00fd2220ed7e5950ea4cd5b4bb9770acfa0d63d482eed52c4e132050f85542", size = 113564, upload-time = "2026-08-27T12:49:18.138Z" },
 ]
 
 [[package]]
