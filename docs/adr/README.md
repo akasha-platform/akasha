@@ -62,3 +62,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0053](0053-openstack-api-tls-and-vips.md) | TLS of the OpenStack APIs from OpenBao's PKI, on two VIPs | accepted |
 | [0054](0054-first-openstack-deployment.md) | The first OpenStack deployment: services, memory tuning, tenant MTU, software sources | accepted |
 | [0055](0055-measured-memory-of-the-openstack-nodes.md) | Measured memory of the OpenStack nodes: Nova's reserved memory, the metadata agent, Horizon | accepted |
+| [0056](0056-kolla-prometheus-in-the-lab.md) | Kolla's Prometheus in the lab: Alertmanager inside only, 7 days, a slower OpenStack exporter | accepted |
