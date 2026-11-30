@@ -5,6 +5,8 @@ Design:
   Docker and images, credentials, smoke test;
 * [ADR-0055](../adr/0055-measured-memory-of-the-openstack-nodes.md): Nova's reserved memory,
   measured;
+* [ADR-0056](../adr/0056-kolla-prometheus-in-the-lab.md): Kolla's Prometheus, its checks and
+  cAdvisor's flags;
 * [ADR-0053](../adr/0053-openstack-api-tls-and-vips.md): the VIPs and TLS;
 * [ADR-0052](../adr/0052-kolla-passwords-in-openbao.md): passwords on the bastion's tmpfs;
 * [ADR-0006](../adr/0006-openstack-topology-v1b.md): 1 controller, 2 computes, 3 OVN gateway
@@ -162,6 +164,16 @@ for n in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -o BatchMode=yes -o LogLevel=e
 
 * **Digests:** record them in ADR-0054's Implementation. A later `pull` is a change of its
   own: it brings the images rebuilt since under the same tag.
+* **A service added later** (ADR-0056): pull its tag only, `K pull -t prometheus`, never a full
+  `pull`. Compare the digests before and after; only the new service's images may appear:
+
+  ```bash
+  imgs() { for n in 11 21 22; do ssh -n -o BatchMode=yes -o LogLevel=error debian@10.10.0.$n \
+    'sudo docker image ls --digests --format "{{.Repository}}:{{.Tag}} {{.Digest}}"' | sed "s/^/10.10.0.$n /"; done | LC_ALL=C sort; }
+  imgs > /tmp/images-before.txt          # before the pull; after it: imgs > /tmp/images-after.txt
+  LC_ALL=C comm -23 /tmp/images-before.txt /tmp/images-after.txt   # removed or changed: nothing
+  LC_ALL=C comm -13 /tmp/images-before.txt /tmp/images-after.txt   # added: the new service's images
+  ```
 * **`--use-test-images`:** Kolla's `quay.io` images are test images. The owner chose to use
   them for now (ADR-0054 Updates, open question B17).
 * **`--limit baremetal`:** the precheck "passwordless sudo" would fail on `localhost`.
@@ -211,6 +223,22 @@ for n in 11 21 22; do ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.$n '
   sudo docker ps -a --filter health=unhealthy --filter status=restarting --format "{{.Names}} {{.Status}}"
   sudo docker ps -a --filter status=exited --format "{{.Names}} {{.Status}}"; free -m | sed -n 2p'; done   # nothing listed
 ```
+
+Kolla's Prometheus (ADR-0056), in the session from `~/akasha/infra/kolla`. The password is
+read into a variable and given to `curl` through a pipe, so it is neither printed nor in the
+process list:
+
+```bash
+p=$(awk '$1=="prometheus_password:"{print $2}' passwords.yml)
+curl -sS -K <(printf 'user = "admin:%s"\n' "$p") https://api-int.akasha.internal:9091/api/v1/targets \
+  | python3 -c 'import json,sys; t=json.load(sys.stdin)["data"]["activeTargets"]
+[print("DOWN:", x["labels"]["job"], x["scrapeUrl"], x["lastError"][:100]) for x in t if x["health"] != "up"] or print(len(t), "targets up")'
+unset p
+curl -s -o /dev/null -w '%{http_code}\n' https://api-int.akasha.internal:9091/api/v1/targets   # 401
+for port in 9091 9093; do (exec 3<>/dev/tcp/10.10.0.101/$port) 2>/dev/null && echo "$port OPEN on .101 (wrong)" || echo "$port closed on .101"; done
+```
+
+The OpenStack exporter scrapes every 5 minutes: its target may be `unknown` until then.
 
 ## 5. Smoke test
 
@@ -323,7 +351,10 @@ K reconfigure -t nova-cell,neutron > /run/akasha-kolla/reconfigure.log 2>&1; ech
 grep -E "^(localhost|os-c)[^ ]* +: ok=" /run/akasha-kolla/reconfigure.log                      # failed=0
 grep -A2 "^fatal:" /run/akasha-kolla/reconfigure.log                                          # nothing
 grep "^RUNNING HANDLER" /run/akasha-kolla/reconfigure.log | sed 's/ \*.*//' | sort | uniq -c   # what restarted
+awk '/^TASK \[/{t=$0} /^changed:/{print substr(t, 1, 110)}' /run/akasha-kolla/reconfigure.log | uniq   # what changed
 ```
+
+Read the log before `clean`, which removes it with the tmpfs's other files.
 
 The handlers that ran name the containers that restarted: only the services of the changed
 file. Then check the setting in the file Kolla rendered on the node (`/etc/kolla/<service>/`):
@@ -383,3 +414,16 @@ If the change touches instances, run the smoke test (section 5), then `clean`.
   question B19.
 * **`curl` from the laptop: "Could not resolve host"**: the laptop does not use the lab's DNS.
   Give the address with `--resolve <name>:<port>:<VIP>`.
+* **`docker stats` shows cAdvisor with hundreds of MiB or more**: read its cgroup.
+  `slab_reclaimable` is the kernel's cache of the directories cAdvisor walks for its metric
+  `disk`; `MemAvailable` counts it as free, but on `insa` it stays in QEMU's memory (ADR-0056
+  Updates). `globals.d/30-services.yml` disables `disk`: check that the override is still
+  there, and still Kolla's flags plus `disk,diskIO`, after a bump of Kolla.
+
+  ```bash
+  ssh debian@10.10.0.11 'p=$(pgrep -f "^/opt/cadvisor"); grep -E "^(anon|slab_reclaimable) " /sys/fs/cgroup$(cut -d: -f3 /proc/$p/cgroup)/memory.stat'
+  ```
+* **Series that cAdvisor no longer exports still show in queries**: for five minutes after the
+  change. cAdvisor's samples carry timestamps, and Prometheus writes no staleness marker for
+  those (`track_timestamps_staleness` is false). Read cAdvisor's own `/metrics` on the node
+  (port 18080) instead.

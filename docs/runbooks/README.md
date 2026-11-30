@@ -37,6 +37,11 @@ Lessons from the lab, for the commands of a runbook or a step:
 * **`ssh -t` prints "Connection to <address> closed"** when the session ends. With `insa`,
   that address is the host's Tailscale address: add `-o LogLevel=error`, so that it does not
   end up in a log, a pull request or a chat.
+* **A check for leftovers stops the script:** a count such as "resources named `p7b-`: 0"
+  must `exit 1` when it is not 0. A count that is only printed lets a second run create a
+  second set of resources with the same names.
+* **`comm` compares in the C locale:** sort both files with `LC_ALL=C sort` and run
+  `LC_ALL=C comm`. With another locale, `comm` stops with "not in sorted order".
 
 ## Index
 
@@ -78,5 +83,5 @@ Lessons from the lab, for the commands of a runbook or a step:
   locked out, fake-client test, roll back
 * [openstack-deploy.md](openstack-deploy.md) — OpenStack with Kolla-Ansible: a Kolla session,
   prepare the nodes (Docker pins, Cinder's volume group), bootstrap, pull and record digests,
-  prechecks, deploy and its checks, smoke test with CirrOS, change a setting (`reconfigure`),
-  failure modes
+  prechecks, a service added later (pull its tag only), deploy and its checks (Prometheus'
+  targets), smoke test with CirrOS, change a setting (`reconfigure`), failure modes

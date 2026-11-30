@@ -127,6 +127,60 @@ Step 7b, after `deploy`:
   `os-ctl01` at least 1 GiB, each compute's own use at most 1950 MiB; measured again some hours
   later, when Prometheus' head block has grown.
 
+### Implementation (2026-11-30): step 7b
+
+* **Images:** `kolla-ansible pull -t prometheus`, not a full `pull`, which would also bring the
+  images rebuilt since under the same tags. Then the prechecks: `failed=0`. The nodes' digests
+  before and after differ by 17 new images only, nine on `os-ctl01` and four on each compute;
+  no image already there changed. Tag `2026.1-debian-trixie`:
+
+  | Image | Digest |
+  |---|---|
+  | `prometheus-alertmanager` | `sha256:94717fbe0f22bc15b135b47cae6003a57414ab0e9b7191b1f49fc1247d959c72` |
+  | `prometheus-blackbox-exporter` | `sha256:9b8caf3a12ca8548933f78a6e8f2ea9cde03da7191794d0abc0869d1c7684804` |
+  | `prometheus-cadvisor` | `sha256:4db14dae36d688236dd1aee81fe5e1b4b15d156a12216f159cd978f57ac0b29d` |
+  | `prometheus-libvirt-exporter` | `sha256:acde573da7b55c8fdb57420323c5879172317b1caa232ed2235a7c92aed7316e` |
+  | `prometheus-memcached-exporter` | `sha256:577292376562d97e0e4f7c10ce11e8c101c469c7e085c348ec7c7275b9f0ad55` |
+  | `prometheus-mysqld-exporter` | `sha256:98b67a662b22a546c86a810d3b819bdc8b072ca88ab265082c76abedc5a001a8` |
+  | `prometheus-node-exporter` | `sha256:5d1a3370ba04b5593ec2c7985f60142349e06f0453c2324d3faaf999a3435b2f` |
+  | `prometheus-openstack-exporter` | `sha256:adf56e4ee510cd306c3b98440d7883e1ef761102556778c9b211d88dfd8e7100` |
+  | `prometheus-openstack-network-exporter` | `sha256:534bd221b692ad02e6027478b8ca2ea7293f2a33c5365ffeb448d7a86020be3d` |
+  | `prometheus-server` | `sha256:bf834157ae7a4fd3cb3853604bec5a4e5d4409ca60dfbed03f260cc09ab1daf0` |
+
+* **`deploy`** without tags: 16 minutes, `failed=0`, no `fatal`. The handlers that ran: the ten
+  new containers, HAProxy and ProxySQL (the stop and start sequence of the role
+  `loadbalancer`), RabbitMQ and `cron`. Neither `keepalived` nor any OpenStack service
+  restarted. A minute later the compute services, the six agents and the volume services were
+  up.
+* **Checks:**
+  * 13 jobs, every target `up` through the internal VIP with basic auth: `alertmanager`,
+    `blackbox_exporter` (15 targets, one for each API endpoint), `cadvisor` (3), `haproxy`,
+    `libvirt_exporter` (2), `memcached`, `mysqld`, `network_exporter` (3), `node` (3),
+    `openstack_exporter`, `prometheus`, `proxysql`, `rabbitmq`;
+  * 401 without credentials; Alertmanager answers 200 on the internal VIP; ports 9091 and 9093
+    closed on the external VIP;
+  * nine containers on `os-ctl01` and four on each compute, running, none restarted. Kolla
+    gives them no Docker health check (VERIFIED: no `healthcheck` in the roles' defaults), so
+    "healthy" in the Confirmation reads: running, never restarted, target `up`.
+* **Memory:** see Updates (2026-11-30). The lowest `MemAvailable` on `os-ctl01` is 1836 MiB,
+  above the 1 GiB floor; the computes' own use, 1934 to 1975 MiB with one instance, is
+  accepted by the owner.
+* **cAdvisor without `disk` and `diskIO`** (Updates), applied with `reconfigure -t prometheus`
+  (1 minute, `failed=0`):
+  * cAdvisor v0.56.2. Its `/metrics` has no `container_fs_*` line any more; the
+    `container_memory_*` series remain (45 on `os-ctl01`, 15 on each compute);
+  * five hours later its cgroup held 14 to 19 MiB of anonymous memory and no slab;
+  * on `os-ctl01`, `SReclaimable` fell from 1555 to 1326 MiB as the kernel reclaimed the old
+    cache. The computes' own use without instances is 1918 to 1929 MiB: the change saved
+    little there, as expected;
+  * the old `container_fs_*` series stayed visible in queries for five minutes: cAdvisor
+    exports its samples with timestamps, and Prometheus writes no staleness marker for those
+    (VERIFIED: `track_timestamps_staleness`, false by default);
+  * the node exporter restarted too. Which task changed is not known: the log was on the
+    tmpfs and `clean` removed it. The runbook now lists the changed tasks before `clean`.
+* **Not identified:** since the exporters run, each compute has lost about 170 MiB of
+  `MemAvailable` beyond what their containers hold.
+
 ## Updates
 
 * 2026-11-30, from the measurements of step 7b, with the owner's choice:
