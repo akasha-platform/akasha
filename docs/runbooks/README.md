@@ -84,4 +84,5 @@ Lessons from the lab, for the commands of a runbook or a step:
 * [openstack-deploy.md](openstack-deploy.md) — OpenStack with Kolla-Ansible: a Kolla session,
   prepare the nodes (Docker pins, Cinder's volume group), bootstrap, pull and record digests,
   prechecks, a service added later (pull its tag only), deploy and its checks (Prometheus'
-  targets), smoke test with CirrOS, change a setting (`reconfigure`), failure modes
+  targets, Octavia), smoke test with CirrOS and a load balancer, change a setting (`reconfigure`),
+  failure modes
