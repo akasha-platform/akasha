@@ -16,3 +16,14 @@ enable_cinder_backend_lvm: true
 cinder_volume_group: "cinder-volumes"
 # Follows enable_cinder by default, with a Ceph driver: no backup back end in the lab.
 enable_cinder_backup: false
+
+# Kolla's Prometheus (ADR-0056): the server, Alertmanager and the exporters on os-ctl01, four
+# exporters on each compute; HAProxy, ProxySQL and RabbitMQ export through built-in endpoints.
+# Grafana stays off (Kolla's default).
+enable_prometheus: true
+# Alertmanager on the internal VIP only; its receivers and alert rules come with step 7d.
+enable_prometheus_alertmanager_external: false
+# 7 days (ADR-0015), and at most 5 GB on os-ctl01's disk. Appended to the server's command.
+prometheus_cmdline_extras: "--storage.tsdb.retention.time=7d --storage.tsdb.retention.size=5GB"
+# Each scrape of the OpenStack exporter calls every API, which run one worker each (ADR-0054).
+prometheus_openstack_exporter_interval: "300s"
