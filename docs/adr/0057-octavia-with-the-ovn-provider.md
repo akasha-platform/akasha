@@ -113,6 +113,70 @@ Step 7c, after `deploy`:
 * memory: the lowest `MemAvailable` on `os-ctl01` at least 1 GiB right after the test and
   about 30 minutes later.
 
+### Implementation (2026-11-30): step 7c
+
+* **Images:** `kolla-ansible pull -t octavia` on `os-ctl01` only, then the prechecks:
+  `failed=0`. The nodes' digests before and after differ by five new images only; no image
+  already there changed. Tag `2026.1-debian-trixie`:
+
+  | Image | Digest |
+  |---|---|
+  | `octavia-api` | `sha256:c73dbc92ac6e19393860bfcf1190763b13eac7f47fdb330c6d663b1ad34d79ea` |
+  | `octavia-driver-agent` | `sha256:e23122a15edc6a67019666c7456af1ef9eb406455d4550cd3f1f044ad13fb84f` |
+  | `octavia-health-manager` | `sha256:798adc5eaba58a562ef32eefaf01b442d68632360c5ae00acab59996e016cf3f` |
+  | `octavia-housekeeping` | `sha256:c925d6c947f2329dfbe4489dd0440e5ab4a8fdb449e6d14979cd27c85c61bb84` |
+  | `octavia-worker` | `sha256:47934f07d23ac98628a2c110dc071f1966c407d6006dbdc020edcbc018efe1c8` |
+
+* **The bastion's `openstack` CLI** gets `python-octaviaclient` 3.15.0 (group `openstack` in
+  `pyproject.toml`), for `openstack loadbalancer`.
+* **`deploy`** without tags: 17 minutes, `failed=0`, no `fatal`. The handlers that ran: the five
+  Octavia containers, HAProxy and ProxySQL (the role `loadbalancer`'s stop and start
+  sequence), `cron`, Prometheus' server and the OpenStack exporter. ProxySQL was missing from
+  this ADR's list: Kolla adds the users and rules of Octavia's databases to it
+  (`proxysql-config`). The other changed tasks outside the role `octavia` are those Kolla
+  repeats at each `deploy` (bootstrap containers, fernet keys, OVN connection settings, the
+  services' users in Keystone); none of them restarted a container.
+* **Checks:**
+  * compute services, the six agents and the volume services up;
+  * `openstack loadbalancer provider list`: `ovn` only; the endpoints `internal`
+    (`api-int.akasha.internal:9876`) and `public` (`api.akasha.internal:9876`);
+  * 36 Prometheus targets up, Octavia's endpoints among the blackbox exporter's;
+  * the five containers up, none restarted; the four with a health check healthy.
+* **The load balancer** (`o7c-`), between two CirrOS instances, one on each compute:
+  * `provider ovn`, `ACTIVE`, `ONLINE`; a TCP listener on 22, a pool with `SOURCE_IP_PORT`, two
+    members `ONLINE`, a TCP health monitor (5 s, 2 retries), a floating IP on the VIP;
+  * each instance's host key was recorded through its own floating IP, then both keys were
+    copied under the load balancer's address, so every connection through it was checked;
+  * 12 connections through it: 8 reached `o7c-os-cmp01` and 4 `o7c-os-cmp02`;
+  * with `o7c-os-cmp02` stopped, its member went to `ERROR` and 6 connections out of 6 reached
+    `o7c-os-cmp01`;
+  * everything deleted (`loadbalancer delete --cascade`), nothing left.
+* **Memory on `os-ctl01`:** `MemAvailable` 2028 MiB before, 1268 MiB right after the test,
+  1254 MiB an hour later; the lowest Prometheus recorded before the end of the test was
+  1358 MiB. Octavia's containers hold about 704 MiB (`docker stats`: API 161, driver agent
+  162, health manager 151, housekeeping 111, worker 120), the top of the estimate. The
+  computes did not change (about 5600 MiB available each).
+
+## Updates
+
+* 2026-11-30, from step 7c's measurements, with the owner's choice:
+  * **The floor holds, with little room:** about 230 MiB above 1 GiB on `os-ctl01`. `mariadb`
+    still grows (415 MiB on the morning of 2026-11-30, 499 MiB in the evening) towards its
+    ceiling, set by `innodb_buffer_pool_size = 512M` (about 600 to 700 MiB, ESTIMATED), and
+    Prometheus' head compaction takes about 100 MiB every two hours (ADR-0056 Updates). The
+    floor will likely be crossed within days of normal use (INFERRED).
+  * **Options weighed:** the three amphora-only containers off (about 380 MiB, measured); a
+    smaller InnoDB buffer pool (about 128 MiB at the ceiling, ESTIMATED); the VNC console off
+    (about 118 MiB, kept in ADR-0055); more memory for `os-ctl01` (a reboot, untested cold
+    boot, open question A1); Prometheus' server and Alertmanager moved to the owner's home
+    laptop (open question B20, step 2: about 200 to 300 MiB, ESTIMATED from the containers'
+    sizes and the compaction dips).
+  * **The owner chose** to keep Kolla's five Octavia containers and to move Prometheus' server
+    and Alertmanager to the home laptop next, in step 7d: the laptop's preparation (B20 step
+    0), then the monitoring at home (step 2), then the external watcher (step 1), each
+    validated separately. Until then `os-ctl01` runs with about 230 MiB of room and no alert
+    reaches anyone; the owner accepts that risk.
+
 ## More Information
 
 * Kolla-Ansible's source at the pinned commit: `ansible/group_vars/all/octavia.yml`,

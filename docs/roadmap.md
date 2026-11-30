@@ -228,7 +228,9 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
 7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18; the
    external watcher at the owner's home (open question B20).
    Split by the owner on 2026-11-29: 7a A18, 7b Kolla's Prometheus, 7c Octavia, 7d the external
-   watcher, 7e measurement, Horizon and documentation. A compute's own memory use stays at or
+   watcher, 7e measurement, Horizon and documentation. On 2026-11-30 the owner widened 7d to
+   the home laptop (B20): its preparation, then Prometheus' server and Alertmanager moved there
+   from `os-ctl01`, then the external watcher. A compute's own memory use stays at or
    below 1950 MiB once the exporters run, or the owner decides first.
    * 7a ✅ 2026-11-29: OVN's DHCP gives instances the router as NTP server; a Debian 13
      instance synchronised to it (ADR-0036 Implementation).
@@ -236,6 +238,10 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
      Lowest `MemAvailable` on `os-ctl01` 1836 MiB; each compute's own use about 1950 MiB,
      accepted by the owner; cAdvisor without its disk metrics. About 0.8 GiB is left on
      `os-ctl01` for 7c, against 550 to 750 MiB estimated for Octavia.
+   * 7c ✅ 2026-11-30: Octavia with the OVN provider, Kolla's five containers (ADR-0057); a load
+     balancer between two instances spread connections and dropped a stopped member. Octavia
+     holds about 704 MiB; about 230 MiB is left above `os-ctl01`'s floor until 7d moves the
+     monitoring to the home laptop.
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 

@@ -7,6 +7,8 @@ Design:
   measured;
 * [ADR-0056](../adr/0056-kolla-prometheus-in-the-lab.md): Kolla's Prometheus, its checks and
   cAdvisor's flags;
+* [ADR-0057](../adr/0057-octavia-with-the-ovn-provider.md): Octavia with the OVN provider and its
+  test;
 * [ADR-0053](../adr/0053-openstack-api-tls-and-vips.md): the VIPs and TLS;
 * [ADR-0052](../adr/0052-kolla-passwords-in-openbao.md): passwords on the bastion's tmpfs;
 * [ADR-0006](../adr/0006-openstack-topology-v1b.md): 1 controller, 2 computes, 3 OVN gateway
@@ -240,6 +242,13 @@ for port in 9091 9093; do (exec 3<>/dev/tcp/10.10.0.101/$port) 2>/dev/null && ec
 
 The OpenStack exporter scrapes every 5 minutes: its target may be `unknown` until then.
 
+Octavia (ADR-0057), with `python-octaviaclient` from the group `openstack`:
+
+```bash
+O loadbalancer provider list -f value                                   # ovn OVN provider, and nothing else
+O endpoint list --service octavia -f value -c Interface -c URL | sort    # internal https://api-int…:9876, public https://api…:9876
+```
+
 ## 5. Smoke test
 
 In a Kolla session on the bastion, with the admin's project cloud (`O`). Everything is created
@@ -270,6 +279,7 @@ O security group create smoke-sg
 O security group rule create --protocol icmp --remote-ip 10.10.0.10/32 smoke-sg
 O security group rule create --protocol icmp --remote-group smoke-sg smoke-sg
 O security group rule create --protocol tcp --dst-port 22 --remote-ip 10.10.0.10/32 smoke-sg
+O security group rule create --protocol tcp --dst-port 22 --remote-ip 192.168.100.0/24 smoke-sg   # OVN's health checks (load balancer)
 k=/run/akasha-kolla/smoke_ed25519; kh=/run/akasha-kolla/smoke_known_hosts
 ssh-keygen -q -t ed25519 -N '' -C smoke -f $k
 O keypair create --public-key $k.pub smoke-key
@@ -288,7 +298,7 @@ session"):
 
 ```bash
 S() { local ip=$1; shift; ssh -n -i $k -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new \
-        -o UserKnownHostsFile=$kh -o ConnectTimeout=5 cirros@$ip "$@"; }
+        -o HashKnownHosts=no -o UserKnownHostsFile=$kh -o ConnectTimeout=5 cirros@$ip "$@"; }
 for c in os-cmp01 os-cmp02; do       # the instance boots for a while after ACTIVE
   for i in $(seq 36); do S ${F[$c]} true 2>/dev/null && break; sleep 5; done
   S ${F[$c]} 'ip link show eth0 | grep -o "mtu [0-9]*"'            # mtu 1500 (from OVN's DHCP)
@@ -311,9 +321,37 @@ until [ "$(O volume show smoke-vol -c status -f value)" = in-use ]; do sleep 2; 
 S ${F[os-cmp01]} 'grep -E " vd[a-z]$" /proc/partitions'             # vda and vdb, 1048576 blocks
 ```
 
+A load balancer with the OVN provider (ADR-0057), SSH on port 22 to both instances. Both
+instances' host keys, recorded through their own floating IPs, are copied under the load
+balancer's address, so that every connection through it is still checked:
+
+```bash
+O loadbalancer create --name smoke-lb --provider ovn --vip-subnet-id smoke-subnet --wait >/dev/null
+O loadbalancer listener create --name smoke-l22 --protocol TCP --protocol-port 22 --wait smoke-lb >/dev/null
+O loadbalancer pool create --name smoke-pool --listener smoke-l22 --protocol TCP --lb-algorithm SOURCE_IP_PORT --wait >/dev/null
+for c in os-cmp01 os-cmp02; do
+  ip=$(O port list --server smoke-$c -f value -c "Fixed IP Addresses" | grep -o "192\.168\.100\.[0-9]*")
+  O loadbalancer member create --name smoke-$c --subnet-id smoke-subnet --address $ip --protocol-port 22 --wait smoke-pool >/dev/null
+done
+O loadbalancer healthmonitor create --name smoke-hm --type TCP --delay 5 --timeout 3 --max-retries 2 --wait smoke-pool >/dev/null
+O loadbalancer show smoke-lb -f value -c provider -c provisioning_status -c operating_status   # ovn ACTIVE ONLINE
+L=$(O floating ip create smoke-ext --port "$(O loadbalancer show smoke-lb -f value -c vip_port_id)" -f value -c floating_ip_address)
+awk -v l=$L -v a=${F[os-cmp01]} -v b=${F[os-cmp02]} '$1==a || $1==b {$1=l; print}' $kh > $kh.lb; cat $kh.lb >> $kh; rm -f $kh.lb
+sleep 20; O loadbalancer member list smoke-pool -f value -c name -c operating_status          # both ONLINE
+for i in $(seq 12); do S $L hostname; done | sort | uniq -c                                   # both instances
+O server stop smoke-os-cmp02; sleep 40
+O loadbalancer member list smoke-pool -f value -c name -c operating_status                    # smoke-os-cmp02 ERROR
+for i in $(seq 6); do S $L hostname; done | sort | uniq -c                                    # 6 smoke-os-cmp01
+```
+
+`SOURCE_IP_PORT` spreads connections by their source port: 12 connections reach both
+instances unless chance says otherwise (8 and 4 at step 7c). The health checks come from a
+port of OVN's in the subnet, hence the security group's rule for `192.168.100.0/24`.
+
 Delete everything, in this order; the commands can be run again:
 
 ```bash
+O loadbalancer delete --cascade --wait smoke-lb
 O server remove volume smoke-os-cmp01 smoke-vol
 for i in $(seq 60); do s=$(O volume show smoke-vol -c status -f value 2>/dev/null); case $s in detaching|in-use) sleep 2;; *) break;; esac; done
 O volume delete smoke-vol
@@ -326,7 +364,7 @@ O security group delete smoke-sg; O flavor delete smoke-tiny; O image delete smo
 rm -f $img $k $k.pub $kh
 { O server list -f value -c Name; O volume list -f value -c Name; O network list -f value -c Name
   O router list -f value -c Name; O security group list -f value -c Name; O flavor list --all -f value -c Name
-  O image list -f value -c Name; O keypair list -f value -c Name; } | grep -c '^smoke-'     # 0
+  O image list -f value -c Name; O keypair list -f value -c Name; O loadbalancer list -f value -c name; } | grep -c '^smoke-'   # 0
 O floating ip list -f value -c ID | wc -l                                                    # 0
 ```
 
