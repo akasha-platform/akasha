@@ -232,6 +232,10 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
    below 1950 MiB once the exporters run, or the owner decides first.
    * 7a ✅ 2026-11-29: OVN's DHCP gives instances the router as NTP server; a Debian 13
      instance synchronised to it (ADR-0036 Implementation).
+   * 7b ✅ 2026-11-30: Kolla's Prometheus, Alertmanager on the internal VIP only (ADR-0056).
+     Lowest `MemAvailable` on `os-ctl01` 1836 MiB; each compute's own use about 1950 MiB,
+     accepted by the owner; cAdvisor without its disk metrics. About 0.8 GiB is left on
+     `os-ctl01` for 7c, against 550 to 750 MiB estimated for Octavia.
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 
