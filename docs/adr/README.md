@@ -63,3 +63,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0054](0054-first-openstack-deployment.md) | The first OpenStack deployment: services, memory tuning, tenant MTU, software sources | accepted |
 | [0055](0055-measured-memory-of-the-openstack-nodes.md) | Measured memory of the OpenStack nodes: Nova's reserved memory, the metadata agent, Horizon | accepted |
 | [0056](0056-kolla-prometheus-in-the-lab.md) | Kolla's Prometheus in the lab: Alertmanager inside only, 7 days, a slower OpenStack exporter | accepted |
+| [0057](0057-octavia-with-the-ovn-provider.md) | Octavia with the OVN provider only, Kolla's five containers, checked with a real load balancer | accepted |
