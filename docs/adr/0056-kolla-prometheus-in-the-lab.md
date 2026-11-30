@@ -127,6 +127,40 @@ Step 7b, after `deploy`:
   `os-ctl01` at least 1 GiB, each compute's own use at most 1950 MiB; measured again some hours
   later, when Prometheus' head block has grown.
 
+## Updates
+
+* 2026-11-30, from the measurements of step 7b, with the owner's choice:
+  * **Measured** with one CirrOS instance on each compute (06:46 to 09:50 UTC), by hand and
+    from Prometheus' own data:
+    * `os-ctl01`: lowest `MemAvailable` **1836 MiB** (2593 before the deployment). It dips by
+      about 100 MiB every two hours, around Prometheus' head compaction (INFERRED). Prometheus
+      costs about 0.75 GiB there, above the 0.3 to 0.7 GiB estimated. The server held about
+      24 300 series and 90 to 112 MiB of RSS.
+    * each compute: own use **1934 to 1975 MiB**, flat from 07:00 to 09:30 UTC (`MemAvailable`
+      within 20 MiB). Without instances, `MemAvailable` fell by 213 and 245 MiB between 05:01
+      (before the deployment) and 06:00, against 70 to 120 MiB estimated for the exporters.
+      `docker stats` explains about 90 MiB of it; the rest is not identified.
+  * **cAdvisor's large figure is the kernel's cache.** `docker stats` shows 1.4 GiB for
+    cAdvisor on `os-ctl01` and 397 MiB on each compute, but its cgroup holds 20 MiB of
+    anonymous memory; the rest is `slab_reclaimable` (1311 and 369 MiB). With the metric
+    `disk`, cAdvisor walks each container's directories every minute (VERIFIED: cAdvisor
+    `lib/container/docker/handler.go` and `lib/container/common/fsHandler.go`,
+    `DefaultPeriod = time.Minute`), and the kernel keeps the entries it read in its cache.
+    `MemAvailable` counts that cache as available, less at most the low watermark (VERIFIED:
+    `si_mem_available`, Linux 6.12 `mm/show_mem.c`), so the VMs do not see it as used. On
+    `insa` it sits in the QEMU process's memory, which free page reporting returns only in
+    part (ADR-0030).
+  * **The owner chose:**
+    * to keep cAdvisor, with its metrics `disk` and `diskIO` disabled:
+      `prometheus_cadvisor_cmdline_extras` is Kolla's value plus those two names (VERIFIED in
+      cAdvisor `lib/container/factory.go`). Lost: the disk usage and I/O of each container; the
+      node exporter keeps them per filesystem and per device. The override is compared with
+      Kolla's default at each Kolla bump;
+    * to accept each compute's own use at about 1950 MiB (within 25 MiB) and to keep
+      `reserved_host_memory_mb` at 2304 (ADR-0055).
+  * **Octavia (step 7c):** the room left on `os-ctl01` is 1836 − 1024 ≈ 0.8 GiB, against 550 to
+    750 MiB estimated for Octavia. Step 7c settles this before deploying it.
+
 ## More Information
 
 * Kolla-Ansible's source at the pinned commit: `ansible/group_vars/all/prometheus.yml`,

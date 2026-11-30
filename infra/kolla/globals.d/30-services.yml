@@ -27,3 +27,13 @@ enable_prometheus_alertmanager_external: false
 prometheus_cmdline_extras: "--storage.tsdb.retention.time=7d --storage.tsdb.retention.size=5GB"
 # Each scrape of the OpenStack exporter calls every API, which run one worker each (ADR-0054).
 prometheus_openstack_exporter_interval: "300s"
+# cAdvisor without its disk metrics (ADR-0056 Updates, 2026-11-30): Kolla's flags, plus "disk"
+# and "diskIO" in --disable_metrics. With "disk", cAdvisor walks every container's directories
+# each minute. The kernel's cache of them took 1.3 GiB on os-ctl01: reclaimable for the VM, but
+# held in the QEMU process's memory on insa. The node exporter keeps the usage per filesystem.
+# Compare with Kolla's default (roles/prometheus-node-exporters/defaults) at each Kolla bump.
+prometheus_cadvisor_cmdline_extras: >-
+  --docker_only
+  --store_container_labels=false
+  --disable_metrics=percpu,referenced_memory,cpu_topology,resctrl,udp,advtcp,sched,hugetlb,memory_numa,tcp,process,disk,diskIO
+  --housekeeping_interval={{ prometheus_scrape_interval }}
