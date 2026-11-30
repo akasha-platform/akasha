@@ -25,7 +25,8 @@ dev = [
 kolla = ["kolla-ansible"]
 # The `openstack` CLI, on the bastion only: `uv sync --locked --group kolla --group openstack`
 # (ADR-0054). Its admin credentials are a clouds.yaml on the tmpfs (akasha-kolla-passwords read).
-openstack = ["python-openstackclient"]
+# python-octaviaclient adds `openstack loadbalancer` (Octavia, ADR-0057).
+openstack = ["python-openstackclient", "python-octaviaclient"]
 
 [tool.uv]
 package = false
