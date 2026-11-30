@@ -37,3 +37,10 @@ prometheus_cadvisor_cmdline_extras: >-
   --store_container_labels=false
   --disable_metrics=percpu,referenced_memory,cpu_topology,resctrl,udp,advtcp,sched,hugetlb,memory_numa,tcp,process,disk,diskIO
   --housekeeping_interval={{ prometheus_scrape_interval }}
+
+# Octavia with the OVN provider only (ADR-0057): the load balancers of P4 (OCCM, the entry in
+# front of Traefik, ADR-0017). Kolla's documented settings; the amphora-only parts (certificates,
+# auto-configure, jobboard) switch off on their own. Kolla's five containers run on os-ctl01.
+enable_octavia: true
+octavia_provider_drivers: "ovn:OVN provider"
+octavia_provider_agents: "ovn"
