@@ -17,7 +17,7 @@ open while changing anything below.
 | Admin console → Machines → `insa` → Edit route settings | both routes approved by hand (no `autoApprovers`) |
 | Admin console → Access controls | the policy below |
 | Laptop (Linux) | `sudo tailscale set --accept-routes` |
-| Home node (ADR-0058) | tagged `tag:akasha-home` at its keyboard: `sudo tailscale up --advertise-tags=tag:akasha-home --force-reauth` (a new login; never over SSH) |
+| Home node (ADR-0058) | tagged `tag:akasha-home` at its keyboard: `sudo tailscale up --advertise-tags=tag:akasha-home --force-reauth` (a new login; never over SSH); then `sudo tailscale set --accept-routes` for its scrapes (ADR-0059; keeps the tag, works over SSH) |
 | Devices added later | Linux: keep `--accept-routes` off (the Linux default). Windows, Android and iOS accept routes by default, and the policy does not hide routes from them: turn off "Use Tailscale subnets". The policy denies them the lab either way. |
 
 `--advertise-routes` replaces the whole list: always pass both routes. `tailscale set` may warn
@@ -51,6 +51,18 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 		{"src": ["akasha-laptop"], "dst": ["10.10.0.0/24", "10.20.0.0/24"], "ip": ["*"]},
 		// Only the laptop reaches the home node, on SSH only (ADR-0058).
 		{"src": ["akasha-laptop"], "dst": ["tag:akasha-home"], "ip": ["tcp:22"]},
+		// The home node scrapes the lab's exporters, port by port (ADR-0059).
+		{
+			"src": ["tag:akasha-home"],
+			"dst": ["10.10.0.11/32"],
+			"ip":  ["tcp:9100", "tcp:18080", "tcp:1981", "tcp:9104", "tcp:9150", "tcp:9101", "tcp:15692", "tcp:6070", "tcp:9115"],
+		},
+		{
+			"src": ["tag:akasha-home"],
+			"dst": ["10.10.0.21/32", "10.10.0.22/32"],
+			"ip":  ["tcp:9100", "tcp:18080", "tcp:9177", "tcp:1981"],
+		},
+		{"src": ["tag:akasha-home"], "dst": ["10.10.0.100/32"], "ip": ["tcp:9198"]},
 	],
 
 	// Unchanged from the default policy.
@@ -72,12 +84,16 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 			"accept": ["akasha-host:22", "akasha-other:22"],
 			"deny":   ["10.10.0.1:8080", "10.20.0.1:8080"],
 		},
-		// The laptop reaches the home node; the home node reaches neither the lab nor the
-		// owner's devices.
+		// The laptop reaches the home node; the home node reaches the exporters only, not SSH,
+		// the APIs, the floating network or the owner's devices.
 		{"src": "akasha-laptop", "accept": ["tag:akasha-home:22"]},
 		{
+			"src":    "tag:akasha-home",
+			"accept": ["10.10.0.11:9100", "10.10.0.11:9115", "10.10.0.21:9177", "10.10.0.22:1981", "10.10.0.100:9198"],
+		},
+		{
 			"src":  "tag:akasha-home",
-			"deny": ["10.10.0.1:22", "10.10.0.11:9100", "10.20.0.1:8080", "akasha-laptop:22", "akasha-host:22"],
+			"deny": ["10.10.0.1:22", "10.10.0.11:22", "10.10.0.21:22", "10.10.0.100:5000", "10.20.0.1:8080", "akasha-laptop:22", "akasha-host:22"],
 		},
 	],
 }

@@ -1,0 +1,286 @@
+---
+# Prometheus, Alertmanager and the node exporter on the home node (ADR-0059): pinned upstream
+# releases, hardened systemd units listening on 127.0.0.1 only, every configuration file checked
+# by promtool or amtool before it replaces the running one.
+
+# --- Preconditions ---------------------------------------------------------------------------
+
+- name: Check that the pinned releases are past the cooldown (ADR-0022)
+  ansible.builtin.assert:
+    that:
+      - >-
+        (now(utc=true) - (item.published_at | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).total_seconds()
+        >= (home_monitoring_cooldown_days | int) * 86400
+    fail_msg: >-
+      {{ item.name }} {{ item.version }} was published at {{ item.published_at }}: wait until
+      {{ home_monitoring_cooldown_days }} days have passed. Nothing was changed.
+    quiet: true
+  loop: "{{ home_monitoring_releases }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+# The home node accepts insa's routes to the lab (tailscale set --accept-routes): a home network
+# inside a lab range would be routed to the lab, or the lab hidden behind it.
+- name: Read the home node's own IPv4 routes
+  ansible.builtin.shell: |
+    set -o pipefail
+    ip -j -4 route show table main | python3 -I -c '
+    import ipaddress, json, sys
+    lab = [ipaddress.ip_network(n) for n in sys.argv[1:]]
+    for route in json.load(sys.stdin):
+        if route["dst"] == "default":
+            continue
+        net = ipaddress.ip_network(route["dst"], strict=False)
+        if any(net.overlaps(n) for n in lab):
+            print(route.get("dev", "?"), route["dst"])
+    ' {{ home_monitoring_lab_networks | join(' ') }}
+  args:
+    executable: /bin/bash
+  register: home_monitoring_overlap
+  changed_when: false
+  check_mode: false
+
+- name: Check that no home route overlaps the lab's networks
+  ansible.builtin.assert:
+    that:
+      - home_monitoring_overlap.stdout_lines | length == 0
+    fail_msg: >-
+      These routes overlap {{ home_monitoring_lab_networks | join(', ') }}:
+      {{ home_monitoring_overlap.stdout_lines }}. Nothing was changed.
+    quiet: true
+
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+
+# Debian's packages would run a second Prometheus with its own units and users.
+- name: Check that Debian's Prometheus packages are absent
+  ansible.builtin.assert:
+    that:
+      - >-
+        ['prometheus', 'prometheus-alertmanager', 'prometheus-node-exporter']
+        | intersect(ansible_facts.packages.keys()) | length == 0
+    fail_msg: Debian's Prometheus packages are installed; ADR-0059 uses upstream releases only.
+    quiet: true
+
+# --- Releases --------------------------------------------------------------------------------
+
+- name: Create the download cache and the directory of the releases
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /var/cache/akasha
+    - /usr/local/lib/akasha
+
+# get_url checks the SHA-256 before the file is kept: a mismatch fails and leaves nothing. A dry
+# run does not download.
+- name: Download the pinned releases
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/{{ item.repo }}/releases/download/v{{ item.version }}/{{ item.name }}-{{
+      item.version }}.linux-amd64.tar.gz
+    dest: /var/cache/akasha/{{ item.name }}-{{ item.version }}.linux-amd64.tar.gz
+    checksum: sha256:{{ item.sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ home_monitoring_releases }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+
+- name: Look for the downloaded releases
+  ansible.builtin.stat:
+    path: /var/cache/akasha/{{ item.name }}-{{ item.version }}.linux-amd64.tar.gz
+  loop: "{{ home_monitoring_releases }}"
+  loop_control:
+    label: "{{ item.name }} {{ item.version }}"
+  register: home_monitoring_tarballs
+
+# One directory per version, kept after a bump: a rollback points the links back.
+- name: Unpack the releases
+  ansible.builtin.unarchive:
+    src: /var/cache/akasha/{{ item.item.name }}-{{ item.item.version }}.linux-amd64.tar.gz
+    dest: /usr/local/lib/akasha
+    remote_src: true
+    owner: root
+    group: root
+    creates: /usr/local/lib/akasha/{{ item.item.name }}-{{ item.item.version }}.linux-amd64/{{ item.item.binaries[0] }}
+  loop: "{{ home_monitoring_tarballs.results }}"
+  loop_control:
+    label: "{{ item.item.name }} {{ item.item.version }}"
+  when: item.stat.exists
+
+- name: Point /usr/local/bin at the pinned versions
+  ansible.builtin.file:
+    src: /usr/local/lib/akasha/{{ item.0.name }}-{{ item.0.version }}.linux-amd64/{{ item.1 }}
+    dest: /usr/local/bin/{{ item.1 }}
+    state: link
+    owner: root
+    group: root
+  loop: "{{ home_monitoring_releases | subelements('binaries') }}"
+  loop_control:
+    label: "{{ item.1 }} {{ item.0.version }}"
+  notify: Restart {{ item.0.name }}
+  when: >-
+    not ansible_check_mode
+    or home_monitoring_tarballs.results | selectattr('stat.exists') | list | length
+    == home_monitoring_releases | length
+
+# --- Configuration ---------------------------------------------------------------------------
+
+- name: Create the configuration directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/akasha
+    - /etc/akasha/prometheus
+    - /etc/akasha/alertmanager
+
+# promtool reads the rule files that prometheus.yml names (not the CA): rules first.
+- name: Install the lab's root CA for Prometheus
+  ansible.builtin.copy:
+    src: "{{ home_monitoring_root_ca_src }}"
+    dest: /etc/akasha/prometheus/akasha-root-ca.crt
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload prometheus
+
+- name: Write the alert rules (checked by promtool)
+  ansible.builtin.copy:
+    src: rules.yml
+    dest: /etc/akasha/prometheus/rules.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/promtool check rules %s
+  notify: Reload prometheus
+
+- name: Write Prometheus' configuration (checked by promtool)
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/akasha/prometheus/prometheus.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/promtool check config %s
+  notify: Reload prometheus
+
+- name: Write Alertmanager's configuration (checked by amtool)
+  ansible.builtin.copy:
+    src: alertmanager.yml
+    dest: /etc/akasha/alertmanager/alertmanager.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/amtool check-config %s
+  notify: Reload alertmanager
+
+# --- Services --------------------------------------------------------------------------------
+
+- name: Install Prometheus' unit
+  ansible.builtin.template:
+    src: akasha-prometheus.service.j2
+    dest: /etc/systemd/system/akasha-prometheus.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: [Reload systemd, Restart prometheus]
+
+- name: Install the units of Alertmanager and the node exporter
+  ansible.builtin.copy:
+    src: "{{ item.unit }}"
+    dest: /etc/systemd/system/{{ item.unit }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ home_monitoring_releases | rejectattr('name', 'eq', 'prometheus') }}"
+  loop_control:
+    label: "{{ item.unit }}"
+  notify:
+    - Reload systemd
+    - Restart {{ item.name }}
+
+- name: Apply the new units, binaries and configurations now
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the services
+  ansible.builtin.systemd_service:
+    name: "{{ item.unit }}"
+    enabled: true
+    state: started
+  loop: "{{ home_monitoring_releases }}"
+  loop_control:
+    label: "{{ item.unit }}"
+  when: not ansible_check_mode
+
+# --- Checks ----------------------------------------------------------------------------------
+
+- name: Wait until Prometheus and Alertmanager are ready
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ item }}/-/ready
+  register: home_monitoring_ready
+  until: home_monitoring_ready.status == 200
+  retries: 24
+  delay: 5
+  loop: [9090, 9093]
+  when: not ansible_check_mode
+
+# The metrics of the three programs: configuration reloaded, and the version running is the
+# pinned one (a run that failed before its handlers would leave the old binary running).
+- name: Read the metrics of the three programs
+  ansible.builtin.uri:
+    url: http://127.0.0.1:{{ item }}/metrics
+    return_content: true
+  register: home_monitoring_metrics
+  loop: [9090, 9093, 9100]
+  when: not ansible_check_mode
+
+- name: Check that the configurations are loaded and the pinned versions run
+  ansible.builtin.assert:
+    that:
+      - home_monitoring_metrics.results[0].content is search('(?m)^prometheus_config_last_reload_successful 1$')
+      - home_monitoring_metrics.results[1].content is search('(?m)^alertmanager_config_last_reload_successful 1$')
+      - >-
+        home_monitoring_metrics.results[0].content
+        is search('prometheus_build_info{[^}]*version="' ~ home_monitoring_prometheus_version ~ '"')
+      - >-
+        home_monitoring_metrics.results[1].content
+        is search('alertmanager_build_info{[^}]*version="' ~ home_monitoring_alertmanager_version ~ '"')
+      - >-
+        home_monitoring_metrics.results[2].content
+        is search('node_exporter_build_info{[^}]*version="' ~ home_monitoring_node_exporter_version ~ '"')
+    fail_msg: >-
+      A configuration was not loaded, or a program runs another version than the pinned one:
+      read journalctl -u akasha-prometheus / akasha-alertmanager / akasha-node-exporter.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Read the listening sockets of the three programs
+  ansible.builtin.shell: |
+    set -o pipefail
+    ss -tulnpH | awk '/"(prometheus|alertmanager|node_exporter)"/ {
+      match($0, /users:\(\("[^"]+"/); print "listen=" $5 " " substr($0, RSTART + 9, RLENGTH - 10) }'
+  args:
+    executable: /bin/bash
+  register: home_monitoring_state
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check that the programs listen on 127.0.0.1 only
+  ansible.builtin.assert:
+    that:
+      - >-
+        home_monitoring_state.stdout_lines | sort
+        == ['listen=127.0.0.1:9090 prometheus', 'listen=127.0.0.1:9093 alertmanager',
+            'listen=127.0.0.1:9100 node_exporter']
+    fail_msg: "{{ home_monitoring_state.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode

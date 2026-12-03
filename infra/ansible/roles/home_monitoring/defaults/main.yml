@@ -1,0 +1,117 @@
+---
+# Prometheus, Alertmanager and the node exporter on the home node (ADR-0059).
+#
+# Each program is an upstream release, pinned by version, SHA-256 of its linux-amd64 tarball
+# (the release's sha256sums.txt) and the GitHub release's `published_at` (UTC). The role refuses
+# a release younger than the cooldown (ADR-0022). Renovate proposes new versions (ADR-0042); to
+# bump, follow the runbook home-monitoring.md (Prometheus: also `gh release verify-asset`), then
+# change the three values.
+
+# Prometheus stays on its LTS branch (3.13, supported until 2027-07-31).
+# renovate: datasource=github-releases depName=prometheus/prometheus
+home_monitoring_prometheus_version: 3.13.5
+home_monitoring_prometheus_sha256: 0388822ace519c5a3a8ef556a541ce1b536e21d872f82deded465bd27a5a0699
+home_monitoring_prometheus_published_at: "2026-10-21T12:06:36Z"
+
+# renovate: datasource=github-releases depName=prometheus/alertmanager
+home_monitoring_alertmanager_version: 0.35.1
+home_monitoring_alertmanager_sha256: 626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069
+home_monitoring_alertmanager_published_at: "2026-11-24T22:47:20Z"
+
+# renovate: datasource=github-releases depName=prometheus/node_exporter
+home_monitoring_node_exporter_version: 1.13.1
+home_monitoring_node_exporter_sha256: 5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477
+home_monitoring_node_exporter_published_at: "2026-11-19T20:29:54Z"
+
+home_monitoring_cooldown_days: 6
+
+# The three releases, for the tasks. Each tarball unpacks to <name>-<version>.linux-amd64/.
+home_monitoring_releases:
+  - name: prometheus
+    repo: prometheus/prometheus
+    version: "{{ home_monitoring_prometheus_version }}"
+    sha256: "{{ home_monitoring_prometheus_sha256 }}"
+    published_at: "{{ home_monitoring_prometheus_published_at }}"
+    binaries: [prometheus, promtool]
+    unit: akasha-prometheus.service
+  - name: alertmanager
+    repo: prometheus/alertmanager
+    version: "{{ home_monitoring_alertmanager_version }}"
+    sha256: "{{ home_monitoring_alertmanager_sha256 }}"
+    published_at: "{{ home_monitoring_alertmanager_published_at }}"
+    binaries: [alertmanager, amtool]
+    unit: akasha-alertmanager.service
+  - name: node_exporter
+    repo: prometheus/node_exporter
+    version: "{{ home_monitoring_node_exporter_version }}"
+    sha256: "{{ home_monitoring_node_exporter_sha256 }}"
+    published_at: "{{ home_monitoring_node_exporter_published_at }}"
+    binaries: [node_exporter]
+    unit: akasha-node-exporter.service
+
+# Storage: 30 days or 20 GB, whichever comes first (ADR-0059).
+home_monitoring_retention_time: 30d
+home_monitoring_retention_size: 20GB
+
+# Prometheus' memory limit; its default --auto-gomemlimit follows it. The home node has 3.7 GiB
+# (ADR-0058). An estimate for about twenty targets every 60 s: measured in step 7d-2d.
+home_monitoring_prometheus_memory_max: 1536M
+
+# The lab as Kolla deploys it (infra/kolla/multinode, Kolla-Ansible's prometheus role at the
+# pinned commit). Hosts are inventory names of the group openstack_nodes; their address is
+# their ansible_host. Compare with Kolla's rendered prometheus.yml at each Kolla bump.
+home_monitoring_controllers: [os-ctl01]
+home_monitoring_computes: [os-cmp01, os-cmp02]
+
+# Kolla's scrape jobs and exporter ports. `nodes`: all, controllers or computes.
+home_monitoring_lab_jobs:
+  - {job: node, port: 9100, nodes: all}
+  - {job: cadvisor, port: 18080, nodes: all}
+  - {job: network_exporter, port: 1981, nodes: all, honor_labels: true}
+  - {job: libvirt_exporter, port: 9177, nodes: computes, honor_labels: true}
+  - {job: mysqld, port: 9104, nodes: controllers}
+  - {job: haproxy, port: 9101, nodes: controllers}
+  - {job: rabbitmq, port: 15692, nodes: controllers}
+  - {job: memcached, port: 9150, nodes: controllers}
+  - {job: proxysql, port: 6070, nodes: controllers}
+
+# The OpenStack exporter, behind HAProxy on the internal VIP (TLS with the lab's certificate).
+# The home node does not resolve the lab's names: the VIP's address, checked against this name.
+home_monitoring_openstack_exporter_address: 10.10.0.100:9198
+home_monitoring_openstack_exporter_server_name: api-int.akasha.internal
+home_monitoring_openstack_exporter_interval: 300s
+home_monitoring_openstack_exporter_timeout: 45s
+
+# Kolla's blackbox exporter (on the controller, port 9115) probes the endpoints itself, so the
+# names resolve on the controller. Copied from Kolla's rendered configuration (2026-12-03), without
+# the probes of Kolla's Prometheus and Alertmanager, which step 7d-2e removes.
+home_monitoring_blackbox_port: 9115
+home_monitoring_blackbox_targets:
+  - cinder:os_endpoint:https://api.akasha.internal:8776
+  - cinder_internal:os_endpoint:https://api-int.akasha.internal:8776
+  - glance:os_endpoint:https://api.akasha.internal:9292
+  - glance_internal:os_endpoint:https://api-int.akasha.internal:9292
+  - keystone:os_endpoint:https://api.akasha.internal:5000
+  - keystone_internal:os_endpoint:https://api-int.akasha.internal:5000
+  - neutron:os_endpoint:https://api.akasha.internal:9696
+  - neutron_internal:os_endpoint:https://api-int.akasha.internal:9696
+  - nova:os_endpoint:https://api.akasha.internal:8774
+  - nova_internal:os_endpoint:https://api-int.akasha.internal:8774
+  - octavia:os_endpoint:https://api.akasha.internal:9876
+  - octavia_internal:os_endpoint:https://api-int.akasha.internal:9876
+  - placement:os_endpoint:https://api.akasha.internal:8780
+  - placement_internal:os_endpoint:https://api-int.akasha.internal:8780
+  - rabbitmq_os-ctl01:tcp_connect:10.10.0.11:5672
+
+# Kolla's intervals.
+home_monitoring_scrape_interval: 60s
+home_monitoring_scrape_timeout: 10s
+home_monitoring_evaluation_interval: 15s
+
+# The lab's networks: the home network must overlap neither (routes advertised by insa).
+home_monitoring_lab_networks:
+  - 10.10.0.0/24
+  - 10.20.0.0/24
+
+# The lab's root CA (public), for the OpenStack exporter's certificate.
+home_monitoring_root_ca_src: "{{ role_path }}/../../../pki/akasha-root-ca.crt"

@@ -18,7 +18,7 @@ argument_specs:
       home_base_listeners:
         type: list
         elements: str
-        description: Processes allowed to listen once the role has run.
+        description: Processes allowed to listen outside loopback once the role has run.
       home_base_ssh_sources:
         type: list
         elements: str

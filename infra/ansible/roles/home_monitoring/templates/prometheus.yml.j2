@@ -1,0 +1,98 @@
+{% macro addr(name) %}{{ hostvars[name]['ansible_host'] }}{% endmacro %}
+{% set nodes = {
+     'all': groups['openstack_nodes'],
+     'controllers': home_monitoring_controllers,
+     'computes': home_monitoring_computes} %}
+# Managed by Ansible (role home_monitoring, ADR-0059). Checked by promtool before it replaces
+# the running file; reloaded by SIGHUP.
+global:
+  scrape_interval: {{ home_monitoring_scrape_interval }}
+  scrape_timeout: {{ home_monitoring_scrape_timeout }}
+  evaluation_interval: {{ home_monitoring_evaluation_interval }}
+
+# Retention in the configuration file: the command-line flags are deprecated in 3.13. Prometheus
+# counts 1 GB as 2^30 bytes.
+storage:
+  tsdb:
+    retention:
+      time: {{ home_monitoring_retention_time }}
+      size: {{ home_monitoring_retention_size }}
+
+rule_files:
+  - /etc/akasha/prometheus/rules.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: [127.0.0.1:9093]
+
+# Every target has a `site` label (lab or home) and a `node` label (its inventory name).
+scrape_configs:
+  # --- The home node ---------------------------------------------------------------------------
+  - job_name: prometheus
+    static_configs:
+      - targets: [127.0.0.1:9090]
+        labels: {site: home, node: home}
+  - job_name: alertmanager
+    static_configs:
+      - targets: [127.0.0.1:9093]
+        labels: {site: home, node: home}
+  - job_name: node_home
+    static_configs:
+      - targets: [127.0.0.1:9100]
+        labels: {site: home, node: home}
+
+  # --- The lab, as Kolla scrapes it ------------------------------------------------------------
+{% for j in home_monitoring_lab_jobs %}
+  - job_name: {{ j.job }}
+{% if j.honor_labels | default(false) %}
+    honor_labels: true
+{% endif %}
+    static_configs:
+{% for n in nodes[j.nodes] %}
+      - targets: ["{{ addr(n) }}:{{ j.port }}"]
+        labels: {site: lab, node: {{ n }}}
+{% endfor %}
+{% endfor %}
+
+  - job_name: openstack_exporter
+    honor_labels: true
+    scheme: https
+    scrape_interval: {{ home_monitoring_openstack_exporter_interval }}
+    scrape_timeout: {{ home_monitoring_openstack_exporter_timeout }}
+    tls_config:
+      ca_file: /etc/akasha/prometheus/akasha-root-ca.crt
+      server_name: {{ home_monitoring_openstack_exporter_server_name }}
+    static_configs:
+      - targets: ["{{ home_monitoring_openstack_exporter_address }}"]
+        labels: {site: lab, node: {{ home_monitoring_controllers[0] }}}
+
+  # target = <service>:<module>:<probed address>, probed by Kolla's blackbox exporter.
+  - job_name: blackbox_exporter
+    honor_labels: true
+    metrics_path: /probe
+    static_configs:
+      - targets:
+{% for t in home_monitoring_blackbox_targets %}
+          - "{{ t }}"
+{% endfor %}
+        labels: {site: lab, node: {{ home_monitoring_controllers[0] }}}
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: ([^:]+):([^:]+):(.+)
+        target_label: service
+        replacement: ${1}
+      - source_labels: [__address__]
+        regex: ([^:]+):([^:]+):(.+)
+        target_label: __param_module
+        replacement: ${2}
+      - source_labels: [__param_module]
+        target_label: module
+      - source_labels: [__address__]
+        regex: ([^:]+):([^:]+):(.+)
+        target_label: __param_target
+        replacement: ${3}
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: "{{ addr(home_monitoring_controllers[0]) }}:{{ home_monitoring_blackbox_port }}"

@@ -1,6 +1,6 @@
 ---
-# The home node (ADR-0058): base settings, packages and firewall. sudo asks for a password
-# (-K). Always dry-run first:
+# The home node: base settings, packages and firewall (ADR-0058); Prometheus, Alertmanager and
+# the node exporter (ADR-0059). sudo asks for a password (-K). Always dry-run first:
 #   uv run ansible-playbook playbooks/home.yml -K --check --diff
 - name: Configure the home node
   hosts: home_nodes
@@ -13,3 +13,5 @@
   roles:
     - role: home_base
       tags: [base]
+    - role: home_monitoring
+      tags: [monitoring]

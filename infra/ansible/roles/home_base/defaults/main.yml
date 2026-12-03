@@ -21,7 +21,7 @@ home_base_masked_targets:
   - hibernate.target
   - hybrid-sleep.target
 
-# Processes allowed to listen once the role has run.
+# Processes allowed to listen outside loopback once the role has run.
 home_base_listeners:
   - sshd
   - tailscaled
