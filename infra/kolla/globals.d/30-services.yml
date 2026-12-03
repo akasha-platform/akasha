@@ -17,14 +17,15 @@ cinder_volume_group: "cinder-volumes"
 # Follows enable_cinder by default, with a Ceph driver: no backup back end in the lab.
 enable_cinder_backup: false
 
-# Kolla's Prometheus (ADR-0056): the server, Alertmanager and the exporters on os-ctl01, four
-# exporters on each compute; HAProxy, ProxySQL and RabbitMQ export through built-in endpoints.
-# Grafana stays off (Kolla's default).
+# Kolla's Prometheus exporters (ADR-0056): on os-ctl01, and four on each compute; HAProxy,
+# ProxySQL and RabbitMQ export through built-in endpoints. Grafana stays off (Kolla's default).
 enable_prometheus: true
-# Alertmanager on the internal VIP only; its receivers and alert rules come with step 7d.
-enable_prometheus_alertmanager_external: false
-# 7 days (ADR-0015), and at most 5 GB on os-ctl01's disk. Appended to the server's command.
-prometheus_cmdline_extras: "--storage.tsdb.retention.time=7d --storage.tsdb.retention.size=5GB"
+# The server and Alertmanager run on the home node instead (ADR-0059): only these two are off,
+# the exporters stay. Kolla removes neither their containers, volumes nor HAProxy files: they
+# were removed by hand in step 7d-2e (ADR-0059). Alertmanager's external frontend follows
+# enable_prometheus_alertmanager.
+enable_prometheus_server: false
+enable_prometheus_alertmanager: false
 # Each scrape of the OpenStack exporter calls every API, which run one worker each (ADR-0054).
 prometheus_openstack_exporter_interval: "300s"
 # cAdvisor without its disk metrics (ADR-0056 Updates, 2026-11-30): Kolla's flags, plus "disk"
