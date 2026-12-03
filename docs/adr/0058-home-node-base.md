@@ -119,6 +119,58 @@ Chosen by the owner on 2026-11-30 (the options in bold).
 * The role's second run reports `changed=0`; the firewall's rollback timer is confirmed.
 * After a reboot at the owner's hand, the laptop comes back on the tailnet by itself.
 
+### Implementation (2026-12-03): step 7d-0
+
+* **Tailnet** (7d-0c):
+  * the policy with `tagOwners`, the grant and the two tests saved; the console ran the tests;
+  * the owner tagged the laptop at its keyboard; it kept its Tailscale address, and its key
+    does not expire;
+  * the work laptop reaches it through the alias, over Tailscale only.
+* **Docker's removal** (7d-0c), after a read-only inventory and an independent review of the
+  script:
+  * what was there:
+    * four containers (`cloudflared`, `traefik`, `postgres`, an exited `hello-world`) and 11
+      images, seven of them without a container;
+    * one volume (postgres' data, about 80 MB);
+    * ports 80, 443, 8080 and 5432 published on every interface; `traefik` held
+      `docker.sock`;
+  * what was removed, by a transient unit, in 12 s:
+    * the containers;
+    * the six Docker packages, and `slirp4netns` and `libslirp0` (apt's dry run showed they
+      pulled nothing else);
+    * `/var/lib/docker`, `/var/lib/containerd`, `/etc/docker`, `/etc/containerd`;
+    * `/opt/homelab`, the Compose files of these containers and older homelab directories,
+      removed at the owner's choice;
+    * Docker's apt source and key, and the group `docker`;
+  * the owner removes the Cloudflare tunnel and its DNS records.
+
+  Docker's iptables chains, its two bridges and `ip_forward=1` stay until the next reboot.
+* **The role `home_base`** (7d-0d, 7d-0e):
+  * code and documentation in one pull request, after an independent review. The review found
+    two blockers, both fail-closed and fixed before any run:
+    * a back-reference in a bare `assert` expression, which Jinja unescapes;
+    * the rollback's save failing when the table did not exist yet;
+  * dry runs:
+    * on the router, the shared role `nft_commit` changed nothing (only the dry-run check of
+      the rules reports a temporary file);
+    * on the home node, `failed=0`, and apt's dry run listed the eight packages only;
+  * the first run, `changed=17`:
+    * the three drop-ins and the two reloads;
+    * the purge;
+    * the table loaded commit confirmed and confirmed over a new SSH connection, and
+      `akasha-firewall.service` enabled;
+  * the role's checks passed:
+    * `sshd -T`;
+    * the unit, the confirmed file and fingerprint, `policy drop`;
+    * Tailscale's `ts-input` still present;
+    * only `sshd` and `tailscaled` listening;
+  * the second run reported `changed=0`.
+
+  apt lists 26 libraries that nothing needs any more (printing filters, modem libraries); the
+  role runs no autoremove.
+* **Not checked here, the owner's own steps:** the BIOS setting, a reboot, and a connection
+  test from the home network.
+
 ## Updates
 
 * 2026-12-03, before the role `home_base` was written (P2 step 7d-0d), with the owner's choice:
