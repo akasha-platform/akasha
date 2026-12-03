@@ -1,0 +1,41 @@
+---
+# Notified as "Restart <release name>" and "Reload <release name>" (defaults:
+# home_monitoring_releases). A reload is a SIGHUP (ExecReload): the program rereads its files.
+# Skipped in a dry run: before the first real run the units do not exist, and the module fails
+# on a missing unit even in check mode.
+# Order: the reloads run before the restarts, so that a SIGHUP never reaches a program that is
+# still starting (a reload of a stopped unit starts it).
+- name: Reload systemd
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Reload prometheus
+  ansible.builtin.systemd_service:
+    name: akasha-prometheus.service
+    state: reloaded
+  when: not ansible_check_mode
+
+- name: Reload alertmanager
+  ansible.builtin.systemd_service:
+    name: akasha-alertmanager.service
+    state: reloaded
+  when: not ansible_check_mode
+
+- name: Restart prometheus
+  ansible.builtin.systemd_service:
+    name: akasha-prometheus.service
+    state: restarted
+  when: not ansible_check_mode
+
+- name: Restart alertmanager
+  ansible.builtin.systemd_service:
+    name: akasha-alertmanager.service
+    state: restarted
+  when: not ansible_check_mode
+
+- name: Restart node_exporter
+  ansible.builtin.systemd_service:
+    name: akasha-node-exporter.service
+    state: restarted
+  when: not ansible_check_mode

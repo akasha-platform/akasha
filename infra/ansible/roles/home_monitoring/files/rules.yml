@@ -1,0 +1,52 @@
+# Managed by Ansible (role home_monitoring, ADR-0059). Checked by promtool before it replaces
+# the running file. Labels: site (lab or home) and node (inventory name), set by prometheus.yml.
+groups:
+  - name: akasha
+    rules:
+      # Always firing: shows that the rules are evaluated and that Alertmanager receives alerts.
+      # The external watcher of step 7d-1 is meant to raise its own alert when it stops.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: Always firing while Prometheus and Alertmanager work.
+
+      # No lab target answers: the link (home Wi-Fi, tailnet, insa, router) or insa is down.
+      # It inhibits TargetDown for the lab in Alertmanager.
+      - alert: LabUnreachable
+        expr: max(up{site="lab"}) == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: No target of the lab answers the home node.
+
+      - alert: TargetDown
+        expr: up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} on {{ $labels.node }} ({{ $labels.instance }}) is down."
+
+      # ADR-0055: os-ctl01's lowest MemAvailable is the lab's tightest margin. The name is the
+      # first of home_monitoring_controllers: change both together.
+      - alert: ControllerMemoryLow
+        expr: node_memory_MemAvailable_bytes{site="lab", node="os-ctl01"} < 1073741824
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "os-ctl01 has {{ $value | humanize1024 }}B available (below 1 GiB)."
+
+      - alert: DiskSpaceLow
+        expr: >-
+          node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}
+          / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs|squashfs|overlay|nsfs|fuse.*"}
+          < 0.10
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free."

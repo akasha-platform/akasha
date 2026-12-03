@@ -75,7 +75,7 @@ keeps the last confirmed rules.
 sudo nft list table inet akasha
 systemctl status akasha-firewall.service akasha-firewall-rollback.timer
 sudo journalctl -k -g 'akasha drop input' --since -1h      # logged drops (5 per minute)
-sudo ss -tulnp                                              # sshd and tailscaled only
+sudo ss -tulnp      # outside 127.0.0.1 and ::1: sshd and tailscaled only (home-monitoring.md)
 ```
 
 ## Failure modes

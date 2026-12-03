@@ -89,3 +89,6 @@ Lessons from the lab, for the commands of a runbook or a step:
 * [home-node.md](home-node.md) — the home node (tagged laptop at home): before the first run,
   run the role (`-K`), what it sets, its firewall next to Tailscale's rules, SSH fails,
   Tailscale's rules missing, apt would purge more
+* [home-monitoring.md](home-monitoring.md) — Prometheus, Alertmanager and the node exporter on the
+  home node: before the first run, run the role, web interfaces over `ssh -L`, targets and
+  alerts, bump a release, a target down, x509 errors, a service killed, removal

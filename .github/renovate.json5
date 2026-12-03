@@ -108,8 +108,14 @@
       additionalBranchPrefix: 'pinned-binary-',
       commitMessageTopic: 'pinned release {{depName}}',
       prBodyNotes: [
-        '**Do not merge as is.** Only the version changed. Check the release signature, then update `*_sha256` and `*_published_at` in the same file: runbook `docs/runbooks/core.md` (OpenBao) or `docs/runbooks/bastion.md` (mise). With a stale checksum the role refuses the download.',
+        '**Do not merge as is.** Only the version changed. Check the release signature, then update `*_sha256` and `*_published_at` in the same file: runbook `docs/runbooks/core.md` (OpenBao), `docs/runbooks/bastion.md` (mise) or `docs/runbooks/home-monitoring.md` (Prometheus, Alertmanager, node exporter). With a stale checksum the role refuses the download.',
       ],
+    },
+    {
+      description: 'Prometheus stays on its LTS branch 3.13 (ADR-0059); the next LTS is chosen by hand',
+      matchManagers: ['custom.regex'],
+      matchDepNames: ['prometheus/prometheus'],
+      allowedVersions: '/^3\\.13\\./',
     },
   ],
 }

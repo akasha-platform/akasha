@@ -1,0 +1,102 @@
+---
+argument_specs:
+  main:
+    short_description: Prometheus, Alertmanager and the node exporter on the home node (ADR-0059)
+    description:
+      - Installs pinned upstream releases after their SHA-256 is checked, refusing a release
+        younger than the cooldown, and runs each under a hardened systemd unit listening on
+        127.0.0.1 only. Writes Prometheus' configuration (Kolla's jobs, targets from the
+        inventory), the alert rules and Alertmanager's configuration, each checked by promtool or
+        amtool first, and reloads by SIGHUP. Stops if a home route overlaps the lab's networks or
+        if Debian's Prometheus packages are installed.
+    options:
+      home_monitoring_prometheus_version:
+        type: str
+        description: Pinned Prometheus version (LTS branch).
+      home_monitoring_prometheus_sha256:
+        type: str
+        description: SHA-256 of its linux-amd64 tarball.
+      home_monitoring_prometheus_published_at:
+        type: str
+        description: Publication time of the GitHub release (UTC, %Y-%m-%dT%H:%M:%SZ).
+      home_monitoring_alertmanager_version:
+        type: str
+        description: Pinned Alertmanager version.
+      home_monitoring_alertmanager_sha256:
+        type: str
+        description: SHA-256 of its linux-amd64 tarball.
+      home_monitoring_alertmanager_published_at:
+        type: str
+        description: Publication time of the GitHub release (UTC, %Y-%m-%dT%H:%M:%SZ).
+      home_monitoring_node_exporter_version:
+        type: str
+        description: Pinned node exporter version.
+      home_monitoring_node_exporter_sha256:
+        type: str
+        description: SHA-256 of its linux-amd64 tarball.
+      home_monitoring_node_exporter_published_at:
+        type: str
+        description: Publication time of the GitHub release (UTC, %Y-%m-%dT%H:%M:%SZ).
+      home_monitoring_cooldown_days:
+        type: int
+        description: Minimum age of a release before it may be installed (ADR-0022).
+      home_monitoring_releases:
+        type: list
+        elements: dict
+        description: The three releases (name, repo, version, sha256, published_at, binaries, unit).
+      home_monitoring_retention_time:
+        type: str
+        description: Prometheus' retention time.
+      home_monitoring_retention_size:
+        type: str
+        description: Prometheus' retention size.
+      home_monitoring_prometheus_memory_max:
+        type: str
+        description: MemoryMax of Prometheus' unit.
+      home_monitoring_controllers:
+        type: list
+        elements: str
+        description: Inventory names of Kolla's controllers.
+      home_monitoring_computes:
+        type: list
+        elements: str
+        description: Inventory names of Kolla's computes.
+      home_monitoring_lab_jobs:
+        type: list
+        elements: dict
+        description: Kolla's scrape jobs (job, port, nodes = all, controllers or computes, honor_labels).
+      home_monitoring_openstack_exporter_address:
+        type: str
+        description: Address and port of the OpenStack exporter behind HAProxy.
+      home_monitoring_openstack_exporter_server_name:
+        type: str
+        description: Name checked in the exporter's TLS certificate.
+      home_monitoring_openstack_exporter_interval:
+        type: str
+        description: Scrape interval of the OpenStack exporter.
+      home_monitoring_openstack_exporter_timeout:
+        type: str
+        description: Scrape timeout of the OpenStack exporter.
+      home_monitoring_blackbox_port:
+        type: int
+        description: Port of Kolla's blackbox exporter on the first controller.
+      home_monitoring_blackbox_targets:
+        type: list
+        elements: str
+        description: Probes as <service>:<module>:<address>, from Kolla's rendered configuration.
+      home_monitoring_scrape_interval:
+        type: str
+        description: Global scrape interval.
+      home_monitoring_scrape_timeout:
+        type: str
+        description: Global scrape timeout.
+      home_monitoring_evaluation_interval:
+        type: str
+        description: Rule evaluation interval.
+      home_monitoring_lab_networks:
+        type: list
+        elements: str
+        description: The lab's networks, which no home route may overlap.
+      home_monitoring_root_ca_src:
+        type: str
+        description: Path on the controller of the lab's root CA certificate.

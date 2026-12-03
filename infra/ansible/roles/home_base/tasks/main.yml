@@ -174,7 +174,10 @@
     # Tailscale's input chain, in iptables-nft's table or in its own nftables table. grep -c
     # reads the whole listing (grep -q could stop nft with SIGPIPE under pipefail).
     [ "$(nft list chains | grep -c 'chain ts-input')" -gt 0 ] && echo tailscale=present
-    ss -tulnpH | sed -n 's/.*users:(("\([^"]*\)".*/listen=\1/p' | sort -u
+    # Sockets outside loopback only: a program on 127.0.0.1 or ::1 (role home_monitoring)
+    # answers no other machine.
+    ss -tulnpH | awk '$5 !~ /^(127\.|\[::1\]:)/' \
+      | sed -n 's/.*users:(("\([^"]*\)".*/listen=\1/p' | sort -u
   args:
     executable: /bin/bash
   register: home_base_state
@@ -182,7 +185,7 @@
   check_mode: false
   when: not ansible_check_mode
 
-- name: Check the firewall, that Tailscale's rules are still there, and what listens
+- name: Check the firewall, that Tailscale's rules are still there, and what listens outside loopback
   ansible.builtin.assert:
     that:
       - "'unit active=active enabled=enabled' in home_base_state.stdout_lines"
