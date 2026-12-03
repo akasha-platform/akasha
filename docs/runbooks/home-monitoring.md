@@ -24,9 +24,10 @@ uv run ansible-playbook playbooks/home.yml -K --tags monitoring
 uv run ansible-playbook playbooks/home.yml -K --tags monitoring    # second run: changed=0
 ```
 
-A dry run never downloads and never runs the handlers (restart, reload). Before the first real
-run it lists the downloads, directories, files and units it would write, not the unpacking, the
-links or the services.
+A dry run never runs the handlers (restart, reload). Before the first real run it lists the
+directories, files and units it would write, not the downloads, the unpacking, the links or the
+services. Once the cache exists, a dry run compares a release already downloaded with its
+checksum, and only sends a `HEAD` request for a new one.
 
 What the role does, in this order:
 
