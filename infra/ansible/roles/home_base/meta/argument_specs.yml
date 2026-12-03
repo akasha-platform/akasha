@@ -1,0 +1,31 @@
+---
+argument_specs:
+  main:
+    short_description: Base settings, packages and firewall of the home node (ADR-0058)
+    description:
+      - Ignores the lid, turns Wi-Fi power saving off, restricts sshd, purges the printing,
+        mDNS and modem packages, checks that Docker is absent, and loads the table inet akasha
+        commit confirmed (role nft_commit, table scope) next to Tailscale's own tables.
+    options:
+      home_base_purge:
+        type: list
+        elements: str
+        description: Packages purged; apt's dry run must list no other package.
+      home_base_masked_targets:
+        type: list
+        elements: str
+        description: Sleep targets that must stay masked.
+      home_base_listeners:
+        type: list
+        elements: str
+        description: Processes allowed to listen once the role has run.
+      home_base_ssh_sources:
+        type: list
+        elements: str
+        description: Tailnet ranges; Ansible's own SSH source must be in one of them.
+      home_base_tailscale_port:
+        type: int
+        description: Tailscale's WireGuard UDP port.
+      home_base_log_rate:
+        type: int
+        description: Logged drops per minute.

@@ -1,10 +1,58 @@
 ---
-# Load an nftables rule set "commit confirmed" (ADR-0037), shared by the router's and the
-# VMs' firewalls: the caller's template is rendered into a candidate, checked by nft, loaded
-# with a timer that restores the previous rules, and confirmed only once Ansible reaches the
-# VM again over a new SSH connection. Only then does the boot file /etc/nftables.conf receive
-# it, with a fingerprint of the loaded rule set; drift from that fingerprint loads the rules
-# again, commit confirmed. nftables.service then loads the boot file at every boot.
+# Load an nftables rule set "commit confirmed" (ADR-0037), shared by the router's, the VMs'
+# and the home node's firewalls: the caller's template is rendered into a candidate, checked
+# by nft, loaded with a timer that restores the previous rules, and confirmed only once Ansible
+# reaches the machine again over a new SSH connection. Only then does the boot file receive it,
+# with a fingerprint of the loaded rules; drift from that fingerprint loads the rules again,
+# commit confirmed.
+#
+# Two scopes (nft_commit_scope):
+# - ruleset (the router, the VMs): akasha owns the whole rule set. The template starts with
+#   `flush ruleset`; the rollback, the fingerprint and the boot file (/etc/nftables.conf,
+#   loaded by nftables.service) cover the whole rule set.
+# - table (the home node, ADR-0058): other software (Tailscale) keeps its own tables. The
+#   template replaces only `table inet akasha`; the rollback and the fingerprint cover that
+#   table alone, and akasha-firewall.service loads the boot file /etc/akasha/firewall.nft.
+#   nftables.service must stay off: its boot file and its stop flush the whole rule set.
+
+- name: Name the boot file and the listing of the rules this scope covers
+  ansible.builtin.set_fact:
+    nft_commit_boot_file: "{{ '/etc/nftables.conf' if nft_commit_scope == 'ruleset' else '/etc/akasha/firewall.nft' }}"
+    nft_commit_list: "{{ 'list ruleset' if nft_commit_scope == 'ruleset' else 'list table inet akasha' }}"
+    # The rollback timer's command. In the ruleset scope, forwarding is turned off when what it
+    # restores has no akasha table (see "Save the loaded rules for the rollback").
+    nft_commit_rollback_command: >-
+      /usr/sbin/nft -f /run/akasha/firewall-rollback.nft
+      {{- '; /usr/sbin/nft list table inet akasha >/dev/null 2>&1 || /usr/sbin/sysctl -q -w net.ipv4.ip_forward=0'
+          if nft_commit_scope == 'ruleset' else '' }}
+
+# Table scope: stop before anything changes if the template would flush the whole rule set,
+# or if nftables.service would do so at the next boot or package upgrade.
+- name: Check the table scope's preconditions
+  when: nft_commit_scope == 'table'
+  block:
+    - name: Check that the template touches only its own table
+      ansible.builtin.assert:
+        that: "'flush ruleset' not in lookup('ansible.builtin.template', nft_commit_src)"
+        fail_msg: "{{ nft_commit_src }} flushes the whole rule set: not allowed in the table scope."
+        quiet: true
+
+    - name: Read whether nftables.service is enabled
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, nftables.service]
+      register: nft_commit_nftables_enabled
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Check that nftables.service stays off (it flushes the whole rule set)
+      ansible.builtin.assert:
+        # Empty when the unit does not exist (systemd 252 prints its error on stderr only).
+        that: nft_commit_nftables_enabled.stdout in ['disabled', 'masked', 'not-found', '']
+        fail_msg: >-
+          nftables.service is {{ nft_commit_nftables_enabled.stdout }}: its boot file and its
+          stop flush the whole rule set, other software's tables and the akasha table included.
+        quiet: true
 
 - name: Install nftables
   ansible.builtin.apt:
@@ -47,8 +95,8 @@
         state: absent
       when: nft_commit_tmp.path is defined
 
-# Three files: the candidate Ansible renders, the confirmed file nftables.service loads at boot,
-# and the fingerprint of the rule set loaded when it was confirmed. The confirmed file is only
+# Three files: the candidate Ansible renders, the confirmed file loaded at boot, and the
+# fingerprint of the rules loaded when it was confirmed. The confirmed file is only
 # replaced once the VM is reached over a new SSH connection with the candidate loaded, so
 # a rule set that was rolled back is never loaded again at boot or by a later run.
 - name: Create the akasha configuration directory
@@ -75,8 +123,8 @@
 - name: Compare the candidate, the confirmed file and the loaded rules
   ansible.builtin.shell: |
     set -o pipefail
-    cmp -s /etc/akasha/nftables.conf /etc/nftables.conf && echo file=confirmed || echo file=pending
-    loaded=$(nft -s list ruleset | sha256sum | cut -d' ' -f1)
+    cmp -s /etc/akasha/nftables.conf {{ nft_commit_boot_file }} && echo file=confirmed || echo file=pending
+    loaded=$(nft -s {{ nft_commit_list }} 2>/dev/null | sha256sum | cut -d' ' -f1)
     [ "$loaded" = "$(cat /etc/akasha/nftables.loaded.sha256 2>/dev/null)" ] \
       && echo loaded=confirmed || echo loaded=pending
   args:
@@ -125,15 +173,21 @@
           {{ nft_commit_ssh_sources | join(', ') }} only; nothing was loaded.
         quiet: true
 
-    # The restore file is the loaded rule set as nft prints it, after a flush: loading it is
-    # one transaction. If what it restores has no akasha table (e.g. after a manual flush),
-    # forwarding is turned off as well: the rollback never leaves a VM routing without rules
-    # (a no-op on VMs that never forward).
+    # The restore file is the loaded rules as nft prints them, after a flush of what this scope
+    # covers: loading it is one transaction. In the table scope it holds only the akasha table
+    # (or none, when there was none). In the ruleset scope, if what it restores has no akasha
+    # table (e.g. after a manual flush), forwarding is turned off as well: the rollback never
+    # leaves a VM routing without rules (a no-op on VMs that never forward).
     - name: Save the loaded rules for the rollback
       ansible.builtin.shell: |
         set -o pipefail
         install -d -m 0700 /run/akasha
+        {% if nft_commit_scope == 'ruleset' %}
         { echo 'flush ruleset'; nft list ruleset; } > /run/akasha/firewall-rollback.nft
+        {% else %}
+        { echo 'table inet akasha'; echo 'delete table inet akasha'; nft list table inet akasha 2>/dev/null || true; } \
+          > /run/akasha/firewall-rollback.nft
+        {% endif %}
       args:
         executable: /bin/bash
       changed_when: true
@@ -156,10 +210,7 @@
           - --timer-property=AccuracySec=1s
           - /bin/sh
           - -c
-          - >-
-            /usr/sbin/nft -f /run/akasha/firewall-rollback.nft;
-            /usr/sbin/nft list table inet akasha >/dev/null 2>&1
-            || /usr/sbin/sysctl -q -w net.ipv4.ip_forward=0
+          - "{{ nft_commit_rollback_command }}"
       changed_when: true
 
     - name: Load the candidate rules (one transaction)
@@ -200,7 +251,7 @@
     - name: Make the candidate the confirmed file loaded at boot
       ansible.builtin.copy:
         src: /etc/akasha/nftables.conf
-        dest: /etc/nftables.conf
+        dest: "{{ nft_commit_boot_file }}"
         remote_src: true
         owner: root
         group: root
@@ -209,7 +260,7 @@
     - name: Record the fingerprint of the confirmed rule set
       ansible.builtin.shell: |
         set -o pipefail
-        nft -s list ruleset | sha256sum | cut -d' ' -f1 > /etc/akasha/nftables.loaded.sha256
+        nft -s {{ nft_commit_list }} | sha256sum | cut -d' ' -f1 > /etc/akasha/nftables.loaded.sha256
       args:
         executable: /bin/bash
       changed_when: true
@@ -225,4 +276,28 @@
     name: nftables.service
     enabled: true
     state: started
-  when: not ansible_check_mode or nft_commit_nft.stat.exists
+  when:
+    - nft_commit_scope == 'ruleset'
+    - not ansible_check_mode or nft_commit_nft.stat.exists
+
+# Table scope: a unit that loads only the akasha table before the network comes up, with no
+# flush and no ExecStop (as on insa, role host_firewall).
+- name: Load the akasha table at boot (table scope)
+  when: nft_commit_scope == 'table'
+  block:
+    - name: Install the unit that loads the akasha table at boot
+      ansible.builtin.copy:
+        src: akasha-firewall.service
+        dest: /etc/systemd/system/akasha-firewall.service
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable and start the akasha table's unit
+      ansible.builtin.systemd_service:
+        name: akasha-firewall.service
+        enabled: true
+        state: started
+        daemon_reload: true
+      # In check mode the unit file is not written, so systemd does not know the unit yet.
+      ignore_errors: "{{ ansible_check_mode }}"

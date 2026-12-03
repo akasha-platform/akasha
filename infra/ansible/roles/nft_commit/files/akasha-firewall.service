@@ -1,0 +1,22 @@
+# Managed by Ansible (role nft_commit, table scope; ADR-0037, ADR-0058).
+# Loads the confirmed akasha table before the network comes up, like Debian's nftables.service,
+# but touches only its own table: no `flush ruleset`, no ExecStop. Other tables (Tailscale's)
+# are left alone. Remove the rules with `nft delete table inet akasha`.
+[Unit]
+Description=akasha firewall (nft table inet akasha)
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# A oneshot has no start timeout by default; NetworkManager and tailscaled wait for
+# network-pre.target, so never let a stuck nft delay them for long.
+TimeoutStartSec=30s
+ExecStart=/usr/sbin/nft -f /etc/akasha/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/akasha/firewall.nft
+
+[Install]
+WantedBy=sysinit.target

@@ -1,0 +1,199 @@
+---
+# The home node's base (ADR-0058): lid, Wi-Fi power saving, SSH, packages, Docker's absence,
+# then the firewall, loaded commit confirmed in the table scope of the shared role nft_commit.
+
+# --- Lid -------------------------------------------------------------------------------------
+
+- name: Read the state of the sleep targets
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ item }}"]
+  loop: "{{ home_base_masked_targets }}"
+  register: home_base_sleep
+  changed_when: false
+  failed_when: home_base_sleep.stdout != 'masked'
+  check_mode: false
+
+- name: Create logind's drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/logind.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# Read by systemd-logind at its next start (the next boot): logind is not restarted. Until
+# then a closed lid asks for a masked sleep target, which does nothing.
+- name: Ignore the lid
+  ansible.builtin.copy:
+    dest: /etc/systemd/logind.conf.d/akasha.conf
+    content: |
+      # Managed by Ansible (role home_base, ADR-0058).
+      [Login]
+      HandleLidSwitch=ignore
+      HandleLidSwitchExternalPower=ignore
+      HandleLidSwitchDocked=ignore
+    owner: root
+    group: root
+    mode: "0644"
+
+# --- Wi-Fi -----------------------------------------------------------------------------------
+
+- name: Turn Wi-Fi power saving off
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/akasha.conf
+    content: |
+      # Managed by Ansible (role home_base, ADR-0058). Default for every Wi-Fi connection whose
+      # own 802-11-wireless.powersave is 0 ("default"); 2 = disable (nm-settings(5)).
+      [connection]
+      wifi.powersave=2
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload NetworkManager's configuration
+
+# --- SSH -------------------------------------------------------------------------------------
+
+# sshd_config includes sshd_config.d/*.conf at its top: the first value sshd reads wins, so
+# these lines win over the main file.
+- name: Restrict sshd (checked by sshd before the file is replaced)
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/akasha.conf
+    content: |
+      # Managed by Ansible (role home_base, ADR-0058).
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      X11Forwarding no
+      AllowAgentForwarding no
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd
+
+- name: Apply the new settings now
+  ansible.builtin.meta: flush_handlers
+
+- name: Read sshd's effective settings
+  ansible.builtin.shell: |
+    set -o pipefail
+    keys='passwordauthentication|kbdinteractiveauthentication|permitrootlogin'
+    keys="$keys|x11forwarding|allowagentforwarding|pubkeyauthentication"
+    /usr/sbin/sshd -T | grep -E "^($keys) "
+  args:
+    executable: /bin/bash
+  register: home_base_sshd
+  changed_when: false
+  check_mode: false
+
+- name: Check sshd's effective settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        ['passwordauthentication no', 'kbdinteractiveauthentication no', 'permitrootlogin no',
+        'x11forwarding no', 'allowagentforwarding no', 'pubkeyauthentication yes']
+        | difference(home_base_sshd.stdout_lines) | length == 0
+    fail_msg: "{{ home_base_sshd.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode
+
+# --- Packages --------------------------------------------------------------------------------
+
+# apt-get removes the packages that depend on those it purges: stop if its dry run lists any
+# package outside home_base_purge. Packages already purged are not listed.
+- name: Dry-run the purge
+  ansible.builtin.command:
+    argv: "{{ ['apt-get', '-s', 'purge'] + home_base_purge }}"
+  register: home_base_purge_dry_run
+  changed_when: false
+  check_mode: false
+
+- name: Check that apt would purge no other package
+  # A bare `that:` expression is not inside {{ }}: Jinja unescapes its string literals, so the
+  # back-reference needs two backslashes there and one in fail_msg.
+  ansible.builtin.assert:
+    that:
+      - >-
+        home_base_purge_dry_run.stdout_lines | select('match', '^Purg ')
+        | map('regex_replace', '^Purg (\S+).*$', '\\1') | difference(home_base_purge) | length == 0
+    fail_msg: >-
+      apt would also purge
+      {{ home_base_purge_dry_run.stdout_lines | select('match', '^Purg ')
+         | map('regex_replace', '^Purg (\S+).*$', '\1') | difference(home_base_purge) }};
+      nothing was purged.
+    quiet: true
+
+- name: Purge the printing, mDNS and modem packages
+  ansible.builtin.apt:
+    name: "{{ home_base_purge }}"
+    state: absent
+    purge: true
+    lock_timeout: 600
+
+- name: Read the installed packages
+  ansible.builtin.package_facts:
+
+- name: Check that Docker is absent (removed once, by hand, in P2 step 7d-0c)
+  ansible.builtin.assert:
+    that:
+      - >-
+        ['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker.io', 'containerd', 'podman-docker']
+        | intersect(ansible_facts.packages.keys()) | length == 0
+    fail_msg: Docker is installed again; ADR-0058 keeps it off the home node.
+    quiet: true
+
+# --- Firewall --------------------------------------------------------------------------------
+
+# The caller's template, as an absolute path for the shared role. Tagged `always`: ansible-core
+# checks nft_commit's arguments on every run, whatever tags are selected.
+- name: Point the shared role at the home node's rules
+  ansible.builtin.set_fact:
+    home_base_firewall_src: "{{ role_path }}/templates/nftables.conf.j2"
+  tags: [always]
+
+- name: Load the home node's rules commit confirmed, next to Tailscale's
+  ansible.builtin.import_role:
+    name: nft_commit
+  vars:
+    nft_commit_src: "{{ home_base_firewall_src }}"
+    nft_commit_ssh_sources: "{{ home_base_ssh_sources }}"
+    nft_commit_scope: table
+
+# --- Checks ----------------------------------------------------------------------------------
+
+- name: Read the firewall, Tailscale's rules and the listening processes
+  ansible.builtin.shell: |
+    set -o pipefail
+    u=akasha-firewall.service
+    echo "unit active=$(systemctl is-active $u) enabled=$(systemctl is-enabled $u)"
+    echo "rollback=$(systemctl is-active akasha-firewall-rollback.timer)"
+    cmp -s /etc/akasha/nftables.conf /etc/akasha/firewall.nft && echo file=confirmed
+    [ "$(nft -s list table inet akasha | sha256sum | cut -d' ' -f1)" = "$(cat /etc/akasha/nftables.loaded.sha256)" ] \
+      && echo loaded=confirmed
+    nft list table inet akasha | awk '$1 == "chain" { c = $2 } /policy/ { print "chain=" c " " $NF }'
+    # Tailscale's input chain, in iptables-nft's table or in its own nftables table. grep -c
+    # reads the whole listing (grep -q could stop nft with SIGPIPE under pipefail).
+    [ "$(nft list chains | grep -c 'chain ts-input')" -gt 0 ] && echo tailscale=present
+    ss -tulnpH | sed -n 's/.*users:(("\([^"]*\)".*/listen=\1/p' | sort -u
+  args:
+    executable: /bin/bash
+  register: home_base_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check the firewall, that Tailscale's rules are still there, and what listens
+  ansible.builtin.assert:
+    that:
+      - "'unit active=active enabled=enabled' in home_base_state.stdout_lines"
+      - "'rollback=inactive' in home_base_state.stdout_lines"
+      - "'file=confirmed' in home_base_state.stdout_lines"
+      - "'loaded=confirmed' in home_base_state.stdout_lines"
+      - "'chain=input drop;' in home_base_state.stdout_lines"
+      - "'tailscale=present' in home_base_state.stdout_lines"
+      - >-
+        home_base_state.stdout_lines | select('match', '^listen=')
+        | map('regex_replace', '^listen=', '') | difference(home_base_listeners) | length == 0
+    fail_msg: "{{ home_base_state.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode

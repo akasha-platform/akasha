@@ -5,7 +5,9 @@ argument_specs:
     description:
       - Renders the caller's template into /etc/akasha/nftables.conf (checked by nft), loads it
         with a timed rollback, confirms it over a new SSH connection, then writes the boot file
-        /etc/nftables.conf and the rule set's fingerprint, and enables nftables.service.
+        and the rules' fingerprint. Scope "ruleset" (default) covers the whole rule set, with
+        /etc/nftables.conf loaded by nftables.service; scope "table" covers only the table
+        inet akasha, with /etc/akasha/firewall.nft loaded by akasha-firewall.service.
     options:
       nft_commit_src:
         type: str
@@ -21,3 +23,12 @@ argument_specs:
       nft_commit_rollback_seconds:
         type: int
         description: Seconds before a newly loaded rule set is rolled back unless confirmed.
+      nft_commit_scope:
+        type: str
+        choices: [ruleset, table]
+        default: ruleset
+        description:
+          - What akasha owns. With "ruleset", the whole rule set (the template starts with
+            `flush ruleset`). With "table", only the table inet akasha, next to other software's
+            tables (the template must not flush the rule set, and nftables.service must stay
+            off).

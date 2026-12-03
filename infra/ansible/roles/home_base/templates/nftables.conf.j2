@@ -1,0 +1,43 @@
+# {{ ansible_managed }}
+# Firewall of the home node (ADR-0058; roles home_base and nft_commit, table scope). Tailscale
+# keeps its own rules in other tables: loading this file replaces only the table inet akasha
+# (one transaction) and never flushes the rest of the rule set. Input drops by default; output
+# and forwarding are not filtered here.
+
+table inet akasha
+delete table inet akasha
+
+table inet akasha {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iifname "lo" accept
+
+		# IPv6 neighbour and router discovery, from the link itself only (hop limit 255), and
+		# multicast listener queries. Before the conntrack rules: these messages are not tracked
+		# as connections.
+		icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+		ip6 saddr fe80::/10 icmpv6 type mld-listener-query accept
+
+		ct state invalid counter drop
+		ct state established,related accept
+
+		# ICMP errors (unreachable, path MTU) beyond those conntrack relates to a connection.
+		icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+		icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
+
+		# DHCP replies; DHCPv6 answers requests sent to a multicast address, which conntrack
+		# cannot match.
+		udp sport 67 udp dport 68 accept
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+
+		# Tailscale's WireGuard port: direct connections between peers (else they go through
+		# Tailscale's relays).
+		udp dport {{ home_base_tailscale_port }} accept
+
+		# SSH from the tailnet only; the tailnet policy decides who may connect (ADR-0058).
+		iifname "tailscale0" tcp dport 22 accept
+
+		limit rate {{ home_base_log_rate }}/minute burst 10 packets log prefix "akasha drop input: "
+		counter drop
+	}
+}

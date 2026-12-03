@@ -1,0 +1,15 @@
+---
+# The home node (ADR-0058): base settings, packages and firewall. sudo asks for a password
+# (-K). Always dry-run first:
+#   uv run ansible-playbook playbooks/home.yml -K --check --diff
+- name: Configure the home node
+  hosts: home_nodes
+  become: true
+  gather_facts: true
+  # Modules parse command output: never use a locale other than C.
+  environment:
+    LC_ALL: C
+    LANGUAGE: C
+  roles:
+    - role: home_base
+      tags: [base]

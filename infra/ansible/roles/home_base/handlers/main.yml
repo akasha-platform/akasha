@@ -1,0 +1,13 @@
+---
+# Re-reads NetworkManager.conf only: connections are not touched, so Wi-Fi does not reconnect
+# (nmcli(1), "general reload conf"). The new power-saving value applies at the next connection.
+- name: Reload NetworkManager's configuration
+  ansible.builtin.command: nmcli general reload conf
+  changed_when: true
+
+# Debian's ssh.service checks the configuration (sshd -t) before it sends SIGHUP; open sessions
+# are kept.
+- name: Reload sshd
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    state: reloaded

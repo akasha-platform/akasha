@@ -5,9 +5,9 @@ Host configuration as code (ADR-0026). Commands run from this directory.
 ```
 ansible.cfg
 collections/requirements.yml   pinned collections, incl. transitive ones (installed copy is git-ignored)
-inventories/lab/hosts.yml      insa by SSH alias (no address committed); lab VMs by lab address
-playbooks/                     facts.yml (read-only); host.yml, router.yml, core.yml, bastion.yml, openstack-nodes.yml (P1); k3s.yml (P4)
-roles/                         host_storage, host_network, host_firewall, vm_base, router_dns, router_time, router_firewall, nft_commit, lab_client, vm_data_disk, vm_swap, vm_firewall, lab_trust, openbao, openbao_backup, bastion_toolchain, os_node (P1); later memory headroom, versitygw, …
+inventories/lab/hosts.yml      insa and the home node by SSH alias (no address committed); lab VMs by lab address
+playbooks/                     facts.yml (read-only); host.yml, router.yml, core.yml, bastion.yml, openstack-nodes.yml (P1); home.yml (P2); k3s.yml (P4)
+roles/                         host_storage, host_network, host_firewall, vm_base, router_dns, router_time, router_firewall, nft_commit, lab_client, vm_data_disk, vm_swap, vm_firewall, lab_trust, openbao, openbao_backup, bastion_toolchain, os_node (P1); home_base (P2); later memory headroom, versitygw, …
 ```
 
 ```bash
