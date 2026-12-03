@@ -242,6 +242,14 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
      balancer between two instances spread connections and dropped a stopped member. Octavia
      holds about 704 MiB; about 230 MiB is left above `os-ctl01`'s floor until 7d moves the
      monitoring to the home laptop.
+   * 7d-0 ✅ 2026-12-03: the home laptop prepared (ADR-0058):
+     * tagged `tag:akasha-home`, reached over SSH from the work laptop only;
+     * Docker, its data and `/opt/homelab` removed;
+     * the role `home_base`: lid, Wi-Fi power saving, sshd, printing/mDNS/modem packages
+       purged, and the table `inet akasha` loaded commit confirmed next to Tailscale's rules
+       (`nft_commit`'s new table scope).
+
+     Next: Prometheus' server and Alertmanager at home, then the external watcher.
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 
