@@ -119,6 +119,45 @@ Chosen by the owner on 2026-11-30 (the options in bold).
 * The role's second run reports `changed=0`; the firewall's rollback timer is confirmed.
 * After a reboot at the owner's hand, the laptop comes back on the tailnet by itself.
 
+## Updates
+
+* 2026-12-03, before the role `home_base` was written (P2 step 7d-0d), with the owner's choice:
+  * **The firewall's loading.** The role `nft_commit` assumed that akasha owns the whole rule
+    set, as on the router and the VMs:
+    * the template starts with `flush ruleset`;
+    * the rollback and the fingerprint cover the whole rule set;
+    * `nftables.service` loads `/etc/nftables.conf` at boot, and its stop flushes everything.
+
+    On the home node, Tailscale keeps its own rules (its `ts-*` chains in iptables-nft's
+    tables). Used as it was, the role would have flushed them at every load, and its
+    fingerprint would have changed whenever Tailscale changed them.
+
+    Options weighed:
+    * **a table scope added to `nft_commit`;**
+    * a firewall like `insa`'s (role `host_firewall`), without commit-confirmed loading;
+    * `nft_commit` as it was.
+
+    The owner chose the table scope. It is an option of the role whose default keeps the
+    router and the VMs unchanged (ADR-0037 Updates). On the home node:
+    * the template replaces only `table inet akasha`;
+    * the rollback and the fingerprint cover that table alone;
+    * `akasha-firewall.service` loads it at boot, without a flush and without an `ExecStop`, as
+      on `insa`;
+    * `nftables.service` stays off, and the role stops if it is enabled.
+  * **The packages.** apt's dry run on the home node shows that:
+    * `cupsd` belongs to `cups-daemon`, not to `cups`;
+    * purging `cups-daemon` also purges `cups-core-drivers`;
+    * purging `avahi-daemon` also purges `avahi-utils` and `ipp-usb`.
+
+    The role purges these eight packages and stops before the purge if apt would remove any
+    other. `libnss-mdns` and `avahi-autoipd` stay: no daemon runs from them.
+  * **The firewall's rules,** made precise: ICMPv6 neighbour and router discovery (hop limit
+    255) and multicast listener queries come before the conntrack rules, and DHCP and DHCPv6
+    replies are accepted. SSH is accepted on `tailscale0` from any tailnet address: the tailnet
+    policy decides who. Before loading, Ansible checks that its own connection comes from the
+    tailnet's ranges.
+  * **Tailscale** on the home node is now 1.104.7: it updated itself after the inspection.
+
 ## More Information
 
 * Inspection of the laptop: P2 step 7d-0a, 2026-11-30 (not committed: it names the device).

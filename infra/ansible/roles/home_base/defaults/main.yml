@@ -1,0 +1,40 @@
+---
+# The home node's base (ADR-0058).
+
+# Packages purged: the printing, mDNS, modem and USB-printer services, with the packages that
+# depend on them (apt's dry run on the home node, 2026-12-03). apt must purge nothing else: the
+# role stops before the purge when its dry run lists another package.
+home_base_purge:
+  - cups
+  - cups-daemon
+  - cups-browsed
+  - cups-core-drivers
+  - avahi-daemon
+  - avahi-utils
+  - ipp-usb
+  - modemmanager
+
+# Sleep targets that must stay masked (the laptop runs on mains power without a battery).
+home_base_masked_targets:
+  - sleep.target
+  - suspend.target
+  - hibernate.target
+  - hybrid-sleep.target
+
+# Processes allowed to listen once the role has run.
+home_base_listeners:
+  - sshd
+  - tailscaled
+
+# The firewall accepts SSH on tailscale0 only, from any tailnet address (the tailnet policy
+# decides who, ADR-0058). Ansible's own connection is checked against these ranges before new
+# rules are loaded (role nft_commit).
+home_base_ssh_sources:
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
+
+# Tailscale's WireGuard port (tailscaled's default), for direct connections between peers.
+home_base_tailscale_port: 41641
+
+# Logged drops per minute (the rest are only counted).
+home_base_log_rate: 5

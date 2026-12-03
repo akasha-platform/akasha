@@ -251,3 +251,16 @@ test object was removed.
   task that points the shared role at the caller's template is tagged `always`: ansible-core
   checks the shared role's arguments on every run, so runs limited to other tags
   (`--tags dns`) would otherwise fail.
+* 2026-12-03: `nft_commit` gains a scope, `nft_commit_scope`, for the home node's firewall
+  (ADR-0058 Updates). With the default, `ruleset`, nothing changes for the router and the VMs:
+  the rollback's command is the same, and so are the boot file, the fingerprint and
+  `nftables.service`. With `table`, akasha owns only `table inet akasha`, next to another
+  program's tables (Tailscale's):
+  * the template must not contain `flush ruleset`: `nft_commit` checks this before it changes
+    anything (the caller's own tasks may have run before it);
+  * the rollback restores that table only, or deletes it when there was none, and leaves
+    forwarding alone;
+  * the fingerprint covers that table only;
+  * the boot file is `/etc/akasha/firewall.nft`, loaded by `akasha-firewall.service` (no flush,
+    no `ExecStop`);
+  * `nftables.service` must stay off, and the role stops if it is enabled.

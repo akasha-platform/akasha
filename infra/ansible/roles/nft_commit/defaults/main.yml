@@ -2,3 +2,7 @@
 # Seconds after which a newly loaded rule set is rolled back unless Ansible reaches the VM
 # again over a new SSH connection.
 nft_commit_rollback_seconds: 180
+
+# What akasha owns: the whole rule set ("ruleset": the router, the VMs) or only the table
+# inet akasha ("table": machines where other software keeps its own tables, ADR-0058).
+nft_commit_scope: ruleset
