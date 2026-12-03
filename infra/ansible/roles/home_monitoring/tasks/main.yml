@@ -75,8 +75,14 @@
     - /var/cache/akasha
     - /usr/local/lib/akasha
 
-# get_url checks the SHA-256 before the file is kept: a mismatch fails and leaves nothing. A dry
-# run does not download.
+- name: Look for the download cache
+  ansible.builtin.stat:
+    path: /var/cache/akasha
+  register: home_monitoring_cache
+
+# get_url checks the SHA-256 before the file is kept: a mismatch fails and leaves nothing. In a
+# dry run it sends a HEAD request and fails when the cache directory is missing (a dry run does
+# not create it): skipped there.
 - name: Download the pinned releases
   ansible.builtin.get_url:
     url: >-
@@ -90,6 +96,7 @@
   loop: "{{ home_monitoring_releases }}"
   loop_control:
     label: "{{ item.name }} {{ item.version }}"
+  when: not ansible_check_mode or home_monitoring_cache.stat.exists
 
 - name: Look for the downloaded releases
   ansible.builtin.stat:
