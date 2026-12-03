@@ -65,3 +65,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0056](0056-kolla-prometheus-in-the-lab.md) | Kolla's Prometheus in the lab: Alertmanager inside only, 7 days, a slower OpenStack exporter | accepted |
 | [0057](0057-octavia-with-the-ovn-provider.md) | Octavia with the OVN provider only, Kolla's five containers, checked with a real load balancer | accepted |
 | [0058](0058-home-node-base.md) | The home node: a tagged tailnet server, managed by Ansible, hardened before it watches the lab | accepted |
+| [0059](0059-monitoring-at-home.md) | Prometheus' server and Alertmanager on the home node, from pinned upstream releases | accepted |
