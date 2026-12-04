@@ -1,14 +1,16 @@
 ---
 argument_specs:
   main:
-    short_description: Prometheus, Alertmanager and the node exporter on the home node (ADR-0059)
+    short_description: Prometheus, Alertmanager, the node and blackbox exporters on the home node (ADR-0059, ADR-0060)
     description:
       - Installs pinned upstream releases after their SHA-256 is checked, refusing a release
         younger than the cooldown, and runs each under a hardened systemd unit listening on
         127.0.0.1 only. Writes Prometheus' configuration (Kolla's jobs, targets from the
         inventory), the alert rules and Alertmanager's configuration, each checked by promtool or
         amtool first, and reloads by SIGHUP. Stops if a home route overlaps the lab's networks or
-        if Debian's Prometheus packages are installed.
+        if Debian's Prometheus packages are installed. Probes insa (ICMP), sends alerts
+        by email and Watchdog to a dead man's switch, with secrets from private variables handed
+        to Alertmanager's unit by systemd (ADR-0060).
     options:
       home_monitoring_prometheus_version:
         type: str
@@ -37,13 +39,42 @@ argument_specs:
       home_monitoring_node_exporter_published_at:
         type: str
         description: Publication time of the GitHub release (UTC, %Y-%m-%dT%H:%M:%SZ).
+      home_monitoring_blackbox_exporter_version:
+        type: str
+        description: Pinned blackbox exporter version.
+      home_monitoring_blackbox_exporter_sha256:
+        type: str
+        description: SHA-256 of its linux-amd64 tarball.
+      home_monitoring_blackbox_exporter_published_at:
+        type: str
+        description: Publication time of the GitHub release (UTC, %Y-%m-%dT%H:%M:%SZ).
+      home_monitoring_insa_ssh_alias:
+        type: str
+        description: SSH alias of insa in the operator's ~/.ssh/config; its hostname is insa's tailnet address.
+      home_monitoring_smtp_smarthost:
+        type: str
+        description: SMTP server and port (STARTTLS) for the alerts.
+      home_monitoring_alert_email:
+        type: str
+        description: The owner's address, sender and recipient. Private (-e @~/akasha-private/home_monitoring.yml).
+      home_monitoring_alert_to:
+        type: str
+        description: Recipient, such as the sender's +akasha address (default the sender). Private.
+      home_monitoring_smtp_password:
+        type: str
+        no_log: true
+        description: App password of that account. Private.
+      home_monitoring_deadman_url:
+        type: str
+        no_log: true
+        description: Ping URL of the dead man's switch. Private.
       home_monitoring_cooldown_days:
         type: int
         description: Minimum age of a release before it may be installed (ADR-0022).
       home_monitoring_releases:
         type: list
         elements: dict
-        description: The three releases (name, repo, version, sha256, published_at, binaries, unit).
+        description: The releases (name, repo, version, sha256, published_at, binaries, unit).
       home_monitoring_retention_time:
         type: str
         description: Prometheus' retention time.

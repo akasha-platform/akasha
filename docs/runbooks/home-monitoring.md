@@ -1,6 +1,7 @@
-# Home node: Prometheus, Alertmanager and the node exporter
+# Home node: Prometheus, Alertmanager, the exporters and the alerts
 
-Design: [ADR-0059](../adr/0059-monitoring-at-home.md). The home node scrapes the lab's exporters
+Design: [ADR-0059](../adr/0059-monitoring-at-home.md), and for the alerts, probes and dead man's
+switch [ADR-0060](../adr/0060-alerts-by-email-and-external-watch.md). The home node scrapes the lab's exporters
 (Kolla's) over the tailnet and keeps the metrics on its own disk, outside `insa`'s failure domain.
 Role `home_monitoring`, in `infra/ansible/playbooks/home.yml` (tag `monitoring`).
 
@@ -14,14 +15,28 @@ Role `home_monitoring`, in `infra/ansible/playbooks/home.yml` (tag `monitoring`)
   10.10.0.0/24 or 10.20.0.0/24 (Tailscale's routes, in table 52, would hide it). Then, once, from
   the work laptop: `ssh -t akasha-home sudo tailscale set --accept-routes` (the tag is kept; no
   new login). The role checks the overlap again at every run and stops if it finds one.
+* **Alerts (ADR-0060):**
+  * a healthchecks.io check, period 5 min, grace 15 min, email notifications;
+  * an app password of the owner's Gmail account (2-Step Verification on);
+  * both, with the address, in `~/akasha-private/home_monitoring.yml` (mode `0600`, edited in a
+    terminal, never in the IDE):
+
+    ```yaml
+    home_monitoring_alert_email: <address>          # sender: the Gmail account
+    home_monitoring_alert_to: <address+akasha>      # recipient: Gmail may file a message to itself under Sent only
+    home_monitoring_smtp_password: <app password, no spaces>
+    home_monitoring_deadman_url: <ping URL>
+    ```
+  * the tailnet grants `icmp:*` to `akasha-host`, with its test;
+  * the SSH alias `insa` resolves to `insa`'s tailnet address: the role reads it there.
 
 ## Run the role
 
 ```bash
 cd infra/ansible
-uv run ansible-playbook playbooks/home.yml -K --tags monitoring --check --diff
-uv run ansible-playbook playbooks/home.yml -K --tags monitoring
-uv run ansible-playbook playbooks/home.yml -K --tags monitoring    # second run: changed=0
+uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --tags monitoring --check --diff
+uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --tags monitoring
+uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --tags monitoring    # second run: changed=0
 ```
 
 A dry run never runs the handlers (restart, reload). Before the first real run it lists the
@@ -36,12 +51,15 @@ What the role does, in this order:
 | Checks | the releases' cooldown; no home route inside the lab's networks; Debian's `prometheus*` packages absent | stops before any change |
 | Releases | `/var/cache/akasha/<name>-<version>.linux-amd64.tar.gz` (SHA-256 checked), unpacked in `/usr/local/lib/akasha/`, linked from `/usr/local/bin` | restart of the service |
 | Prometheus | `/etc/akasha/prometheus/{prometheus.yml,rules.yml,akasha-root-ca.crt}`, checked by `promtool`; `rules_test.yml`, run by `promtool test rules` | reload (`SIGHUP`) |
-| Alertmanager | `/etc/akasha/alertmanager/alertmanager.yml`, checked by `amtool` | reload (`SIGHUP`) |
-| Services | `akasha-prometheus`, `akasha-alertmanager`, `akasha-node-exporter` (`/etc/systemd/system`), data in `/var/lib/akasha-prometheus` and `/var/lib/akasha-alertmanager` | enabled at boot |
-| Final checks | both configurations loaded; the pinned versions run; the three programs listen on 127.0.0.1:9090, 9093 and 9100 only | — |
+| Alertmanager | `/etc/akasha/alertmanager/alertmanager.yml` (holds the address: no diff), checked by `amtool` | reload (`SIGHUP`) |
+| Secrets | `/etc/akasha/credstore/alertmanager-{smtp-password,deadman-url}`, `0600` root, never logged; systemd copies them for Alertmanager's unit only (`LoadCredential=`) | restart of Alertmanager |
+| Probes | `/etc/akasha/blackbox/blackbox.yml` (checked by `blackbox_exporter --config.check`); `/etc/akasha/prometheus/insa.yml`, `insa`'s address (no diff) | reload (`SIGHUP`) |
+| Collectors | the node exporter's `systemd` (akasha units, `tailscaled`, `ssh`, the time service) and `wifi` (labels `ssid`, `bssid`, `mac_address` dropped); the role checks that both succeed | restart of the node exporter |
+| Services | `akasha-prometheus`, `akasha-alertmanager`, `akasha-node-exporter`, `akasha-blackbox-exporter` (`/etc/systemd/system`), data in `/var/lib/akasha-prometheus` and `/var/lib/akasha-alertmanager` | enabled at boot |
+| Final checks | the configurations loaded; the pinned versions run; the four programs listen on 127.0.0.1:9090, 9093, 9100 and 9115 only | — |
 
-Each unit runs under a user that systemd creates (`DynamicUser`), without capabilities, with the
-system read-only. Prometheus keeps 30 days or 20 GB of data (set in `prometheus.yml`; 1 GB is
+Each unit runs under a user that systemd creates (`DynamicUser`), without capabilities (the
+blackbox exporter keeps `CAP_NET_RAW`, for ICMP), with the system read-only. Prometheus keeps 30 days or 20 GB of data (set in `prometheus.yml`; 1 GB is
 2^30 bytes there), and its unit sets `MemoryMax`.
 
 ## Use
@@ -64,8 +82,34 @@ ssh -o LogLevel=error akasha-home 'curl -s http://127.0.0.1:9090/api/v1/alerts' 
   | python3 -c 'import json, sys; [print(a["labels"]["alertname"], a["state"]) for a in json.load(sys.stdin)["data"]["alerts"]]'
 ```
 
-In a healthy lab every target is `up` and only `Watchdog` fires. Until step 7d-1 no alert is sent
-anywhere: they are visible in the two web interfaces only.
+In a healthy lab every target is `up` and only `Watchdog` fires.
+
+### Alerts and the dead man's switch (ADR-0060)
+
+* Every alert but `Watchdog` goes to the owner's mailbox, grouped by alert name and site, with a
+  reminder every 12 hours and a message when it is resolved.
+* `Watchdog` goes to the healthchecks.io check every 5 minutes. When the pings stop for 20
+  minutes (the home node, Prometheus, Alertmanager or the home link is dead), healthchecks.io
+  emails the owner "down", then "up" when they come back. While the home link is down, no other
+  email can leave the home node.
+* A cause hides its consequences: `InsaUnreachable` hides `LabUnreachable` and the lab's
+  `TargetDown`; `LabUnreachable` hides the lab's `TargetDown`.
+* OpenBao is not probed: `core`'s firewall admits the bastion only (ADR-0047; open question B22).
+
+Send a test alert, which reaches the mailbox after `group_wait` (30 s) and resolves after 5 min:
+
+```bash
+ssh -o LogLevel=error akasha-home 'amtool --alertmanager.url=http://127.0.0.1:9093 alert add \
+  AkashaTestAlert severity=none site=home --annotation=summary="Test of the alert path" --end=$(date -d +5min --rfc-3339=seconds | tr " " T)'
+```
+
+The probe of `insa`:
+
+```bash
+ssh -o LogLevel=error akasha-home 'curl -s "http://127.0.0.1:9090/api/v1/query?query=probe_success%7Bjob%3D%22blackbox_home%22%7D"' \
+  | python3 -c 'import json, sys; [print(r["metric"]["probe"], r["value"][1]) for r in json.load(sys.stdin)["data"]["result"]]'
+# insa 1
+```
 
 ## Bump a release
 
@@ -81,13 +125,17 @@ gh release verify-asset "v$v" "$f" -R "$repo"                    # Prometheus on
 gh api "repos/$repo/releases/tags/v$v" --jq .published_at
 ```
 
-Alertmanager and the node exporter publish `sha256sums.txt` only: check it, as above, without
+Alertmanager, the node exporter and the blackbox exporter publish `sha256sums.txt` only: check it, as above, without
 `verify-asset`. Then put the tarball's SHA-256 and `published_at` in
 `infra/ansible/roles/home_monitoring/defaults/main.yml`. The role refuses a release younger than
 six days.
 
 At each Kolla bump, compare Kolla's rendered `prometheus.yml` (jobs, ports, blackbox probes) with
 `home_monitoring_lab_jobs` and `home_monitoring_blackbox_targets`.
+
+**The app password or the ping URL changes** (a new app password, the account's password
+changed, a new check): edit `~/akasha-private/home_monitoring.yml` and run the role. It rewrites the
+secret and restarts Alertmanager, since systemd hands the files over at the unit's start.
 
 **Rollback of a version:** revert the change in `defaults/main.yml` and run the role. The older
 version is still unpacked in `/usr/local/lib/akasha/`, and the role points the links back to it.
@@ -115,6 +163,23 @@ versions with the pinned ones.
 - **Mitigation:** the certificate must chain to the lab's root CA and name
   `api-int.akasha.internal`; HAProxy must send the intermediate certificate.
 
+### No email arrives
+
+- **Symptom:** a test alert does not arrive, or healthchecks.io reports "down" while the home node
+  answers.
+- **Diagnosis:**
+  - `sudo journalctl -u akasha-alertmanager -b | grep -i -E 'notify|smtp|webhook' | tail`;
+  - `535 5.7.8 Username and Password not accepted`: the app password is wrong or revoked (it is
+    revoked when the account's password changes);
+  - `could not read /run/credentials/...`: the secret file is missing; run the role.
+- **Mitigation:** a new app password in `~/akasha-private/home_monitoring.yml`, then the role.
+  Gmail sends at most 500 messages a day.
+
+### A probe fails
+
+- **`InsaUnreachable`** while the home node reaches the Internet: `insa` is down or its tailscaled
+  is. The work laptop's `ping` to `insa` and `tailscale status` tell which.
+
 ### A service does not start or is killed
 
 - **Symptom:** the role's last checks fail, or the web interface does not answer.
@@ -128,17 +193,17 @@ versions with the pinned ones.
 
 ```bash
 # On the home node:
-sudo systemctl disable --now akasha-prometheus akasha-alertmanager akasha-node-exporter
-sudo rm /etc/systemd/system/akasha-{prometheus,alertmanager,node-exporter}.service
+sudo systemctl disable --now akasha-prometheus akasha-alertmanager akasha-node-exporter akasha-blackbox-exporter
+sudo rm /etc/systemd/system/akasha-{prometheus,alertmanager,node-exporter,blackbox-exporter}.service
 sudo systemctl daemon-reload
-sudo rm -r /etc/akasha/prometheus /etc/akasha/alertmanager /usr/local/lib/akasha
-sudo rm /usr/local/bin/{prometheus,promtool,alertmanager,amtool,node_exporter}
-sudo rm /var/cache/akasha/{prometheus,alertmanager,node_exporter}-*.linux-amd64.tar.gz
+sudo rm -r /etc/akasha/prometheus /etc/akasha/alertmanager /etc/akasha/blackbox /etc/akasha/credstore /usr/local/lib/akasha
+sudo rm /usr/local/bin/{prometheus,promtool,alertmanager,amtool,node_exporter,blackbox_exporter}
+sudo rm /var/cache/akasha/{prometheus,alertmanager,node_exporter,blackbox_exporter}-*.linux-amd64.tar.gz
 sudo rm /var/lib/akasha-prometheus /var/lib/akasha-alertmanager      # links made by systemd
 sudo rm -r /var/lib/private/akasha-prometheus /var/lib/private/akasha-alertmanager   # the data
 ```
 
 ## Links
 
-* ADR-0059 (this design), ADR-0058 (the home node), ADR-0022 (cooldown), ADR-0042 (Renovate).
+* ADR-0059 (this design), ADR-0060 (alerts, probes, dead man's switch), ADR-0058 (the home node), ADR-0022 (cooldown), ADR-0042 (Renovate).
 * Runbooks: [home-node.md](home-node.md), [host-tailscale.md](host-tailscale.md).

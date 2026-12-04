@@ -41,6 +41,28 @@ scrape_configs:
     static_configs:
       - targets: [127.0.0.1:9100]
         labels: {site: home, node: home}
+    # The wifi collector's network name and access point (its MAC is the station's mac_address)
+    # stay out of the data (ADR-0060).
+    metric_relabel_configs:
+      - action: labeldrop
+        regex: ssid|bssid|mac_address
+
+  # --- Probes from the home node (ADR-0060) ----------------------------------------------------
+  # `up` of this job is the home node's blackbox exporter, hence site home; `probe` names what is
+  # probed. insa's tailnet address is in insa.yml, written by the role, never committed.
+  - job_name: blackbox_home
+    metrics_path: /probe
+    file_sd_configs:
+      - files: [/etc/akasha/prometheus/insa.yml]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [module]
+        target_label: __param_module
+      - source_labels: [probe]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
 
   # --- The lab, as Kolla scrapes it ------------------------------------------------------------
 {% for j in home_monitoring_lab_jobs %}

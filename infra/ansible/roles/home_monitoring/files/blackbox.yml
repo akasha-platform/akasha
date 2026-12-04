@@ -1,0 +1,11 @@
+# Managed by Ansible (role home_monitoring, ADR-0060). Checked by blackbox_exporter --config.check
+# before it replaces the running file; reloaded by SIGHUP. OpenBao is not probed: core's firewall
+# admits the bastion only (ADR-0047; open question B22).
+modules:
+  # insa's tailnet address: the tailnet grants ICMP only (ADR-0060).
+  icmp:
+    prober: icmp
+    timeout: 5s
+    icmp:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false

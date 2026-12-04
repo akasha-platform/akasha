@@ -63,6 +63,8 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 			"ip":  ["tcp:9100", "tcp:18080", "tcp:9177", "tcp:1981"],
 		},
 		{"src": ["tag:akasha-home"], "dst": ["10.10.0.100/32"], "ip": ["tcp:9198"]},
+		// The home node pings insa, ICMP only (ADR-0060).
+		{"src": ["tag:akasha-home"], "dst": ["akasha-host"], "ip": ["icmp:*"]},
 	],
 
 	// Unchanged from the default policy.
@@ -91,6 +93,7 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 			"src":    "tag:akasha-home",
 			"accept": ["10.10.0.11:9100", "10.10.0.11:9115", "10.10.0.21:9177", "10.10.0.22:1981", "10.10.0.100:9198"],
 		},
+		{"src": "tag:akasha-home", "proto": "icmp", "accept": ["akasha-host:0"]},
 		{
 			"src":  "tag:akasha-home",
 			"deny": ["10.10.0.1:22", "10.10.0.11:22", "10.10.0.21:22", "10.10.0.100:5000", "10.20.0.1:8080", "akasha-laptop:22", "akasha-host:22"],

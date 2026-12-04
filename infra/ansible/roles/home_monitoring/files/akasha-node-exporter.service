@@ -5,7 +5,12 @@ Documentation=https://github.com/prometheus/node_exporter
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/node_exporter --web.listen-address=127.0.0.1:9100
+# ADR-0060: the systemd collector (over D-Bus, these units only: five series each) and the wifi
+# collector (nl80211; Prometheus drops its ssid and bssid labels).
+ExecStart=/usr/local/bin/node_exporter --web.listen-address=127.0.0.1:9100 \
+  --collector.systemd \
+  --collector.systemd.unit-include=(akasha-.+|tailscaled|ssh|chrony|systemd-timesyncd)[.]service \
+  --collector.wifi
 Restart=on-failure
 RestartSec=5
 # Hardening: a user of its own made by systemd (DynamicUser), no capabilities, the system

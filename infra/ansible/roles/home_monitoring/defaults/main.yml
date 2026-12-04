@@ -1,5 +1,6 @@
 ---
-# Prometheus, Alertmanager and the node exporter on the home node (ADR-0059).
+# Prometheus, Alertmanager, the node exporter and the blackbox exporter on the home node
+# (ADR-0059, ADR-0060).
 #
 # Each program is an upstream release, pinned by version, SHA-256 of its linux-amd64 tarball
 # (the release's sha256sums.txt) and the GitHub release's `published_at` (UTC). The role refuses
@@ -22,6 +23,11 @@ home_monitoring_alertmanager_published_at: "2026-11-24T22:47:20Z"
 home_monitoring_node_exporter_version: 1.13.1
 home_monitoring_node_exporter_sha256: 5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477
 home_monitoring_node_exporter_published_at: "2026-11-19T20:29:54Z"
+
+# renovate: datasource=github-releases depName=prometheus/blackbox_exporter
+home_monitoring_blackbox_exporter_version: 0.29.1
+home_monitoring_blackbox_exporter_sha256: b82b81839e6317e84fdd367f46d7ddd3b773fa09cbe2e3d5633a59171d741e76
+home_monitoring_blackbox_exporter_published_at: "2026-10-21T18:44:19Z"
 
 home_monitoring_cooldown_days: 6
 
@@ -48,6 +54,13 @@ home_monitoring_releases:
     published_at: "{{ home_monitoring_node_exporter_published_at }}"
     binaries: [node_exporter]
     unit: akasha-node-exporter.service
+  - name: blackbox_exporter
+    repo: prometheus/blackbox_exporter
+    version: "{{ home_monitoring_blackbox_exporter_version }}"
+    sha256: "{{ home_monitoring_blackbox_exporter_sha256 }}"
+    published_at: "{{ home_monitoring_blackbox_exporter_published_at }}"
+    binaries: [blackbox_exporter]
+    unit: akasha-blackbox-exporter.service
 
 # Storage: 30 days or 20 GB, whichever comes first (ADR-0059).
 home_monitoring_retention_time: 30d
@@ -115,3 +128,20 @@ home_monitoring_lab_networks:
 
 # The lab's root CA (public), for the OpenStack exporter's certificate.
 home_monitoring_root_ca_src: "{{ role_path }}/../../../pki/akasha-root-ca.crt"
+
+# --- Probes and alerts (ADR-0060) ------------------------------------------------------------
+
+# insa's tailnet address is never committed: the role reads it on the work laptop from the SSH
+# alias of the operator's ~/.ssh/config, checks that it is a tailnet address, and writes it on the
+# home node only (a file_sd file of Prometheus).
+home_monitoring_insa_ssh_alias: insa
+
+# Thresholds of the rules are in files/rules.yml (tested by files/rules_test.yml).
+
+# Email and the dead man's switch: private values, from the work laptop's
+#   -e @~/akasha-private/home_monitoring.yml
+# (home_monitoring_alert_email, home_monitoring_alert_to, home_monitoring_smtp_password,
+# home_monitoring_deadman_url). home_monitoring_alert_to is the recipient, such as the sender's
+# +akasha address: Gmail may file a message from an account to itself under Sent only.
+# Never set them here.
+home_monitoring_smtp_smarthost: smtp.gmail.com:587

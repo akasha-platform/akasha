@@ -3,8 +3,8 @@
 groups:
   - name: akasha
     rules:
-      # Always firing: shows that the rules are evaluated and that Alertmanager receives alerts.
-      # The external watcher of step 7d-1 is meant to raise its own alert when it stops.
+      # Always firing: Alertmanager sends it to the dead man's switch every 5 minutes; when the
+      # pings stop, healthchecks.io emails the owner (ADR-0060).
       - alert: Watchdog
         expr: vector(1)
         labels:
@@ -53,3 +53,59 @@ groups:
           severity: warning
         annotations:
           summary: "{{ $labels.mountpoint }} on {{ $labels.node }} has {{ $value | humanizePercentage }} free."
+
+  # ADR-0060: the probe of insa, the APIs and their certificates, the home node itself.
+  - name: akasha-probes
+    rules:
+      # No ICMP answer from insa's tailnet address. It inhibits LabUnreachable and the lab's
+      # TargetDown in Alertmanager, so it must fire first: `for` shorter than LabUnreachable's
+      # (tested). A dead home link raises it too; then no email leaves the home node, and the
+      # dead man's switch reports instead.
+      - alert: InsaUnreachable
+        expr: probe_success{probe="insa"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: insa does not answer on the tailnet.
+
+      # Probes of Kolla's blackbox exporter, run on os-ctl01.
+      - alert: ApiEndpointDown
+        expr: probe_success{job="blackbox_exporter"} == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }} ({{ $labels.instance }}) fails its probe."
+
+      - alert: CertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 30
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "The certificate of {{ $labels.instance }} expires in {{ $value | humanize }} days."
+
+      - alert: HomeCpuTooHot
+        expr: max by (node) (node_hwmon_temp_celsius{site="home", chip=~".*coretemp.*"}) > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The home node's CPU is at {{ $value | humanize }} °C."
+
+      - alert: SystemdUnitFailed
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.name }} failed on {{ $labels.node }}."
+
+      - alert: HomeWifiWeak
+        expr: avg_over_time(node_wifi_station_signal_dbm{site="home"}[10m]) < -75
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The home node's Wi-Fi signal is {{ $value | humanize }} dBm."

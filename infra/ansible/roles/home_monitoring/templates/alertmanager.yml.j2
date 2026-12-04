@@ -1,0 +1,51 @@
+# Managed by Ansible (role home_monitoring, ADR-0059, ADR-0060). Checked by amtool before it
+# replaces the running file. The address comes from the work laptop's private variables; the
+# password and the ping URL are files handed to this unit by systemd (LoadCredential=), read when
+# a notification is sent.
+global:
+  smtp_smarthost: {{ home_monitoring_smtp_smarthost }}
+  smtp_require_tls: true
+  smtp_from: {{ home_monitoring_alert_email | to_json }}
+  smtp_auth_username: {{ home_monitoring_alert_email | to_json }}
+  smtp_auth_password_file: /run/credentials/akasha-alertmanager.service/smtp_password
+
+route:
+  receiver: email
+  group_by: [alertname, site]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 12h
+  routes:
+    # The heartbeat of the dead man's switch: Watchdog always fires, Alertmanager sends it every
+    # 5 minutes. When the pings stop, healthchecks.io emails the owner. Never by email.
+    - matchers: [alertname = Watchdog]
+      receiver: deadman
+      group_wait: 0s
+      group_interval: 1m
+      repeat_interval: 5m
+
+receivers:
+  - name: email
+    email_configs:
+      - to: {{ home_monitoring_alert_to | default(home_monitoring_alert_email) | to_json }}
+        send_resolved: true
+  - name: deadman
+    webhook_configs:
+      - url_file: /run/credentials/akasha-alertmanager.service/deadman_url
+        # A "resolved" would count as a ping when Prometheus dies.
+        send_resolved: false
+        max_alerts: 1
+        # A fixed body: the service learns no label.
+        payload:
+          status: watchdog
+
+# One alert for the cause instead of one per consequence.
+inhibit_rules:
+  # A dead insa explains a lab out of reach.
+  - source_matchers: [alertname = InsaUnreachable]
+    target_matchers: [alertname = LabUnreachable]
+  - source_matchers: [alertname = InsaUnreachable]
+    target_matchers: [alertname = TargetDown, site = lab]
+  # A lab out of reach explains its targets down.
+  - source_matchers: [alertname = LabUnreachable]
+    target_matchers: [alertname = TargetDown, site = lab]

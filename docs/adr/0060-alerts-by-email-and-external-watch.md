@@ -153,6 +153,24 @@ Chosen by the owner on 2026-12-04 (the options in bold).
 * The probes of `insa` and OpenBao succeed; the tailnet policy's tests pass.
 * The node exporter's collectors `systemd` and `wifi` succeed, and no series carries `ssid`.
 
+## Updates
+
+* 2026-12-04, from the independent review of the code (step 7d-1d), with the owner's choices:
+  * **OpenBao is not probed.** `core`'s firewall admits port 8200 from the bastion only
+    (`host_vars/core.yml`, ADR-0047), and tailnet traffic reaches the lab as `10.255.255.1`: the
+    probe would never get an answer. Opening the port to `10.255.255.1` is what ADR-0047 rejected,
+    and opening it to `os-ctl01` would let a compromised controller reach OpenBao's login. The
+    grant `tcp:8200` is dropped, and with it `OpenBaoSealed` and `OpenBaoDown`; open question B22
+    keeps the subject.
+  * **`InsaUnreachable` waits 1 minute, not 3,** so that it fires before `LabUnreachable` (2
+    minutes) when `insa` dies, and inhibits it; a test replays it.
+  * **The recipient may differ from the sender** (`home_monitoring_alert_to`, the owner's
+    `+akasha` address): Gmail may file a message from an account to itself under Sent only
+    (INFERRED; checked by the test alert of step 7d-1e).
+  * **The Wi-Fi access point's MAC is dropped too:** every `node_wifi_station_*` series carries it
+    as `mac_address`.
+  * The rule on certificates is `CertificateExpiring`; it reads the APIs' 14 probes.
+
 ## More Information
 
 * Alertmanager v0.35.1: `docs/configuration.md` (`smtp_auth_password_file`, `url_file`, the
