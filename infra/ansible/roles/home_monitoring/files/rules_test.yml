@@ -42,3 +42,86 @@ tests:
         exp_alerts:
           - exp_labels: {severity: warning, job: mysqld, site: lab, node: os-ctl01, instance: "10.10.0.11:9104"}
             exp_annotations: {summary: "mysqld on os-ctl01 (10.10.0.11:9104) is down."}
+
+  # insa dies: the ICMP probe and the lab's targets fail on the same scrape (minute 2).
+  # InsaUnreachable must fire before LabUnreachable, so that Alertmanager inhibits it.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_home",site="home",node="home",probe="insa",instance="insa"}'
+        values: '1 1 0x8'
+      - {series: 'up{job="node",site="lab",node="os-ctl01",instance="10.10.0.11:9100"}', values: '1 1 0x8'}
+    alert_rule_test:
+      - {eval_time: 2m, alertname: InsaUnreachable, exp_alerts: []}
+      - eval_time: 3m
+        alertname: InsaUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical, job: blackbox_home, site: home, node: home, probe: insa, instance: insa}
+            exp_annotations: {summary: insa does not answer on the tailnet.}
+      - {eval_time: 3m, alertname: LabUnreachable, exp_alerts: []}
+      - eval_time: 4m
+        alertname: LabUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: No target of the lab answers the home node.}
+
+  # One API endpoint fails its probe: ApiEndpointDown after 5 minutes.
+  - interval: 1m
+    input_series:
+      - series: >-
+          probe_success{job="blackbox_exporter",service="nova",module="os_endpoint",
+          instance="https://api-int.akasha.internal:8774"}
+        values: '1 0x7'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: ApiEndpointDown, exp_alerts: []}
+      - eval_time: 6m
+        alertname: ApiEndpointDown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: blackbox_exporter
+              service: nova
+              module: os_endpoint
+              instance: "https://api-int.akasha.internal:8774"
+            exp_annotations: {summary: "nova (https://api-int.akasha.internal:8774) fails its probe."}
+
+  # A certificate 20 days from expiry; temperature; a failed unit; a weak Wi-Fi signal.
+  - interval: 1m
+    input_series:
+      - series: >-
+          probe_ssl_earliest_cert_expiry{job="blackbox_exporter",service="keystone",
+          instance="https://api.akasha.internal:5000"}
+        values: '1728000x90'
+      - series: 'node_hwmon_temp_celsius{site="home",node="home",chip="platform_coretemp_0",sensor="temp1"}'
+        values: '95x20'
+      - series: >-
+          node_systemd_unit_state{site="home",node="home",name="akasha-prometheus.service",state="failed",
+          type="simple"}
+        values: '0 1x10'
+      - series: 'node_wifi_station_signal_dbm{site="home",node="home",device="wlo1"}'
+        values: '-80x40'
+    alert_rule_test:
+      - eval_time: 61m
+        alertname: CertificateExpiring
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: blackbox_exporter
+              service: keystone
+              instance: "https://api.akasha.internal:5000"
+            exp_annotations: {summary: "The certificate of https://api.akasha.internal:5000 expires in 19.96 days."}
+      - eval_time: 11m
+        alertname: HomeCpuTooHot
+        exp_alerts:
+          - exp_labels: {severity: warning, node: home}
+            exp_annotations: {summary: "The home node's CPU is at 95 °C."}
+      - eval_time: 7m
+        alertname: SystemdUnitFailed
+        exp_alerts:
+          - exp_labels:
+              {severity: warning, site: home, node: home, name: akasha-prometheus.service, state: failed, type: simple}
+            exp_annotations: {summary: "akasha-prometheus.service failed on home."}
+      - eval_time: 26m
+        alertname: HomeWifiWeak
+        exp_alerts:
+          - exp_labels: {severity: warning, site: home, node: home, device: wlo1}
+            exp_annotations: {summary: "The home node's Wi-Fi signal is -80 dBm."}

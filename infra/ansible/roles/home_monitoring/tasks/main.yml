@@ -1,7 +1,8 @@
 ---
-# Prometheus, Alertmanager and the node exporter on the home node (ADR-0059): pinned upstream
-# releases, hardened systemd units listening on 127.0.0.1 only, every configuration file checked
-# by promtool or amtool before it replaces the running one.
+# Prometheus, Alertmanager, the node exporter and the blackbox exporter on the home node
+# (ADR-0059, ADR-0060): pinned upstream releases, hardened systemd units listening on 127.0.0.1
+# only, every configuration file checked before it replaces the running one. Alerts by email and a
+# dead man's switch, with secrets from the work laptop's private variables.
 
 # --- Preconditions ---------------------------------------------------------------------------
 
@@ -18,6 +19,40 @@
   loop: "{{ home_monitoring_releases }}"
   loop_control:
     label: "{{ item.name }} {{ item.version }}"
+
+# Private values: never in the repository (ADR-0060). The assertion prints no value.
+- name: Check the private variables of the alerts
+  ansible.builtin.assert:
+    that:
+      - home_monitoring_alert_email is defined
+      - home_monitoring_alert_email is match('^[^@ ]+@[^@ ]+$')
+      - home_monitoring_smtp_password is defined
+      - home_monitoring_smtp_password | length >= 16
+      - home_monitoring_deadman_url is defined
+      - home_monitoring_deadman_url is match('^https://')
+      - home_monitoring_alert_to is not defined or home_monitoring_alert_to is match('^[^@ ]+@[^@ ]+$')
+    fail_msg: >-
+      Run with -e @~/akasha-private/home_monitoring.yml (runbook home-monitoring.md). Nothing was
+      changed.
+    quiet: true
+
+# On the work laptop: insa's tailnet address, from the operator's SSH alias, never committed.
+- name: Read insa's tailnet address from the operator's SSH configuration
+  ansible.builtin.set_fact:
+    home_monitoring_insa_address: >-
+      {{ lookup('ansible.builtin.pipe', 'ssh -G ' ~ home_monitoring_insa_ssh_alias)
+         | regex_search('(?m)^hostname (\S+)$', '\1') | first }}
+  no_log: true
+
+# A bare `that:` is not inside {{ }}: character classes instead of backslashes.
+- name: Check that it is a tailnet address (100.64.0.0/10)
+  ansible.builtin.assert:
+    that:
+      - home_monitoring_insa_address is match('^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])([.][0-9]{1,3}){2}$')
+    fail_msg: >-
+      The SSH alias {{ home_monitoring_insa_ssh_alias }} does not resolve to a tailnet address.
+      Nothing was changed.
+    quiet: true
 
 # The home node accepts insa's routes to the lab (tailscale set --accept-routes): a home network
 # inside a lab range would be routed to the lab, or the lab hidden behind it.
@@ -149,6 +184,32 @@
     - /etc/akasha
     - /etc/akasha/prometheus
     - /etc/akasha/alertmanager
+    - /etc/akasha/blackbox
+
+- name: Create the directory of the alerts' secrets
+  ansible.builtin.file:
+    path: /etc/akasha/credstore
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+# systemd copies them into /run/credentials/akasha-alertmanager.service for that unit only
+# (LoadCredential=), at its start.
+- name: Write the alerts' secrets
+  ansible.builtin.copy:
+    dest: /etc/akasha/credstore/{{ item.name }}
+    content: "{{ item.value }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - {name: alertmanager-smtp-password, value: "{{ home_monitoring_smtp_password }}"}
+    - {name: alertmanager-deadman-url, value: "{{ home_monitoring_deadman_url }}"}
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Restart alertmanager
 
 # promtool reads the rule files that prometheus.yml names (not the CA): rules first.
 - name: Install the lab's root CA for Prometheus
@@ -187,6 +248,30 @@
   changed_when: false
   when: not ansible_check_mode
 
+# Prometheus' file-based discovery of the ICMP probe of insa: the address stays out of
+# prometheus.yml and out of the run's output.
+- name: Write the probe target of insa
+  ansible.builtin.copy:
+    dest: /etc/akasha/prometheus/insa.yml
+    content: |
+      # Managed by Ansible (role home_monitoring, ADR-0060).
+      - targets: ["{{ home_monitoring_insa_address }}"]
+        labels: {site: home, node: home, probe: insa, module: icmp}
+    owner: root
+    group: root
+    mode: "0644"
+  diff: false
+
+- name: Write the blackbox exporter's modules (checked by blackbox_exporter)
+  ansible.builtin.copy:
+    src: blackbox.yml
+    dest: /etc/akasha/blackbox/blackbox.yml
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/local/bin/blackbox_exporter --config.check --config.file=%s
+  notify: Reload blackbox_exporter
+
 - name: Write Prometheus' configuration (checked by promtool)
   ansible.builtin.template:
     src: prometheus.yml.j2
@@ -197,14 +282,16 @@
     validate: /usr/local/bin/promtool check config %s
   notify: Reload prometheus
 
+# It holds the owner's address: no diff in the run's output.
 - name: Write Alertmanager's configuration (checked by amtool)
-  ansible.builtin.copy:
-    src: alertmanager.yml
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
     dest: /etc/akasha/alertmanager/alertmanager.yml
     owner: root
     group: root
     mode: "0644"
     validate: /usr/local/bin/amtool check-config %s
+  diff: false
   notify: Reload alertmanager
 
 # --- Services --------------------------------------------------------------------------------
@@ -218,7 +305,7 @@
     mode: "0644"
   notify: [Reload systemd, Restart prometheus]
 
-- name: Install the units of Alertmanager and the node exporter
+- name: Install the units of Alertmanager and the exporters
   ansible.builtin.copy:
     src: "{{ item.unit }}"
     dest: /etc/systemd/system/{{ item.unit }}
@@ -257,14 +344,14 @@
   loop: [9090, 9093]
   when: not ansible_check_mode
 
-# The metrics of the three programs: configuration reloaded, and the version running is the
+# The metrics of the four programs: configuration reloaded, and the version running is the
 # pinned one (a run that failed before its handlers would leave the old binary running).
-- name: Read the metrics of the three programs
+- name: Read the metrics of the four programs
   ansible.builtin.uri:
     url: http://127.0.0.1:{{ item }}/metrics
     return_content: true
   register: home_monitoring_metrics
-  loop: [9090, 9093, 9100]
+  loop: [9090, 9093, 9100, 9115]
   when: not ansible_check_mode
 
 - name: Check that the configurations are loaded and the pinned versions run
@@ -281,16 +368,29 @@
       - >-
         home_monitoring_metrics.results[2].content
         is search('node_exporter_build_info{[^}]*version="' ~ home_monitoring_node_exporter_version ~ '"')
+      - home_monitoring_metrics.results[3].content is search('(?m)^blackbox_exporter_config_last_reload_successful 1$')
+      - >-
+        home_monitoring_metrics.results[3].content
+        is search('blackbox_exporter_build_info{[^}]*version="' ~ home_monitoring_blackbox_exporter_version ~ '"')
+      # The collectors of ADR-0060: D-Bus (systemd) and nl80211 (wifi) answer under the hardening.
+      - >-
+        home_monitoring_metrics.results[2].content
+        is search('(?m)^node_scrape_collector_success{collector="systemd"} 1$')
+      - >-
+        home_monitoring_metrics.results[2].content
+        is search('(?m)^node_scrape_collector_success{collector="wifi"} 1$')
     fail_msg: >-
       A configuration was not loaded, or a program runs another version than the pinned one:
-      read journalctl -u akasha-prometheus / akasha-alertmanager / akasha-node-exporter.
+      read journalctl -u akasha-prometheus / akasha-alertmanager / akasha-node-exporter /
+      akasha-blackbox-exporter.
     quiet: true
   when: not ansible_check_mode
 
-- name: Read the listening sockets of the three programs
+# The kernel shortens process names to 15 characters: blackbox_export.
+- name: Read the listening sockets of the four programs
   ansible.builtin.shell: |
     set -o pipefail
-    ss -tulnpH | awk '/"(prometheus|alertmanager|node_exporter)"/ {
+    ss -tulnpH | awk '/"(prometheus|alertmanager|node_exporter|blackbox_export)"/ {
       match($0, /users:\(\("[^"]+"/); print "listen=" $5 " " substr($0, RSTART + 9, RLENGTH - 10) }'
   args:
     executable: /bin/bash
@@ -304,7 +404,7 @@
       - >-
         home_monitoring_state.stdout_lines | sort
         == ['listen=127.0.0.1:9090 prometheus', 'listen=127.0.0.1:9093 alertmanager',
-            'listen=127.0.0.1:9100 node_exporter']
+            'listen=127.0.0.1:9100 node_exporter', 'listen=127.0.0.1:9115 blackbox_export']
     fail_msg: "{{ home_monitoring_state.stdout_lines }}"
     quiet: true
   when: not ansible_check_mode
