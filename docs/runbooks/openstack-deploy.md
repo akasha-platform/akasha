@@ -226,19 +226,8 @@ for n in 11 21 22; do ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.$n '
   sudo docker ps -a --filter status=exited --format "{{.Names}} {{.Status}}"; free -m | sed -n 2p'; done   # nothing listed
 ```
 
-Kolla's Prometheus (ADR-0056), in the session from `~/akasha/infra/kolla`. The password is
-read into a variable and given to `curl` through a pipe, so it is neither printed nor in the
-process list:
-
-```bash
-p=$(awk '$1=="prometheus_password:"{print $2}' passwords.yml)
-curl -sS -K <(printf 'user = "admin:%s"\n' "$p") https://api-int.akasha.internal:9091/api/v1/targets \
-  | python3 -c 'import json,sys; t=json.load(sys.stdin)["data"]["activeTargets"]
-[print("DOWN:", x["labels"]["job"], x["scrapeUrl"], x["lastError"][:100]) for x in t if x["health"] != "up"] or print(len(t), "targets up")'
-unset p
-curl -s -o /dev/null -w '%{http_code}\n' https://api-int.akasha.internal:9091/api/v1/targets   # 401
-for port in 9091 9093; do (exec 3<>/dev/tcp/10.10.0.101/$port) 2>/dev/null && echo "$port OPEN on .101 (wrong)" || echo "$port closed on .101"; done
-```
+The exporters (ADR-0056) are scraped from the home node (ADR-0059): check their targets there
+(runbook `home-monitoring.md`, "Use"). Kolla's own Prometheus server and Alertmanager are off.
 
 The OpenStack exporter scrapes every 5 minutes: its target may be `unknown` until then.
 
