@@ -16,9 +16,10 @@ RestartSec=5
 # Hardening: a static user of its own, no capabilities, the system read-only, private /tmp and
 # devices; /home, the clock and the socket families below. Not DynamicUser: on Debian 12
 # dbus-daemon resets the connection of a dynamic user, so the systemd collector failed (step
-# 7d-1e, ADR-0060 Updates). The other units keep DynamicUser.
-User=akasha-node-exporter
-Group=akasha-node-exporter
+# 7d-1e, ADR-0060 Updates). The other units keep DynamicUser. Its name differs from the unit's,
+# which is the name of the dynamic user while the old unit runs.
+User=akasha-node-exp
+Group=akasha-node-exp
 RemoveIPC=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=

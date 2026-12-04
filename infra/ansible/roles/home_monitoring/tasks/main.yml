@@ -292,16 +292,17 @@
 # --- Services --------------------------------------------------------------------------------
 
 # The node exporter runs as a static user: its systemd collector talks to dbus-daemon, which
-# resets the connection of a dynamic user on Debian 12 (ADR-0060 Updates).
+# resets the connection of a dynamic user on Debian 12 (ADR-0060 Updates). Not named after the
+# unit: a DynamicUser takes the unit's name, and NSS shows it while the unit runs.
 - name: Create the node exporter's group
   ansible.builtin.group:
-    name: akasha-node-exporter
+    name: akasha-node-exp
     system: true
 
 - name: Create the node exporter's user
   ansible.builtin.user:
-    name: akasha-node-exporter
-    group: akasha-node-exporter
+    name: akasha-node-exp
+    group: akasha-node-exp
     system: true
     shell: /usr/sbin/nologin
     home: /nonexistent

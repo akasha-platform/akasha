@@ -191,8 +191,11 @@ Chosen by the owner on 2026-12-04 (the options in bold).
   * A read-only bisection with transient units (`systemd-run` and `busctl`) showed that
     `DynamicUser=yes` alone causes it. Every other hardening setting of the unit keeps the bus
     working.
-  * The node exporter now runs as the system user `akasha-node-exporter` (no shell, no home),
-    with the same hardening plus `RemoveIPC=yes`. The other three units keep `DynamicUser`.
+  * The node exporter now runs as the system user `akasha-node-exp` (no shell, no home), with
+    the same hardening plus `RemoveIPC=yes`. The other three units keep `DynamicUser`.
+  * The user is not named after the unit. A dynamic user takes the unit's name, and NSS shows it
+    while the unit runs. The first try, `akasha-node-exporter`, made `usermod` fail on the running
+    process and left no static group.
 
 ## More Information
 
