@@ -35,7 +35,7 @@ What the role does, in this order:
 |---|---|---|
 | Checks | the releases' cooldown; no home route inside the lab's networks; Debian's `prometheus*` packages absent | stops before any change |
 | Releases | `/var/cache/akasha/<name>-<version>.linux-amd64.tar.gz` (SHA-256 checked), unpacked in `/usr/local/lib/akasha/`, linked from `/usr/local/bin` | restart of the service |
-| Prometheus | `/etc/akasha/prometheus/{prometheus.yml,rules.yml,akasha-root-ca.crt}`, checked by `promtool` | reload (`SIGHUP`) |
+| Prometheus | `/etc/akasha/prometheus/{prometheus.yml,rules.yml,akasha-root-ca.crt}`, checked by `promtool`; `rules_test.yml`, run by `promtool test rules` | reload (`SIGHUP`) |
 | Alertmanager | `/etc/akasha/alertmanager/alertmanager.yml`, checked by `amtool` | reload (`SIGHUP`) |
 | Services | `akasha-prometheus`, `akasha-alertmanager`, `akasha-node-exporter` (`/etc/systemd/system`), data in `/var/lib/akasha-prometheus` and `/var/lib/akasha-alertmanager` | enabled at boot |
 | Final checks | both configurations loaded; the pinned versions run; the three programs listen on 127.0.0.1:9090, 9093 and 9100 only | — |

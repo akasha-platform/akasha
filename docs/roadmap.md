@@ -249,7 +249,16 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
        purged, and the table `inet akasha` loaded commit confirmed next to Tailscale's rules
        (`nft_commit`'s new table scope).
 
-     Next: Prometheus' server and Alertmanager at home, then the external watcher.
+   * 7d-2 ✅ 2026-12-04: Prometheus' server and Alertmanager on the home laptop (ADR-0059):
+     * the role `home_monitoring`: pinned upstream releases, hardened units on 127.0.0.1 only;
+       the 35 targets up, `Watchdog` only;
+     * the tailnet grants each exporter's port to the home node, and nothing else;
+     * Kolla's server and Alertmanager turned off and removed; HAProxy reloaded without
+       dropping the VIP. About 105 MiB came back on `os-ctl01`, not the 0.75 GiB estimated;
+     * the home link dropped twice in the first night: `LabUnreachable` fired, the metrics of
+       those minutes are missing (open question B21).
+
+     Next: the external watcher (7d-1), where alerts go (C3).
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 

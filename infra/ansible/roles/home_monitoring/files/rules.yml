@@ -13,10 +13,13 @@ groups:
           summary: Always firing while Prometheus and Alertmanager work.
 
       # No lab target answers: the link (home Wi-Fi, tailnet, insa, router) or insa is down.
-      # It inhibits TargetDown for the lab in Alertmanager.
+      # It inhibits TargetDown for the lab in Alertmanager, so it must fire first:
+      # * without the OpenStack exporter, scraped every 300 s: its `up` stays 1 for up to five
+      #   minutes after the link drops (2026-12-03: TargetDown fired one minute before);
+      # * `for` shorter than TargetDown's (tested in rules_test.yml).
       - alert: LabUnreachable
-        expr: max(up{site="lab"}) == 0
-        for: 3m
+        expr: max(up{site="lab", job!="openstack_exporter"}) == 0
+        for: 2m
         labels:
           severity: critical
         annotations:

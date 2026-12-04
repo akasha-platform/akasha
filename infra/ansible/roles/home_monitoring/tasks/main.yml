@@ -170,6 +170,23 @@
     validate: /usr/local/bin/promtool check rules %s
   notify: Reload prometheus
 
+- name: Write the tests of the alert rules
+  ansible.builtin.copy:
+    src: rules_test.yml
+    dest: /etc/akasha/prometheus/rules_test.yml
+    owner: root
+    group: root
+    mode: "0644"
+
+# The rules must behave as rules_test.yml says (LabUnreachable before TargetDown, ...). A failure
+# stops the run before the handlers: the running Prometheus keeps its previous rules until its
+# next reload or restart.
+- name: Test the alert rules
+  ansible.builtin.command:
+    argv: [/usr/local/bin/promtool, test, rules, /etc/akasha/prometheus/rules_test.yml]
+  changed_when: false
+  when: not ansible_check_mode
+
 - name: Write Prometheus' configuration (checked by promtool)
   ansible.builtin.template:
     src: prometheus.yml.j2
