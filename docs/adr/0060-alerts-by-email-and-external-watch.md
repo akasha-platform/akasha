@@ -1,0 +1,173 @@
+---
+status: accepted
+date: 2026-12-04
+decision-makers: dhuy21
+---
+
+# Alerts by email, probes from the home node, and an external dead man's switch
+
+## Context and Problem Statement
+
+Since step 7d-2 (ADR-0059), Prometheus and Alertmanager run on the home node, but every alert goes
+to a receiver without notifications. Nothing watches the home node itself, and nothing measures
+`insa` directly: `LabUnreachable` cannot tell a dead `insa` from a dead home link. ADR-0015 asks
+for "a second scraper or a dead-man's-switch alert" outside the failure domain it watches. This is
+step 7d-1, open questions B20 (1) and C3. Where do alerts go? What watches the watcher? What is
+probed, and with which tool?
+
+Facts checked before deciding (step 7d-1a, 2026-12-04):
+* the work laptop pings `insa`'s tailnet address: 3 out of 3, about 60 ms, so `insa` answers
+  ICMP on `tailscale0`;
+* the home node has the sensors `coretemp` (3 temperatures), `acpitz` and `x86_pkg_temp`, a Wi-Fi
+  signal on `wlo1`, `libnss-systemd`, and no failed unit;
+* Kolla's blackbox exporter on `os-ctl01` already probes the 14 HTTPS endpoints of the APIs, and
+  the home node scrapes `probe_success` and `probe_ssl_earliest_cert_expiry`: the earliest
+  certificate expires in 359 days.
+
+## Decision Drivers
+
+* An alert reaches the owner, including when the home node, its Prometheus or its link is dead.
+* The supply chain rules of ADR-0022: upstream releases pinned by version, hash and publication
+  time.
+* Nothing new on `insa` (ADR-0027), nothing listening on the home network (ADR-0058).
+* No secret in the repository; secrets out of configuration files where the tools allow it.
+* One alert path, one set of rules, tested with `promtool`.
+
+## Considered Options
+
+* **Receiver:**
+  * **email;**
+  * a Telegram bot;
+  * ntfy;
+  * a Discord webhook.
+* **Sending account:**
+  * **the owner's main Gmail, with an app password;**
+  * a Gmail account only for akasha;
+  * a transactional mail service (Brevo, Resend).
+* **The watcher of the watcher:**
+  * **an external service with a free plan, pinged by Alertmanager's `Watchdog`;**
+  * none;
+  * another machine of the owner.
+* **The service:**
+  * **healthchecks.io:**
+    * 20 checks, periods from one minute;
+    * open source (BSD-3), self-hostable;
+  * Dead Man's Snitch: one check, hourly at best;
+  * Better Stack: 10 heartbeats, closed source;
+  * Cronitor: 5 monitors;
+  * UptimeRobot: heartbeats are not in its free plan (INFERRED).
+* **Probe tool:**
+  * **the blackbox exporter**, in the role `home_monitoring`;
+  * Gatus, the owner's first choice, dropped after the research (VERIFIED, v5.38.0):
+    * no binary, checksum or signature on its releases: a source build with a pinned Go;
+    * ICMP as non-root only through `net.ipv4.ping_group_range`, which Debian 12 leaves at
+      "nobody", so a host-wide setting to change;
+    * no CA file option, only `SSL_CERT_DIR`;
+    * a second email path, its password in an environment variable;
+    * no outgoing heartbeat;
+  * Uptime Kuma: a Node.js application with a web UI and a database to manage.
+* **`insa`:**
+  * **ICMP echo to its tailnet address, through a grant for ICMP only;**
+  * `tailscale ping`: no grant, but it proves tailscaled, not `insa`'s kernel;
+  * no probe.
+* **The APIs and their certificate:**
+  * **rules on the metrics of Kolla's blackbox exporter, which the home node already scrapes;**
+  * a probe of Keystone from the home node, with a new grant to port 5000.
+* **The Wi-Fi network's name, a label of the node exporter's `wifi` collector:**
+  * **dropped at scrape time;**
+  * kept.
+
+## Decision Outcome
+
+Chosen by the owner on 2026-12-04 (the options in bold).
+
+* **Alertmanager sends alerts by email**:
+  * through `smtp.gmail.com:587` with STARTTLS, from and to the owner's main Gmail account;
+  * an app password (Google's 2-Step Verification is required; the password is revoked when the
+    account's password changes; Gmail sends at most 500 messages a day);
+  * grouped by `alertname` and `site`, 30 s wait, 5 min interval, a reminder every 12 h, a
+    message when resolved;
+  * `Watchdog` never goes to email.
+* **The secrets stay out of the repository and of the configuration files:**
+  * the addresses, the app password and the ping URL live in `~/akasha-private/` on the work
+    laptop;
+  * Ansible writes them on the home node, `0600` and owned by root, without logging them;
+  * systemd hands them to Alertmanager's unit only (`LoadCredential=`). Alertmanager reads them
+    with `smtp_auth_password_file` (since 0.25) and `url_file` (since 0.26).
+* **The dead man's switch is healthchecks.io:**
+  * one check, period 5 min, grace 15 min, notifications by email;
+  * Alertmanager routes `Watchdog` to a webhook on the check's ping URL, every 5 min, without
+    "resolved" messages and with a fixed payload: the service learns no label;
+  * the home node, Prometheus, Alertmanager, their rules or the home link dying all stop the
+    pings, and the owner gets an email about 20 minutes later.
+* **The blackbox exporter runs on the home node,** in the role `home_monitoring`, like the other
+  programs:
+  * pinned upstream release (v0.29.1), SHA-256 and publication time checked, Renovate;
+  * hardened unit on 127.0.0.1;
+  * `CAP_NET_RAW` for ICMP and nothing else: it falls back to a raw socket when unprivileged ICMP
+    is refused (VERIFIED, `prober/icmp.go`), so no host-wide setting changes;
+  * probes:
+    * `insa`: ICMP echo to its tailnet address;
+    * OpenBao: `https://10.10.0.12:8200/v1/sys/health` with the lab's root CA, 200 expected
+      (503 when sealed).
+* **Tailnet:** two grants from `tag:akasha-home` and their tests:
+  * `icmp:*` to `akasha-host`, which opens no TCP or UDP port;
+  * `tcp:8200` to `10.10.0.12`.
+* **The node exporter on the home node** adds:
+  * the collector `systemd`, for the akasha units, `tailscaled`, `ssh` and the time service;
+  * the collector `wifi`, its `ssid` and `bssid` labels dropped by Prometheus at scrape time;
+  * the temperatures, already collected by `hwmon`.
+* **New rules,** each covered by `promtool test rules`:
+  * `InsaUnreachable`: no ICMP answer for 3 min. It inhibits `LabUnreachable` and the lab's
+    `TargetDown`, since a dead `insa` explains them;
+  * `OpenBaoSealed` (status 503) and `OpenBaoDown` (no answer);
+  * `ApiEndpointDown`: a probe of Kolla's blackbox exporter fails for 5 min;
+  * `ApiCertificateExpiring`: less than 30 days left;
+  * `HomeCpuTooHot`: above 90 °C on `coretemp` for 10 min;
+  * `SystemdUnitFailed`: a unit in `failed` for 5 min;
+  * `HomeWifiWeak`: below −75 dBm on average over 10 min, for 15 min.
+
+### Consequences
+
+* Good, because an alert reaches the owner, and the death of the whole home side is caught from
+  outside.
+* Good, because one alert path, one set of tested rules, and every binary pinned like the others.
+* Good, because `insa` gets a probe without any change on it, and the APIs without a new grant.
+* Bad, because the app password opens the owner's main mailbox over IMAP and SMTP, not only
+  sending. The owner accepted it; a sender account only for akasha remains the mitigation.
+* Bad, because healthchecks.io learns the home node's public address and a ping every 5 minutes,
+  and a third party is now in the alert path.
+* Bad, because while the home link is down no email leaves the home node: only healthchecks.io
+  reports, and only that the pings stopped.
+* Neutral: the probes of the APIs run inside the lab (Kolla's), so a dead `os-ctl01` shows as
+  `TargetDown` rather than as failed probes.
+
+### Confirmation
+
+* `promtool` accepts the rules, and `promtool test rules` passes them, including `InsaUnreachable`
+  over `LabUnreachable`.
+* `amtool check-config` accepts Alertmanager's file; no secret appears in it.
+* A test alert sent with `amtool` reaches the owner's mailbox, and its resolution too.
+* healthchecks.io shows a ping every 5 minutes; with Alertmanager stopped for 25 minutes the
+  owner gets "down", then "up" once it runs again.
+* The probes of `insa` and OpenBao succeed; the tailnet policy's tests pass.
+* The node exporter's collectors `systemd` and `wifi` succeed, and no series carries `ssid`.
+
+## More Information
+
+* Alertmanager v0.35.1: `docs/configuration.md` (`smtp_auth_password_file`, `url_file`, the
+  webhook's `payload`), `notify/email/email.go`, `notify/webhook/config.go`.
+* blackbox exporter v0.29.1: `prober/icmp.go`, `CONFIGURATION.md`.
+* node exporter v1.13.1: `collector/systemd_linux.go`, `collector/wifi_linux.go`,
+  `collector/hwmon_linux.go`.
+* systemd: https://systemd.io/CREDENTIALS/ (`LoadCredential=`, since v247).
+* Tailscale grants: https://tailscale.com/kb/1538/grants-syntax (`icmp:*`); policy tests with
+  `"proto": "icmp"`.
+* healthchecks.io: https://healthchecks.io/pricing/, https://healthchecks.io/docs/http_api/,
+  https://healthchecks.io/docs/self_hosted/.
+* Google: https://support.google.com/accounts/answer/185833 (app passwords),
+  https://support.google.com/mail/answer/22839 (sending limits).
+* The watchdog pattern: https://runbooks.prometheus-operator.dev/runbooks/general/watchdog/.
+* Gatus: https://github.com/TwiN/gatus (v5.38.0 releases without assets; issues #1626, #1710).
+* Rules: node exporter's `docs/node-mixin/alerts/alerts.libsonnet`, awesome-prometheus-alerts.
+* Related: ADR-0015, ADR-0022, ADR-0027, ADR-0058, ADR-0059; open questions B20, B21, C3.
