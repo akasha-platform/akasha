@@ -193,6 +193,86 @@ Chosen by the owner on 2026-12-03 (the options in bold).
   * the exporters are untouched;
   * the lowest `MemAvailable` is measured again.
 
+### Implementation (2026-12-03 to 2026-12-04): step 7d-2
+
+* **Tailnet** (7d-2b): the grants to each exporter's address and port and the changed tests saved;
+  the console ran the tests. `tailscale set --accept-routes` on the home node, after a check that
+  no home route overlaps the lab. From the home node, the exporters answered `200`, and SSH to
+  the lab and Keystone's port 5000 stayed closed.
+* **Role `home_monitoring`** (7d-2c, PR #128 and #129, with two independent reviews):
+  * Prometheus 3.13.5, Alertmanager 0.35.1 and the node exporter 1.13.1, each in its own
+    directory under `/usr/local/lib/akasha`, linked from `/usr/local/bin`;
+  * units `akasha-prometheus`, `akasha-alertmanager` and `akasha-node-exporter`;
+  * the retention in `prometheus.yml`, since its command-line flags are deprecated in 3.13;
+  * the role ends by checking:
+    * the loaded configurations;
+    * that the pinned versions run;
+    * that the three programs listen on 127.0.0.1 only.
+* **First run on the home node** (7d-2d):
+  * the real run, then `changed=0` on the second run and on the whole playbook;
+  * 35 targets up: the home node's 3, 17 in the lab, the OpenStack exporter and 15 blackbox
+    probes;
+  * only `Watchdog` firing;
+  * the OpenStack exporter's certificate checked with the lab's root CA (`Verify return code: 0`);
+  * `systemd-analyze security` exposure 1.6, 1.6 and 2.0;
+  * the node exporter's 14 failing collectors are hardware the laptop does not have; none fails
+    on a permission;
+  * Prometheus: about 180 MiB resident and 21 500 series after five hours.
+* **Kolla's server and Alertmanager removed** (7d-2e, PR #130):
+  * `reconfigure -t prometheus` with both turned off: `changed=0` on every node, no handler ran;
+  * the containers, the volumes `prometheus_server` and `prometheus` (Alertmanager's), the
+    directories `/etc/kolla/prometheus-server` and `/etc/kolla/prometheus-alertmanager`, and
+    HAProxy's files `services.d/prometheus-server.cfg` and `prometheus-alertmanager.cfg` were
+    removed by a script, after a read-only run and an independent review. HAProxy's two files are
+    saved in `/root/akasha-kolla-prometheus-20261204022547` on `os-ctl01`;
+  * HAProxy reloaded with `SIGUSR2` (see Updates):
+    * no restart, still healthy;
+    * the VIP stayed on `os-ctl01`, with no keepalived transition;
+    * Keystone answered `200` through the VIP;
+    * nothing listens on 9091 or 9093 any more.
+* **Memory on `os-ctl01`** (7d-2f), from the home node's Prometheus:
+  * the lowest `MemAvailable` over the four hours before the removal was 1038 MiB;
+  * 1131 MiB just before, 1236 MiB just after, and 1303 MiB an hour later;
+  * see Updates for the gap with the estimate.
+* **The link dropped twice** in the first night:
+  * 22:03 to 23:26 UTC, and 00:13 to 00:31 UTC;
+  * every lab target was down while the home node's own targets stayed up;
+  * the home node's Tailscale logs show it lost the Internet: no control plane, no DNS, no DERP
+    relay, after a DHCP renewal of its Wi-Fi;
+  * `insa`'s side shows no error;
+  * both ends report UDP blocked, so their traffic always goes through a DERP relay;
+  * `LabUnreachable` fired both times, as designed; the data of those minutes is missing.
+
+## Updates
+
+* 2026-12-04, during step 7d-2, with the owner's choices:
+  * **Kolla's server was turned off at once,** after the home node had scraped every target for
+    about five hours, not after the "some hours" of parallel scraping planned. It was the owner's
+    choice.
+  * **HAProxy was reloaded, not restarted.** keepalived checks HAProxy every 2 s and removes the
+    VIP after two failures, and only restores it after ten successes. A `docker restart haproxy`
+    could thus take every API on the VIP down for about 25 s, and MariaDB through ProxySQL with
+    them (INFERRED).
+    * The script removed the two files on the host and inside the container, then sent
+      `SIGUSR2` to HAProxy's master (`-W`). That reload keeps the other listeners.
+    * The containers were removed only once the VIP no longer listened on 9091 or 9093.
+  * **The memory that came back is about 105 MiB, not 0.75 GiB.** The estimate came from the
+    drop of `MemAvailable` when Kolla's Prometheus was deployed (ADR-0056 Updates). The server
+    itself held 90 to 112 MiB of RSS, which is what came back.
+    * The dips of about 100 MiB every two hours around its head compaction are gone too, so the
+      lowest value may rise a little more (ESTIMATED).
+    * `os-ctl01` stays tight. Its lowest value before the removal, 1038 MiB, was only 14 MiB
+      above the 1 GiB floor of `ControllerMemoryLow`. It read 1236 to 1303 MiB in the hour
+      after.
+  * **`LabUnreachable` fired a minute after `TargetDown` on the night of 2026-12-03,** so
+    Alertmanager would have sent every `TargetDown` before inhibiting them:
+    * `up` of the OpenStack exporter, scraped every 300 s, stayed 1 for up to five minutes after
+      the link dropped;
+    * the rule now leaves the exporter out, with `for: 2m` instead of 3m;
+    * `rules_test.yml` replays that night, and the role runs it at every run.
+  * **The gaps are recorded as open question B21** (an agent on `insa`), to be decided with more
+    days of data.
+
 ## More Information
 
 * Kolla-Ansible at the pinned commit:
