@@ -58,7 +58,9 @@ What the role does, in this order:
 | Final checks | the configurations loaded; the pinned versions run; the four programs listen on 127.0.0.1:9090, 9093, 9100 and 9115 only | — |
 
 Each unit runs under a user that systemd creates (`DynamicUser`), without capabilities (the
-blackbox exporter keeps `CAP_NET_RAW`, for ICMP), with the system read-only. Prometheus keeps 30 days or 20 GB of data (set in `prometheus.yml`; 1 GB is
+blackbox exporter keeps `CAP_NET_RAW`, for ICMP), with the system read-only. The node exporter
+runs as the static user `akasha-node-exporter` instead: dbus-daemon refuses dynamic users, which
+its systemd collector needs. Prometheus keeps 30 days or 20 GB of data (set in `prometheus.yml`; 1 GB is
 2^30 bytes there), and its unit sets `MemoryMax`.
 
 ## Use
@@ -198,6 +200,7 @@ sudo rm /usr/local/bin/{prometheus,promtool,alertmanager,amtool,node_exporter,bl
 sudo rm /var/cache/akasha/{prometheus,alertmanager,node_exporter,blackbox_exporter}-*.linux-amd64.tar.gz
 sudo rm /var/lib/akasha-prometheus /var/lib/akasha-alertmanager      # links made by systemd
 sudo rm -r /var/lib/private/akasha-prometheus /var/lib/private/akasha-alertmanager   # the data
+sudo userdel akasha-node-exporter
 ```
 
 ## Links
