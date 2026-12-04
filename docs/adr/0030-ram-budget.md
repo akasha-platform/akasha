@@ -165,3 +165,8 @@ Independent review of 2026-11-17 (draft and findings in the project's working no
 * 2026-11-24 (step 7b): the OOM order announced in "More Information" is set: os-cmp02, os-cmp01,
   os-ctl01, the bastion, `core`, then the router, all before the school's processes
   ([ADR-0043](0043-oom-order-of-the-lab-vms.md)). `MemoryLow=` is still undecided (ADR-0016).
+* 2026-12-04 (P2 step 7e): **the minimum becomes 2 GiB**, and `os-ctl01` gets the 1 GiB
+  (8192 to 9216 MiB) for Horizon, applied in P2 step 8
+  ([ADR-0061](0061-controller-memory-and-horizon.md)). The rule "more memory for the
+  controller comes from the K3s guests" no longer holds for this 1 GiB. By plan, 2093 MiB stay
+  free.
