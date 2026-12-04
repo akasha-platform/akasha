@@ -237,3 +237,6 @@ handler that restarts `neutron-ovn-metadata-agent` ran, and the three nodes have
     `reconfigure -t neutron` again. A deviation from Kolla without a benefit is not kept.
   * The room on `os-ctl01` for step 7 (about 1.4 GiB) is unchanged: it comes from the lowest
     `MemAvailable` measured, which this saving was never part of.
+* 2026-12-04, after step 7 was measured (step 7e-1): **Horizon is decided by
+  [ADR-0061](0061-controller-memory-and-horizon.md):** on, once `os-ctl01` has 9 GiB in step 8.
+  The 1 GiB floor stays.
