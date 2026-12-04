@@ -138,10 +138,6 @@ home_monitoring_insa_ssh_alias: insa
 
 # Thresholds of the rules are in files/rules.yml (tested by files/rules_test.yml).
 
-# Email and the dead man's switch: private values, from the work laptop's
+# Discord and the dead man's switch: private values, from the work laptop's
 #   -e @~/akasha-private/home_monitoring.yml
-# (home_monitoring_alert_email, home_monitoring_alert_to, home_monitoring_smtp_password,
-# home_monitoring_deadman_url). home_monitoring_alert_to is the recipient, such as the sender's
-# +akasha address: Gmail may file a message from an account to itself under Sent only.
-# Never set them here.
-home_monitoring_smtp_smarthost: smtp.gmail.com:587
+# (home_monitoring_discord_webhook_url, home_monitoring_deadman_url). Never set them here.

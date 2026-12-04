@@ -1,7 +1,7 @@
 # Managed by Ansible (role home_monitoring, ADR-0059).
 # Alertmanager does not notify systemd when it is ready: Type=simple. An empty
 # --cluster.listen-address turns its cluster (gossip) port off: one instance. The external URL
-# replaces the host's name in the links of the emails (ADR-0060).
+# replaces the host's name in the links of the notifications (ADR-0060).
 [Unit]
 Description=Alertmanager (akasha, ADR-0059)
 Documentation=https://prometheus.io/docs/alerting/latest/alertmanager/
@@ -20,7 +20,7 @@ RestartSec=5
 StateDirectory=akasha-alertmanager
 # The secrets of ADR-0060, readable by this unit only, in /run/credentials/akasha-alertmanager.service
 # (alertmanager.yml names them there). Read at start: a changed file needs a restart.
-LoadCredential=smtp_password:/etc/akasha/credstore/alertmanager-smtp-password
+LoadCredential=discord_webhook_url:/etc/akasha/credstore/alertmanager-discord-webhook-url
 LoadCredential=deadman_url:/etc/akasha/credstore/alertmanager-deadman-url
 # Hardening: a user of its own made by systemd (DynamicUser), no capabilities, the system
 # read-only, private /tmp and devices; /home, the clock and the socket families below.

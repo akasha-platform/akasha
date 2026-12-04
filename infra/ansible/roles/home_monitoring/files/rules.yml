@@ -4,7 +4,7 @@ groups:
   - name: akasha
     rules:
       # Always firing: Alertmanager sends it to the dead man's switch every 5 minutes; when the
-      # pings stop, healthchecks.io emails the owner (ADR-0060).
+      # pings stop, healthchecks.io tells the owner on Discord (ADR-0060).
       - alert: Watchdog
         expr: vector(1)
         labels:
@@ -59,7 +59,7 @@ groups:
     rules:
       # No ICMP answer from insa's tailnet address. It inhibits LabUnreachable and the lab's
       # TargetDown in Alertmanager, so it must fire first: `for` shorter than LabUnreachable's
-      # (tested). A dead home link raises it too; then no email leaves the home node, and the
+      # (tested). A dead home link raises it too; then no message leaves the home node, and the
       # dead man's switch reports instead.
       - alert: InsaUnreachable
         expr: probe_success{probe="insa"} == 0
