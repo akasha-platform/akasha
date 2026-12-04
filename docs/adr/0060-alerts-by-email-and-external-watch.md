@@ -153,6 +153,44 @@ Chosen by the owner on 2026-12-04 (the options in bold).
 * The probes of `insa` and OpenBao succeed; the tailnet policy's tests pass.
 * The node exporter's collectors `systemd` and `wifi` succeed, and no series carries `ssid`.
 
+### Implementation (2026-12-04): step 7d-1
+
+The Confirmation above is met with the changes listed in Updates: Discord in place of email,
+and no OpenBao probe.
+
+* **Tailnet** (7d-1a): the grant `icmp:*` from `tag:akasha-home` to `akasha-host` and its test
+  saved; the console ran the tests. From the home node, `insa` answered 3 pings out of 3, and its
+  SSH port stayed closed.
+* **Role `home_monitoring`** (PR #133 to #136, after an independent review of the code):
+  * blackbox exporter 0.29.1 and its unit `akasha-blackbox-exporter`, on 127.0.0.1:9115;
+  * Alertmanager's two receivers, the routes and the three inhibitions;
+  * the 11 rules, with `promtool test rules` run by the role on every run;
+  * the node exporter's collectors `systemd` and `wifi`, under the static user
+    `akasha-node-exp` (see Updates);
+  * the role ends by checking the four programs' versions and loaded configurations, the two
+    collectors, and that all four listen on 127.0.0.1 only.
+* **First runs on the home node** (7d-1e):
+  * the dry run, then the real runs; the systemd collector failed until the node exporter ran as
+    a static user;
+  * then `changed=0` on the next run;
+  * the probe of `insa` succeeds (`probe_success` 1);
+  * the collectors `systemd` (8 units watched) and `wifi` succeed; the signal was −34 dBm;
+  * no series carries `ssid`, `bssid` or `mac_address`;
+  * only `Watchdog` firing.
+* **Test alert:** `AkashaTestAlert`, sent with `amtool` for 5 minutes, reached the Discord
+  channel ("FIRING"), then its "RESOLVED" message came 5 minutes later.
+* **The dead man's switch, tested:**
+  * Alertmanager was stopped 4 minutes after its last ping;
+  * healthchecks.io posted "down" to the channel 20 minutes after that ping (period 5 + grace 15);
+  * Alertmanager started again 15 minutes later. The ping came at once, since `Watchdog` was
+    waiting, and healthchecks.io posted "up" the same minute;
+  * before the test, a ping came every 6 minutes: Alertmanager checks the 5-minute repeat only at
+    each group interval (1 minute) (INFERRED from the pings' times). The grace absorbs that delay;
+  * so the owner learns of a dead home side within about 20 minutes.
+* **Not checked:** whether the home node's `net.ipv4.ping_group_range` admits the blackbox
+  exporter's group. If it does, ICMP needs no privilege and `CAP_NET_RAW` could be dropped. The
+  capability stays: it is the only one the unit holds, and no host-wide setting changes.
+
 ## Updates
 
 * 2026-12-04, from the independent review of the code (step 7d-1d), with the owner's choices:

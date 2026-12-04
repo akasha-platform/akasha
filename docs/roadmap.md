@@ -257,8 +257,15 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
        dropping the VIP. About 105 MiB came back on `os-ctl01`, not the 0.75 GiB estimated;
      * the home link dropped twice in the first night: `LabUnreachable` fired, the metrics of
        those minutes are missing (open question B21).
+   * 7d-1 ✅ 2026-12-04: alerts, probes and the external watcher (ADR-0060; B20 (1), C3):
+     * Alertmanager posts to a channel of the owner's private Discord server;
+     * `Watchdog` pings a healthchecks.io check every 5 minutes, which posts "down" to the same
+       channel after 20 minutes without a ping. Tested: "down", then "up";
+     * the blackbox exporter on the home node probes `insa` by ICMP over the tailnet;
+     * new rules on `insa`, the APIs, their certificates and the home node, with a test of each;
+     * OpenBao is not probed: `core`'s firewall admits the bastion only (open question B22).
 
-     Next: the external watcher (7d-1), where alerts go (C3).
+     Next: 7e, measurement, Horizon and documentation.
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site.
 

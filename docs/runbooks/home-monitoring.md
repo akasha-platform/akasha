@@ -104,6 +104,16 @@ ssh -o LogLevel=error akasha-home 'amtool --alertmanager.url=http://127.0.0.1:90
   AkashaTestAlert severity=none site=home --annotation=summary="Test of the alert path" --end=$(date -d +5min --rfc-3339=seconds | tr " " T)'
 ```
 
+Test the dead man's switch. No alert is sent while Alertmanager is stopped; Prometheus keeps
+scraping.
+
+```bash
+ssh -t -o LogLevel=error akasha-home 'sudo systemctl stop akasha-alertmanager.service; date +%H:%M'
+# healthchecks.io posts "down" to the channel 20 minutes after the last ping (period + grace).
+ssh -t -o LogLevel=error akasha-home 'sudo systemctl start akasha-alertmanager.service; systemctl is-active akasha-alertmanager.service'
+# "up" follows within a minute or two.
+```
+
 The probe of `insa`:
 
 ```bash
