@@ -291,6 +291,22 @@
 
 # --- Services --------------------------------------------------------------------------------
 
+# The node exporter runs as a static user: its systemd collector talks to dbus-daemon, which
+# resets the connection of a dynamic user on Debian 12 (ADR-0060 Updates).
+- name: Create the node exporter's group
+  ansible.builtin.group:
+    name: akasha-node-exporter
+    system: true
+
+- name: Create the node exporter's user
+  ansible.builtin.user:
+    name: akasha-node-exporter
+    group: akasha-node-exporter
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+
 - name: Install Prometheus' unit
   ansible.builtin.template:
     src: akasha-prometheus.service.j2

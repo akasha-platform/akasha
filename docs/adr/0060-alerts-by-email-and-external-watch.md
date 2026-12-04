@@ -185,6 +185,15 @@ Chosen by the owner on 2026-12-04 (the options in bold).
     anyone post to the channel but not read it.
   * The title of this ADR still says "by email"; the decision above replaces it.
 
+* 2026-12-04, at the first run (step 7d-1e): **the node exporter runs as a static user.**
+  * Its systemd collector failed: dbus-daemon reset every connection ("connection reset by
+    peer").
+  * A read-only bisection with transient units (`systemd-run` and `busctl`) showed that
+    `DynamicUser=yes` alone causes it. Every other hardening setting of the unit keeps the bus
+    working.
+  * The node exporter now runs as the system user `akasha-node-exporter` (no shell, no home),
+    with the same hardening plus `RemoveIPC=yes`. The other three units keep `DynamicUser`.
+
 ## More Information
 
 * Alertmanager v0.35.1: `docs/configuration.md` (`smtp_auth_password_file`, `url_file`, the
