@@ -171,6 +171,20 @@ Chosen by the owner on 2026-12-04 (the options in bold).
     as `mac_address`.
   * The rule on certificates is `CertificateExpiring`; it reads the APIs' 14 probes.
 
+* 2026-12-04, before the first run (step 7d-1e), with the owner's choice: **alerts go to
+  Discord, not to Gmail.**
+  * Alertmanager posts to a webhook of a channel on the owner's private Discord server
+    (`discord_configs`, VERIFIED in Alertmanager 0.35.1's documentation and
+    `notify/discord/discord.go`). Its URL is the only secret of that path. It is handed to the unit
+    by `LoadCredential=` and read with `webhook_url_file` at each notification.
+  * healthchecks.io notifies the same channel.
+  * There is no app password any more, so the main mailbox is no longer exposed, and nothing
+    else is mentioned (no `@mention`).
+  * New "Bad": Discord, a third party, receives the alerts' text (alert names, lab node names,
+    `10.x` addresses; `insa` appears as `insa`, without its address). A leaked webhook URL lets
+    anyone post to the channel but not read it.
+  * The title of this ADR still says "by email"; the decision above replaces it.
+
 ## More Information
 
 * Alertmanager v0.35.1: `docs/configuration.md` (`smtp_auth_password_file`, `url_file`, the

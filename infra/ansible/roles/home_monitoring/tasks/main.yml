@@ -1,7 +1,7 @@
 ---
 # Prometheus, Alertmanager, the node exporter and the blackbox exporter on the home node
 # (ADR-0059, ADR-0060): pinned upstream releases, hardened systemd units listening on 127.0.0.1
-# only, every configuration file checked before it replaces the running one. Alerts by email and a
+# only, every configuration file checked before it replaces the running one. Alerts to Discord and a
 # dead man's switch, with secrets from the work laptop's private variables.
 
 # --- Preconditions ---------------------------------------------------------------------------
@@ -24,13 +24,10 @@
 - name: Check the private variables of the alerts
   ansible.builtin.assert:
     that:
-      - home_monitoring_alert_email is defined
-      - home_monitoring_alert_email is match('^[^@ ]+@[^@ ]+$')
-      - home_monitoring_smtp_password is defined
-      - home_monitoring_smtp_password | length >= 16
+      - home_monitoring_discord_webhook_url is defined
+      - home_monitoring_discord_webhook_url is match('^https://(discord|discordapp)[.]com/api/webhooks/')
       - home_monitoring_deadman_url is defined
       - home_monitoring_deadman_url is match('^https://')
-      - home_monitoring_alert_to is not defined or home_monitoring_alert_to is match('^[^@ ]+@[^@ ]+$')
     fail_msg: >-
       Run with -e @~/akasha-private/home_monitoring.yml (runbook home-monitoring.md). Nothing was
       changed.
@@ -204,7 +201,7 @@
     group: root
     mode: "0600"
   loop:
-    - {name: alertmanager-smtp-password, value: "{{ home_monitoring_smtp_password }}"}
+    - {name: alertmanager-discord-webhook-url, value: "{{ home_monitoring_discord_webhook_url }}"}
     - {name: alertmanager-deadman-url, value: "{{ home_monitoring_deadman_url }}"}
   loop_control:
     label: "{{ item.name }}"
@@ -282,7 +279,6 @@
     validate: /usr/local/bin/promtool check config %s
   notify: Reload prometheus
 
-# It holds the owner's address: no diff in the run's output.
 - name: Write Alertmanager's configuration (checked by amtool)
   ansible.builtin.template:
     src: alertmanager.yml.j2
@@ -291,7 +287,6 @@
     group: root
     mode: "0644"
     validate: /usr/local/bin/amtool check-config %s
-  diff: false
   notify: Reload alertmanager
 
 # --- Services --------------------------------------------------------------------------------

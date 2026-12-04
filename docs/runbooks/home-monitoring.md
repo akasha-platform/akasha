@@ -16,15 +16,14 @@ Role `home_monitoring`, in `infra/ansible/playbooks/home.yml` (tag `monitoring`)
   the work laptop: `ssh -t akasha-home sudo tailscale set --accept-routes` (the tag is kept; no
   new login). The role checks the overlap again at every run and stops if it finds one.
 * **Alerts (ADR-0060):**
-  * a healthchecks.io check, period 5 min, grace 15 min, email notifications;
-  * an app password of the owner's Gmail account (2-Step Verification on);
+  * a private Discord server of the owner, with a channel for the alerts and a webhook on it
+    (channel settings, Integrations, Webhooks);
+  * a healthchecks.io check, period 5 min, grace 15 min, notifying the same Discord channel;
   * both, with the address, in `~/akasha-private/home_monitoring.yml` (mode `0600`, edited in a
     terminal, never in the IDE):
 
     ```yaml
-    home_monitoring_alert_email: <address>          # sender: the Gmail account
-    home_monitoring_alert_to: <address+akasha>      # recipient: Gmail may file a message to itself under Sent only
-    home_monitoring_smtp_password: <app password, no spaces>
+    home_monitoring_discord_webhook_url: <webhook URL of the alerts' channel>
     home_monitoring_deadman_url: <ping URL>
     ```
   * the tailnet grants `icmp:*` to `akasha-host`, with its test;
@@ -51,8 +50,8 @@ What the role does, in this order:
 | Checks | the releases' cooldown; no home route inside the lab's networks; Debian's `prometheus*` packages absent | stops before any change |
 | Releases | `/var/cache/akasha/<name>-<version>.linux-amd64.tar.gz` (SHA-256 checked), unpacked in `/usr/local/lib/akasha/`, linked from `/usr/local/bin` | restart of the service |
 | Prometheus | `/etc/akasha/prometheus/{prometheus.yml,rules.yml,akasha-root-ca.crt}`, checked by `promtool`; `rules_test.yml`, run by `promtool test rules` | reload (`SIGHUP`) |
-| Alertmanager | `/etc/akasha/alertmanager/alertmanager.yml` (holds the address: no diff), checked by `amtool` | reload (`SIGHUP`) |
-| Secrets | `/etc/akasha/credstore/alertmanager-{smtp-password,deadman-url}`, `0600` root, never logged; systemd copies them for Alertmanager's unit only (`LoadCredential=`) | restart of Alertmanager |
+| Alertmanager | `/etc/akasha/alertmanager/alertmanager.yml` (no secret), checked by `amtool` | reload (`SIGHUP`) |
+| Secrets | `/etc/akasha/credstore/alertmanager-{discord-webhook-url,deadman-url}`, `0600` root, never logged; systemd copies them for Alertmanager's unit only (`LoadCredential=`) | restart of Alertmanager |
 | Probes | `/etc/akasha/blackbox/blackbox.yml` (checked by `blackbox_exporter --config.check`); `/etc/akasha/prometheus/insa.yml`, `insa`'s address (no diff) | reload (`SIGHUP`) |
 | Collectors | the node exporter's `systemd` (akasha units, `tailscaled`, `ssh`, the time service) and `wifi` (labels `ssid`, `bssid`, `mac_address` dropped); the role checks that both succeed | restart of the node exporter |
 | Services | `akasha-prometheus`, `akasha-alertmanager`, `akasha-node-exporter`, `akasha-blackbox-exporter` (`/etc/systemd/system`), data in `/var/lib/akasha-prometheus` and `/var/lib/akasha-alertmanager` | enabled at boot |
@@ -86,17 +85,17 @@ In a healthy lab every target is `up` and only `Watchdog` fires.
 
 ### Alerts and the dead man's switch (ADR-0060)
 
-* Every alert but `Watchdog` goes to the owner's mailbox, grouped by alert name and site, with a
+* Every alert but `Watchdog` goes to the Discord channel, grouped by alert name and site, with a
   reminder every 12 hours and a message when it is resolved.
 * `Watchdog` goes to the healthchecks.io check every 5 minutes. When the pings stop for 20
   minutes (the home node, Prometheus, Alertmanager or the home link is dead), healthchecks.io
-  emails the owner "down", then "up" when they come back. While the home link is down, no other
-  email can leave the home node.
+  posts "down" to the Discord channel, then "up" when they come back. While the home link is
+  down, no other message can leave the home node.
 * A cause hides its consequences: `InsaUnreachable` hides `LabUnreachable` and the lab's
   `TargetDown`; `LabUnreachable` hides the lab's `TargetDown`.
 * OpenBao is not probed: `core`'s firewall admits the bastion only (ADR-0047; open question B22).
 
-Send a test alert, which reaches the mailbox after `group_wait` (30 s) and resolves after 5 min:
+Send a test alert, which reaches the channel after `group_wait` (30 s) and resolves after 5 min:
 
 ```bash
 ssh -o LogLevel=error akasha-home 'amtool --alertmanager.url=http://127.0.0.1:9093 alert add \
@@ -133,8 +132,7 @@ six days.
 At each Kolla bump, compare Kolla's rendered `prometheus.yml` (jobs, ports, blackbox probes) with
 `home_monitoring_lab_jobs` and `home_monitoring_blackbox_targets`.
 
-**The app password or the ping URL changes** (a new app password, the account's password
-changed, a new check): edit `~/akasha-private/home_monitoring.yml` and run the role. It rewrites the
+**The webhook or the ping URL changes** (a new webhook, a deleted channel, a new check): edit `~/akasha-private/home_monitoring.yml` and run the role. It rewrites the
 secret and restarts Alertmanager, since systemd hands the files over at the unit's start.
 
 **Rollback of a version:** revert the change in `defaults/main.yml` and run the role. The older
@@ -163,17 +161,16 @@ versions with the pinned ones.
 - **Mitigation:** the certificate must chain to the lab's root CA and name
   `api-int.akasha.internal`; HAProxy must send the intermediate certificate.
 
-### No email arrives
+### No message reaches Discord
 
 - **Symptom:** a test alert does not arrive, or healthchecks.io reports "down" while the home node
   answers.
 - **Diagnosis:**
-  - `sudo journalctl -u akasha-alertmanager -b | grep -i -E 'notify|smtp|webhook' | tail`;
-  - `535 5.7.8 Username and Password not accepted`: the app password is wrong or revoked (it is
-    revoked when the account's password changes);
+  - `sudo journalctl -u akasha-alertmanager -b | grep -i -E 'notify|discord|webhook' | tail`;
+  - `404` or `401` from Discord: the webhook was deleted or its URL is wrong;
+  - `429`: Discord's rate limit (a burst of alerts); Alertmanager retries;
   - `could not read /run/credentials/...`: the secret file is missing; run the role.
-- **Mitigation:** a new app password in `~/akasha-private/home_monitoring.yml`, then the role.
-  Gmail sends at most 500 messages a day.
+- **Mitigation:** a new webhook in `~/akasha-private/home_monitoring.yml`, then the role.
 
 ### A probe fails
 

@@ -1,23 +1,16 @@
 # Managed by Ansible (role home_monitoring, ADR-0059, ADR-0060). Checked by amtool before it
-# replaces the running file. The address comes from the work laptop's private variables; the
-# password and the ping URL are files handed to this unit by systemd (LoadCredential=), read when
-# a notification is sent.
-global:
-  smtp_smarthost: {{ home_monitoring_smtp_smarthost }}
-  smtp_require_tls: true
-  smtp_from: {{ home_monitoring_alert_email | to_json }}
-  smtp_auth_username: {{ home_monitoring_alert_email | to_json }}
-  smtp_auth_password_file: /run/credentials/akasha-alertmanager.service/smtp_password
-
+# replaces the running file. It holds no secret: the Discord webhook and the ping URL are files
+# handed to this unit by systemd (LoadCredential=), read when a notification is sent.
 route:
-  receiver: email
+  receiver: discord
   group_by: [alertname, site]
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 12h
   routes:
     # The heartbeat of the dead man's switch: Watchdog always fires, Alertmanager sends it every
-    # 5 minutes. When the pings stop, healthchecks.io emails the owner. Never by email.
+    # 5 minutes. When the pings stop, healthchecks.io tells the owner on Discord. Never sent to
+    # the alerts' channel.
     - matchers: [alertname = Watchdog]
       receiver: deadman
       group_wait: 0s
@@ -25,10 +18,11 @@ route:
       repeat_interval: 5m
 
 receivers:
-  - name: email
-    email_configs:
-      - to: {{ home_monitoring_alert_to | default(home_monitoring_alert_email) | to_json }}
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /run/credentials/akasha-alertmanager.service/discord_webhook_url
         send_resolved: true
+        username: akasha
   - name: deadman
     webhook_configs:
       - url_file: /run/credentials/akasha-alertmanager.service/deadman_url
