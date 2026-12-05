@@ -68,3 +68,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0059](0059-monitoring-at-home.md) | Prometheus' server and Alertmanager on the home node, from pinned upstream releases | accepted |
 | [0060](0060-alerts-by-email-and-external-watch.md) | Alerts by email, probes from the home node, and an external dead man's switch | accepted |
 | [0061](0061-controller-memory-and-horizon.md) | More memory for the controller: `insa` keeps 2 GiB free, `os-ctl01` gets 9 GiB, Horizon on | accepted |
+| [0062](0062-daily-mariadb-backup-off-site.md) | Daily MariaDB backup on the controller, copied off-site with restic | accepted |

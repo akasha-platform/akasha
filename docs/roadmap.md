@@ -276,6 +276,11 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site. `os-ctl01` gets 9 GiB and Horizon is turned on,
    at the controller's first cold start (ADR-0061).
+   Split by the owner on 2026-12-05: 8a kolla-ansible bumped to the head of `stable/2026.1`
+   (`67b91cb`, from 2026-12-06), 8b the daily MariaDB backup off-site (ADR-0062), 8c the cold
+   boot of the six VMs (a clean shutdown with the new memory, then a `virsh destroy`), 8d
+   Horizon, 8e a start script and a health check (the VMs are still started by hand,
+   ADR-0033), 8f documentation.
 
 ## P3 — L2 OpenStack resources
 
