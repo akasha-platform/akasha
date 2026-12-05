@@ -17,6 +17,11 @@ cinder_volume_group: "cinder-volumes"
 # Follows enable_cinder by default, with a Ceph driver: no backup back end in the lab.
 enable_cinder_backup: false
 
+# Kolla's hot backups of MariaDB (ADR-0062): the backup user and /etc/kolla/mariabackup on
+# os-ctl01, from `reconfigure -t mariadb`. The daily run is akasha's timer there (role
+# mariadb_backup), not Kolla's `mariadb-backup` command.
+enable_mariabackup: true
+
 # Kolla's Prometheus exporters (ADR-0056): on os-ctl01, and four on each compute; HAProxy,
 # ProxySQL and RabbitMQ export through built-in endpoints. Grafana stays off (Kolla's default).
 enable_prometheus: true

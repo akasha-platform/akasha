@@ -1,0 +1,203 @@
+---
+# Daily backup of the OpenStack database on the first controller (ADR-0048, ADR-0062).
+
+- name: Check the private input of the backup
+  ansible.builtin.assert:
+    that:
+      - mariadb_backup_bucket is defined and mariadb_backup_bucket is match('^akasha-backup-[0-9a-f]{8}$')
+      - mariadb_backup_aws_access_key_id is defined and mariadb_backup_aws_access_key_id is match('^AKIA[0-9A-Z]{16}$')
+      - mariadb_backup_aws_secret_access_key is defined and mariadb_backup_aws_secret_access_key | length == 40
+      - mariadb_backup_restic_password is defined and mariadb_backup_restic_password | length >= 32
+      - >-
+        mariadb_backup_healthchecks_url is defined and mariadb_backup_healthchecks_url
+        is match('^https://hc-ping[.]com/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    fail_msg: >-
+      Pass the private file: -e @~/akasha-private/backup_mariadb.yml (runbook backups.md,
+      "mariadb").
+    quiet: true
+
+- name: Check that the pinned restic release is past the cooldown (ADR-0022)
+  ansible.builtin.assert:
+    that:
+      - >-
+        (now(utc=true) - (mariadb_backup_restic_published_at | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).total_seconds()
+        >= (mariadb_backup_cooldown_days | int) * 86400
+    fail_msg: >-
+      restic {{ mariadb_backup_restic_version }} was published at
+      {{ mariadb_backup_restic_published_at }}: wait until {{ mariadb_backup_cooldown_days }}
+      days have passed. Nothing was changed.
+    quiet: true
+
+# Kolla writes this directory once enable_mariabackup is on and `reconfigure -t mariadb` ran.
+- name: Look for Kolla's mariabackup configuration
+  ansible.builtin.stat:
+    path: "{{ mariadb_backup_kolla_config_dir }}/my.cnf"
+  register: mariadb_backup_kolla_config
+
+- name: Stop when Kolla's mariabackup is not configured
+  ansible.builtin.assert:
+    that:
+      - mariadb_backup_kolla_config.stat.exists
+    fail_msg: >-
+      {{ mariadb_backup_kolla_config_dir }}/my.cnf is missing: set enable_mariabackup and run
+      `kolla-ansible reconfigure -t mariadb` from the bastion first (runbook backups.md,
+      "mariadb"). Nothing was changed.
+    quiet: true
+
+- name: Install bzip2 (the release is a .bz2) and curl (the ping)
+  ansible.builtin.apt:
+    name: [bzip2, curl]
+    state: present
+
+- name: Create the download cache
+  ansible.builtin.file:
+    path: /var/cache/akasha
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+# get_url checks the SHA-256 before the file is kept: a mismatch fails and leaves nothing.
+- name: Download the pinned restic release
+  ansible.builtin.get_url:
+    url: "{{ mariadb_backup_restic_url }}"
+    dest: /var/cache/akasha/{{ mariadb_backup_restic_file }}
+    checksum: sha256:{{ mariadb_backup_restic_sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read the installed restic version
+  ansible.builtin.command: /usr/local/bin/restic version
+  register: mariadb_backup_restic_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install restic
+  ansible.builtin.shell: |
+    set -euo pipefail
+    bzcat /var/cache/akasha/{{ mariadb_backup_restic_file }} > /usr/local/bin/restic.new
+    chmod 0755 /usr/local/bin/restic.new
+    mv /usr/local/bin/restic.new /usr/local/bin/restic
+  args:
+    executable: /bin/bash
+  when: >-
+    not ansible_check_mode and
+    ('restic ' ~ mariadb_backup_restic_version ~ ' ') not in (mariadb_backup_restic_installed.stdout | default(''))
+  changed_when: true
+
+- name: Create the root-only directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ mariadb_backup_config_dir }}"
+    - "{{ mariadb_backup_cache_dir }}"
+
+- name: Write the private configuration
+  ansible.builtin.template:
+    src: mariadb.env.j2
+    dest: "{{ mariadb_backup_config_dir }}/mariadb.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Write the restic password and the ping URL
+  ansible.builtin.copy:
+    content: "{{ item.content }}\n"
+    dest: "{{ mariadb_backup_config_dir }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - {name: restic-password, content: "{{ mariadb_backup_restic_password }}"}
+    - {name: healthchecks-url, content: "{{ mariadb_backup_healthchecks_url }}"}
+  no_log: true
+
+- name: Install the backup script
+  ansible.builtin.template:
+    src: akasha-mariadb-backup.j2
+    dest: /usr/local/sbin/akasha-mariadb-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the service and the timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - akasha-mariadb-backup.service
+    - akasha-mariadb-backup.timer
+
+- name: Look for the installed timer
+  ansible.builtin.stat:
+    path: /etc/systemd/system/akasha-mariadb-backup.timer
+  register: mariadb_backup_timer
+
+- name: Enable and start the timer
+  ansible.builtin.systemd_service:
+    name: akasha-mariadb-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode or mariadb_backup_timer.stat.exists
+
+# --- Checks ----------------------------------------------------------------------------------
+# Until the repository is initialised and a first backup has run (runbook), this stops the role.
+
+- name: Read the timer, the last run and the newest snapshot
+  ansible.builtin.shell: |
+    set -o pipefail
+    echo "timer=$(systemctl is-active akasha-mariadb-backup.timer) $(systemctl is-enabled akasha-mariadb-backup.timer)"
+    echo "result=$(systemctl show -P Result akasha-mariadb-backup.service)"
+    set -a; . {{ mariadb_backup_config_dir }}/mariadb.env; set +a
+    err=$(mktemp)
+    restic snapshots --host os-ctl01 --latest 1 --json 2>"$err" | python3 -c '
+    import datetime, json, sys
+    try:
+        snaps = json.load(sys.stdin)
+    except ValueError:
+        snaps = None
+    if not snaps:
+        print("newest=none")
+    else:
+        t = datetime.datetime.fromisoformat(snaps[-1]["time"])
+        age = datetime.datetime.now(datetime.timezone.utc) - t
+        print(f"newest_age_hours={int(age.total_seconds() // 3600)}")'
+    # The first error line of restic, the bucket name masked.
+    head -c 300 "$err" | head -1 | sed 's/{{ mariadb_backup_bucket }}/<backup-bucket>/g; s/^/restic_error=/'
+    rm -f "$err"
+  args:
+    executable: /bin/bash
+  register: mariadb_backup_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check the timer, the last run and the age of the newest snapshot
+  vars:
+    mariadb_backup_age: >-
+      {{ (mariadb_backup_state.stdout_lines | select('match', '^newest_age_hours=') | first
+          | default('newest_age_hours=999999')).split('=')[1] | int }}
+  ansible.builtin.assert:
+    that:
+      - "'timer=active enabled' in mariadb_backup_state.stdout_lines"
+      - "'result=success' in mariadb_backup_state.stdout_lines"
+      - mariadb_backup_age | int <= mariadb_backup_max_age_hours
+    fail_msg: >-
+      {{ mariadb_backup_state.stdout_lines }}: the newest snapshot must be younger than
+      {{ mariadb_backup_max_age_hours }} h and the last run successful. The first time,
+      initialise the repository and run a first backup (runbook backups.md, "mariadb"), then run
+      the role again. Otherwise `journalctl -u akasha-mariadb-backup` says why. A restic_error line
+      is restic's own message (network, password, repository).
+    quiet: true
+  when: not ansible_check_mode

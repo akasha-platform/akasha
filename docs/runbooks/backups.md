@@ -8,6 +8,7 @@ repository per source, each with its own password:
 |---|---|---|---|
 | `laptop` | `~/akasha-private` | `laptop` | 7e-1 |
 | `core` | OpenBao's Raft snapshots, daily from `core` | `restic-password` on `core`, from `~/akasha-private/backup_core.yml` | 7e-2 |
+| `mariadb` | the OpenStack database's full backups, daily from `os-ctl01` | `restic-password` on `os-ctl01`, from `~/akasha-private/backup_mariadb.yml` | P2 8b |
 
 The bucket name is private: `~/akasha-private/aws-backup.env`, and on the same sheet of paper
 as the repository password. Commands run on the laptop, from the repository, in bash. Every
@@ -303,6 +304,146 @@ password would not open `core/`. Then run the role with the new file, start a ru
 it, move the new file over `backup_core.yml`, back up the laptop, and delete the old key:
 `aws iam delete-access-key --user-name akasha-backup-core --access-key-id <old>`. The
 AppRole's secret ID rotates with `akasha-bao-approle`, which destroys the older ones.
+
+## mariadb: the OpenStack database's daily backup (ADR-0062)
+
+`akasha-mariadb-backup.timer` runs `/usr/local/sbin/akasha-mariadb-backup` every day at about
+02:30 (UTC) on `os-ctl01`:
+1. it starts Kolla's `mariabackup` container as `kolla-ansible mariadb-backup` does: a full hot
+   backup into the Docker volume `mariadb_backup` (`full-<date>/mysqlbackup-<date>.qp.xbc.xbs.gz`);
+2. restic sends every full backup of the volume, append-only, with the access key of
+   `akasha-backup-mariadb`: the files already sent are deduplicated, a missed day goes next time;
+3. it keeps the 7 newest full backups there;
+4. it pings the healthchecks.io check `akasha-mariadb-backup`, or its `/fail`. Without a ping
+   for a day plus the grace, healthchecks.io posts "down" to the Discord channel.
+
+Role `mariadb_backup` (`openstack-nodes.yml`, tag `backup`) installs it. Its private input is
+`~/akasha-private/backup_mariadb.yml`: the bucket name, the access key, the repository's
+password and the ping URL. The `laptop` repository backs that file up. The database user's
+password stays in Kolla's `/etc/kolla/mariabackup/my.cnf` on `os-ctl01`.
+
+At every bump of kolla-ansible, compare `ansible/roles/mariadb/tasks/backup.yml` with the
+`docker run` of the script (template `akasha-mariadb-backup.j2`): it copies Kolla's.
+
+### Once: the check on healthchecks.io
+
+In the healthchecks.io project of ADR-0060: **Add Check**, name `akasha-mariadb-backup`, period
+**1 day**, grace **6 hours**, the Discord integration on. Keep its ping URL for the next block;
+never paste it in a chat or a file outside `~/akasha-private`.
+
+### Once: the user `akasha-backup-mariadb` (as `akasha-admin`)
+
+Session of section "Once: bucket and IAM user" (login, `mb`, `w`), then:
+
+```bash
+printf '{"Version":"2012-10-17","Statement":[{"Sid":"Bucket","Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":"arn:aws:s3:::%s"},{"Sid":"Objects","Effect":"Allow","Action":["s3:GetObject","s3:PutObject"],"Resource":"arn:aws:s3:::%s/mariadb/*"},{"Sid":"LocksOnly","Effect":"Allow","Action":"s3:DeleteObject","Resource":"arn:aws:s3:::%s/mariadb/locks/*"},{"Sid":"NeverDestroyHistory","Effect":"Deny","Action":["s3:DeleteObjectVersion","s3:PutObjectRetention","s3:PutObjectLegalHold","s3:BypassGovernanceRetention","s3:PutBucketObjectLockConfiguration","s3:PutLifecycleConfiguration","s3:PutBucketPolicy","s3:DeleteBucketPolicy","s3:PutBucketVersioning","s3:DeleteBucket"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s/*"]}]}' "$BACKUP_BUCKET" "$BACKUP_BUCKET" "$BACKUP_BUCKET" "$BACKUP_BUCKET" "$BACKUP_BUCKET" > "$w/mariadb.json"
+aws iam create-policy --policy-name akasha-backup-mariadb-repo --policy-document "file://$w/mariadb.json" --query Policy.Arn --output text 2>&1 | mb
+aws iam create-user --user-name akasha-backup-mariadb --query User.Arn --output text 2>&1 | mb
+aws iam attach-user-policy --user-name akasha-backup-mariadb --policy-arn "arn:aws:iam::$ACCOUNT:policy/akasha-backup-mariadb-repo" 2>&1 | mb
+# The whole lifecycle is replaced: read it first, and keep every rule it has.
+aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --query 'Rules[].ID' --output text 2>&1 | mb   # locks-laptop locks-core abort-multipart
+printf '%s' '{"Rules":[{"ID":"locks-laptop","Status":"Enabled","Filter":{"Prefix":"laptop/locks/"},"NoncurrentVersionExpiration":{"NoncurrentDays":7},"Expiration":{"ExpiredObjectDeleteMarker":true}},{"ID":"locks-core","Status":"Enabled","Filter":{"Prefix":"core/locks/"},"NoncurrentVersionExpiration":{"NoncurrentDays":7},"Expiration":{"ExpiredObjectDeleteMarker":true}},{"ID":"locks-mariadb","Status":"Enabled","Filter":{"Prefix":"mariadb/locks/"},"NoncurrentVersionExpiration":{"NoncurrentDays":7},"Expiration":{"ExpiredObjectDeleteMarker":true}},{"ID":"abort-multipart","Status":"Enabled","Filter":{},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":7}}]}' > "$w/lifecycle.json"
+aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --lifecycle-configuration "file://$w/lifecycle.json" 2>&1 | mb
+aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --query 'Rules[].ID' --output text 2>&1 | mb   # the four rules
+# The access key, a random repository password and the ping URL go straight into the private
+# file. The URL is read without echo; errors masked, no secret shown.
+f=~/akasha-private/backup_mariadb.yml; test ! -e "$f" && (set -euo pipefail; umask 077
+  read -rs -p 'Ping URL of akasha-mariadb-backup: ' hc; echo
+  aws iam create-access-key --user-name akasha-backup-mariadb --query 'AccessKey.[AccessKeyId,SecretAccessKey]' \
+    --output text 2> >(mb >&2) | { read -r id secret; [ -n "${secret:-}" ] || exit 1
+    printf 'mariadb_backup_bucket: %s\nmariadb_backup_aws_access_key_id: %s\nmariadb_backup_aws_secret_access_key: %s\nmariadb_backup_restic_password: %s\nmariadb_backup_healthchecks_url: %s\n' \
+      "$BACKUP_BUCKET" "$id" "$secret" "$(openssl rand -hex 32)" "$hc" > "$f.new"; }
+  mv "$f.new" "$f") && grep -c '^mariadb_backup_' "$f"   # 5
+rm -rf "$w"; aws logout --profile akasha-admin; unset AWS_PROFILE
+```
+
+Then back up the laptop (section "Back up"): the new private file is in `~/akasha-private`.
+
+### Once: Kolla, the role, the repository
+
+1. Kolla, once `enable_mariabackup: true` is on `main` and in the bastion's clone. MariaDB must
+   not restart: its start time is the same before and after. `-t mariadb` also runs MariaDB's
+   load-balancer tasks (ProxySQL, HAProxy): they restart only if their configuration drifted.
+
+   From the laptop, before:
+
+   ```bash
+   ssh -o LogLevel=error debian@10.10.0.11 'sudo docker inspect -f "{{.State.StartedAt}}" mariadb proxysql haproxy'
+   ```
+
+   In a Kolla session on the bastion (runbook `openstack-deploy.md`):
+
+   ```bash
+   K reconfigure -t mariadb > /run/akasha-kolla/reconfigure.log 2>&1; echo "reconfigure exit=$?"
+   grep -E "^(localhost|os-c)[^ ]* +: ok=" /run/akasha-kolla/reconfigure.log                       # failed=0
+   grep "^RUNNING HANDLER" /run/akasha-kolla/reconfigure.log | sed 's/ \*.*//' | sort | uniq -c    # none ("Restart MariaDB …" would be one)
+   awk '/^TASK \[/{t=$0} /^changed:/{print substr(t, 1, 110)}' /run/akasha-kolla/reconfigure.log | uniq   # the mariabackup files and the backup user
+   ```
+
+   From the laptop, after: the same three start times.
+
+2. The role, from the laptop. It ends red at its last check until a first backup exists:
+
+   ```bash
+   cd infra/ansible
+   uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags backup --check -e @~/akasha-private/backup_mariadb.yml
+   uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags backup -e @~/akasha-private/backup_mariadb.yml
+   ```
+
+3. The repository (**point of no return**: what it writes stays 90 days) and the first backup:
+
+   ```bash
+   . ~/akasha-private/aws-l0-state.env; . ~/akasha-private/aws-backup.env
+   mb() { sed "s/$ACCOUNT/<account>/g; s/$BACKUP_BUCKET/<backup-bucket>/g; s/$BUCKET/<bucket>/g"; }
+   ssh -o BatchMode=yes debian@10.10.0.11 'sudo bash -c "set -a; . /etc/akasha/mariadb-backup/mariadb.env; set +a; akasha-mariadb-backup --init"' 2>&1 | mb
+   ssh -o BatchMode=yes debian@10.10.0.11 'sudo systemctl start akasha-mariadb-backup; sudo journalctl -u akasha-mariadb-backup -n 15 --no-pager' 2>&1 | mb
+   ssh -o BatchMode=yes debian@10.10.0.11 'sudo journalctl -u akasha-mariadb-backup --no-pager | grep -ci password'   # 0
+   ```
+
+   The role again: its checks pass. healthchecks.io shows the first ping. The lowest
+   `MemAvailable` of `os-ctl01` during the run, from the home node's Prometheus (the last 30
+   minutes, in MiB):
+
+   ```bash
+   ssh -o LogLevel=error akasha-home 'curl -s --get http://127.0.0.1:9090/api/v1/query --data-urlencode "query=min_over_time(node_memory_MemAvailable_bytes{node=\"os-ctl01\"}[30m]) / 1048576"' \
+     | python3 -c 'import json, sys; print([r["value"][1] for r in json.load(sys.stdin)["data"]["result"]])'
+   ```
+
+### Check
+
+```bash
+ssh debian@10.10.0.11 'systemctl list-timers akasha-mariadb-backup.timer --no-pager; systemctl show -P Result akasha-mariadb-backup.service; sudo ls -l /var/lib/docker/volumes/mariadb_backup/_data' 2>&1 | mb
+```
+
+### Restore test (outside the live database)
+
+From the laptop, with the session of `akasha-backup` (it may read `mariadb/`): restic streams
+the newest backup to `os-cmp01`, where a throwaway container of the same image extracts and
+prepares it. Nothing is written on the laptop, and `os-ctl01` is not touched.
+
+```bash
+# In a subshell: the session's repository and password stay those of `laptop`.
+( export RESTIC_REPOSITORY="s3:https://s3.eu-west-3.amazonaws.com/$BACKUP_BUCKET/mariadb" \
+    RESTIC_PASSWORD_COMMAND="sed -n 's/^mariadb_backup_restic_password: //p' $HOME/akasha-private/backup_mariadb.yml"
+  set -euo pipefail
+  creds && restic snapshots --host os-ctl01 --latest 1 2>&1 | mb
+  p=$(restic ls latest --host os-ctl01 2> >(mb >&2) | grep '[.]xbs[.]gz$' | sort | tail -1)
+  img=$(ssh -o LogLevel=error debian@10.10.0.11 'sudo docker image inspect -f "{{index .RepoDigests 0}}" $(sudo docker inspect -f "{{.Image}}" mariadb)')
+  # The image goes away from os-cmp01 even when a step fails.
+  trap 'ssh -o LogLevel=error debian@10.10.0.21 "sudo docker rmi $img" >/dev/null' EXIT
+  ssh -o LogLevel=error debian@10.10.0.21 "sudo docker pull -q $img"
+  creds && restic dump latest --host os-ctl01 "$p" 2> >(mb >&2) | ssh -o LogLevel=error debian@10.10.0.21 \
+    "sudo docker run --rm -i --network none --entrypoint bash $img -c 'set -eo pipefail; mkdir /tmp/r; gunzip | mbstream -x -C /tmp/r; mariabackup --prepare --use-memory=256M --target-dir /tmp/r > /tmp/prepare.log 2>&1; tail -1 /tmp/prepare.log; du -sh /tmp/r'" )
+# "… completed OK!", then the size of the prepared data directory; any failure exits non-zero
+```
+
+A real restore follows Kolla's `doc/source/admin/mariadb-backup-and-restore.rst` ("Full"): the
+prepared directory replaces the content of the volume `mariadb` while MariaDB is stopped.
+
+### Rotate the access key
+
+As for `core` (above), with `backup_mariadb.yml`: keep `mariadb_backup_restic_password` and
+`mariadb_backup_healthchecks_url` from the old file.
 
 ## Failure modes
 
