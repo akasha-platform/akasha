@@ -37,6 +37,7 @@ python-preference = "only-managed"    # uv-downloaded, hash-verified CPython; ne
 exclude-newer = "6 days"   # release cooldown (ADR-0022), recorded as a span in uv.lock
 
 [tool.uv.sources]
-# A commit of stable/2026.1, past the cooldown (ADR-0051). uv's exclude-newer does not apply to
-# git sources: check the commit's date by hand before a bump.
-kolla-ansible = { git = "https://opendev.org/openstack/kolla-ansible", rev = "d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe" }
+# A commit of stable/2026.1, past the cooldown (ADR-0051; 67b91cb is the owner's exception, ADR-0051
+# Updates). uv's exclude-newer does not apply to git sources: check the commit's date by hand
+# before a bump.
+kolla-ansible = { git = "https://opendev.org/openstack/kolla-ansible", rev = "67b91cbaa2cdec9af48d9acc5ac2b2952d946a1c" }
