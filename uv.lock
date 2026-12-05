@@ -39,7 +39,7 @@ dev = [
     { name = "pre-commit-hooks", specifier = ">=6,<7" },
     { name = "yamllint" },
 ]
-kolla = [{ name = "kolla-ansible", git = "https://opendev.org/openstack/kolla-ansible?rev=d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe" }]
+kolla = [{ name = "kolla-ansible", git = "https://opendev.org/openstack/kolla-ansible?rev=67b91cbaa2cdec9af48d9acc5ac2b2952d946a1c" }]
 openstack = [
     { name = "python-octaviaclient" },
     { name = "python-openstackclient" },
@@ -668,8 +668,8 @@ wheels = [
 
 [[package]]
 name = "kolla-ansible"
-version = "22.2.1.dev38"
-source = { git = "https://opendev.org/openstack/kolla-ansible?rev=d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe#d9658dc9c5c13c151ed3ecb77ac7796afd30e2fe" }
+version = "22.2.1.dev47"
+source = { git = "https://opendev.org/openstack/kolla-ansible?rev=67b91cbaa2cdec9af48d9acc5ac2b2952d946a1c#67b91cbaa2cdec9af48d9acc5ac2b2952d946a1c" }
 dependencies = [
     { name = "ansible-core" },
     { name = "bcrypt" },

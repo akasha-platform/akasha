@@ -194,6 +194,23 @@ Code from PR #91; applied on the bastion on 2026-11-28.
   on 2026-12-03. It is taken before step 8, together with `openstack.kolla`'s head of the same
   day.
 
+## Updates
+
+* 2026-12-05 (P2 step 8a), with the owner's choices: **kolla-ansible at `67b91cbaa2cd`**, the
+  head of `stable/2026.1` (merged 2026-11-30, `22.2.1.dev47`).
+  * Between `d9658dc` and it, three files that run change (the rest is Kolla's CI):
+    * `roles/mariadb/tasks/recover_cluster.yml` and `recover_cluster_slave.yml` ("Fix MariaDB
+      cluster recovery"): the other members restart one at a time. With one MariaDB node the
+      loop has nothing to do, so it changes nothing here;
+    * `roles/service-uwsgi-config/templates/uwsgi.ini.j2` ("Set need-app"): a uWSGI worker that
+      cannot load its application exits instead of answering HTTP 500. A service gets it at its
+      next `reconfigure` or `deploy`, with one restart.
+  * "Include CA for database TLS on MariaDB backup" was already in `d9658dc`.
+  * **The cooldown was waived** for this commit, about a day before it ended (2026-12-06), by the
+    owner's decision: an exception to ADR-0022, after the changes above were read.
+  * `openstack.kolla` stays at `25c561e`: its only newer commit on `stable/2026.1` concerns
+    RedHat-family repository keys.
+
 ## More Information
 
 * Kolla-Ansible 2026.1, "Quick Start for deployment/evaluation" and "Operating Kolla":
