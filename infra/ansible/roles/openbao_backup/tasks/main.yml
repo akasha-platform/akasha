@@ -36,6 +36,7 @@
     owner: root
     group: root
     mode: "0755"
+  register: openbao_backup_cache
 
 # get_url checks the SHA-256 before the file is kept: a mismatch fails and leaves nothing.
 - name: Download the pinned restic release
@@ -47,6 +48,9 @@
     group: root
     mode: "0644"
   register: openbao_backup_download
+  # A dry run on a node without the cache: the directory is only reported, and get_url
+  # would fail on the missing destination.
+  when: not (ansible_check_mode and openbao_backup_cache is changed)
 
 - name: Read the installed restic version
   ansible.builtin.command: /usr/local/bin/restic version
