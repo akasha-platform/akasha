@@ -63,11 +63,13 @@ Chosen by the owner on 2026-12-05 (the options in bold).
 * **The job,** `akasha-mariadb-backup.timer` on `os-ctl01`, daily at night, `Persistent`:
   1. it runs the container exactly as Kolla's `mariadb-backup` does: the running MariaDB
      container's image, the same volumes, the same command and `BACKUP_TYPE=full`. No Kolla, no
-     SSH, no secret of its own: the database user's password stays in Kolla's `my.cnf`;
-  2. it keeps the 7 newest `full-*` directories in the volume `mariadb_backup` and removes the
+     SSH, no new database credential: the backup user's password stays in Kolla's `my.cnf`;
+  2. `restic backup --host os-ctl01 --tag mariadb` of every `full-*` directory of the volume, to
+     the repository `mariadb` of the backup bucket (ADR-0048): restic deduplicates what it already
+     sent, so a day whose upload failed goes with the next run. restic encrypts it before it
+     leaves the lab;
+  3. it keeps the 7 newest `full-*` directories in the volume `mariadb_backup` and removes the
      older ones;
-  3. `restic backup --host os-ctl01 --tag mariadb` of the new file, to the repository `mariadb` of
-     the backup bucket (ADR-0048). restic encrypts it before it leaves the lab;
   4. on success it pings a healthchecks.io check; on failure it pings the check's `/fail`.
 * **AWS.** The IAM user `akasha-backup-mariadb`, an access key and no console. Its policy is
   append-only within `mariadb/` (delete under `mariadb/locks/` only), with the same explicit deny
@@ -95,6 +97,8 @@ Chosen by the owner on 2026-12-05 (the options in bold).
   rotated by hand.
 * Bad, because the backup and restic take memory on `os-ctl01` at night, while it has about
   177 MiB above its floor (ESTIMATED: a few hundred MiB for a few minutes). Step 8b measures it.
+  The backup's container and the unit run with an OOM score of 1000, so the kernel kills them,
+  never `mysqld` (from the independent review of the code).
 * Bad, because a full backup a day, locked 90 days, only grows: the database is small today
   (measured in step 8b).
 * Bad, because the job copies Kolla's container invocation: a Kolla upgrade that changes it must

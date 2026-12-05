@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: back up the OpenStack database off-site (mariabackup, restic, ADR-0062)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/backups.md
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile={{ mariadb_backup_config_dir }}/mariadb.env
+ExecStart=/usr/local/sbin/akasha-mariadb-backup
+# A hung run would block the next ones (oneshot has no start timeout by default).
+TimeoutStartSec=1h
+# restic and gzip yield to the cloud. The mariabackup container runs under dockerd, outside
+# this unit: these settings do not reach it.
+Nice=10
+IOSchedulingClass=idle
+# When memory runs out, the kernel kills restic first, never mysqld. The container gets
+# the same score from the script (docker run --oom-score-adj).
+OOMScoreAdjust=1000
+# The unit talks to Docker's socket, which is root on this host anyway: the sandbox only keeps
+# the system's own files read-only.
+ProtectSystem=full
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true

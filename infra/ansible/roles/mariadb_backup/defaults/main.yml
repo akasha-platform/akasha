@@ -1,0 +1,41 @@
+---
+# Daily backup of the OpenStack database on the first controller (ADR-0062): Kolla's own
+# mariabackup container, then restic to the repository `mariadb` of the backup bucket (ADR-0048),
+# then a ping to a healthchecks.io check (ADR-0060).
+
+# restic: the same pinned release as core's (role openbao_backup, ADR-0049). To bump (runbook
+# backups.md): verify the release's GPG-signed SHA256SUMS, then change the three values here and
+# in openbao_backup. Renovate proposes both (ADR-0042).
+# renovate: datasource=github-releases depName=restic/restic
+mariadb_backup_restic_version: 0.20.0
+mariadb_backup_restic_sha256: 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+mariadb_backup_restic_published_at: "2026-11-19T12:11:52Z"
+mariadb_backup_restic_file: restic_{{ mariadb_backup_restic_version }}_linux_amd64.bz2
+mariadb_backup_restic_url: >-
+  https://github.com/restic/restic/releases/download/v{{ mariadb_backup_restic_version
+  }}/{{ mariadb_backup_restic_file }}
+mariadb_backup_cooldown_days: 6
+
+# Private input, never committed: pass -e @~/akasha-private/backup_mariadb.yml (runbook
+# backups.md, "mariadb"). The bucket name, the access key of akasha-backup-mariadb, the password
+# of the restic repository `mariadb` and the ping URL of the healthchecks.io check.
+# mariadb_backup_bucket:
+# mariadb_backup_aws_access_key_id:
+# mariadb_backup_aws_secret_access_key:
+# mariadb_backup_restic_password:
+# mariadb_backup_healthchecks_url:
+
+mariadb_backup_region: eu-west-3
+mariadb_backup_repository_path: mariadb
+mariadb_backup_config_dir: /etc/akasha/mariadb-backup
+mariadb_backup_cache_dir: /var/cache/akasha-mariadb-backup
+# Kolla's names (roles/mariadb at the pinned commit): the server container, the volume the
+# backups are written to, and the configuration directory of the mariabackup container.
+mariadb_backup_container: mariadb
+mariadb_backup_volume: mariadb_backup
+mariadb_backup_kolla_config_dir: /etc/kolla/mariabackup
+# Full backups kept in the volume; the bucket keeps every one (Object Lock, ADR-0048).
+mariadb_backup_keep: 7
+mariadb_backup_on_calendar: "*-*-* 02:30:00"
+# The role fails when the newest snapshot in the repository is older than this.
+mariadb_backup_max_age_hours: 48

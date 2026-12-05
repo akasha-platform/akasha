@@ -1,0 +1,74 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Daily backup of the OpenStack database (ADR-0062, runbook backups.md), run as root by
+# akasha-mariadb-backup.timer:
+#   1. Kolla's mariabackup container, started exactly as `kolla-ansible mariadb-backup` starts it
+#      (roles/mariadb/tasks/backup.yml at the pinned commit: check it again at every bump), writes
+#      a full hot backup into the volume {{ mariadb_backup_volume }};
+#   2. restic sends every full backup of the volume to the repository
+#      `{{ mariadb_backup_repository_path }}`, append-only: the ones already sent are deduplicated,
+#      and a day whose upload failed goes with the next run;
+#   3. the {{ mariadb_backup_keep }} newest full backups stay in the volume, older ones go;
+#   4. healthchecks.io gets a ping on success, `/fail` on failure.
+# `--init` creates the repository once (the bucket's Object Lock then keeps it 90 days).
+# Configuration and credentials: {{ mariadb_backup_config_dir }}/mariadb.env (EnvironmentFile).
+set -euo pipefail
+umask 077
+conf={{ mariadb_backup_config_dir }}
+
+# The ping URL is a secret: curl reads it from stdin (-K -), never from its arguments.
+ping_check() {
+  printf 'url = "%s%s"\n' "$(cat "$conf/healthchecks-url")" "$1" \
+    | curl -fsS -m 10 --retry 3 -o /dev/null -K - || echo "healthchecks.io ping failed" >&2
+}
+
+run() {
+  local image volume path rel file
+  # The running server's image ID, not its tag: an image pulled since cannot differ from it
+  # (Kolla's NOTE, bug 2058644).
+  image=$(docker inspect --format '{{ '{{' }}.Image{{ '}}' }}' {{ mariadb_backup_container }})
+  # A container left by a killed run would block every later one (Kolla removes it too).
+  docker rm -f mariabackup >/dev/null 2>&1 || true
+  # --oom-score-adj: when memory runs out, the kernel kills the backup, never mysqld.
+  docker run --rm --name mariabackup --network host --oom-score-adj 1000 \
+    -e KOLLA_CONFIG_STRATEGY=COPY_ALWAYS -e BACKUP_TYPE=full \
+    -v {{ mariadb_backup_kolla_config_dir }}/:/var/lib/kolla/config_files/:ro \
+    -v /etc/localtime:/etc/localtime:ro \
+    -v mariadb:/var/lib/mysql \
+    -v {{ mariadb_backup_volume }}:/backup \
+    -v kolla_logs:/var/log/kolla/ \
+    "$image" bash -c 'sudo -E kolla_set_configs && /usr/local/bin/kolla_mariadb_backup.sh'
+
+  # Kolla's script writes the new file's path, as seen in the container, to last_full_file.
+  volume=$(docker volume inspect --format '{{ '{{' }}.Mountpoint{{ '}}' }}' {{ mariadb_backup_volume }})
+  path=$(cat "$volume/last_full_file")
+  rel=${path#/backup}
+  file=$(realpath -m "$volume/$rel")
+  [ -s "$file" ] || { echo "no backup file at $file" >&2; return 1; }
+  gzip -t "$file"
+  echo "backup: $(basename "$file"), $(du -h "$file" | cut -f1)"
+
+  restic backup --host os-ctl01 --tag mariadb "$volume"/full-*
+  restic snapshots --host os-ctl01 --latest 1 --compact
+
+  # Then keep the newest full backups only (their names end with the epoch).
+  find "$volume" -mindepth 1 -maxdepth 1 -type d -name 'full-*' -printf '%f\n' \
+    | sort -t- -k5,5n | head -n -{{ mariadb_backup_keep }} \
+    | while read -r d; do echo "removing $d"; rm -rf -- "${volume:?}/$d"; done
+}
+
+case "${1:-}" in
+  --init) restic init ;;
+  --run) run ;;
+  "")
+    # set -e does not apply inside a function called from `if`: run it as its own process.
+    if "$0" --run; then
+      ping_check ""
+    else
+      rc=$?
+      ping_check /fail
+      exit "$rc"
+    fi
+    ;;
+  *) echo "usage: $0 [--init]" >&2; exit 2 ;;
+esac

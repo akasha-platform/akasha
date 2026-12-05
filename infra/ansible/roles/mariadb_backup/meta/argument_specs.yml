@@ -1,0 +1,75 @@
+---
+argument_specs:
+  main:
+    short_description: Daily backup of the OpenStack database, copied off-site (ADR-0062)
+    description:
+      - On the first controller. Installs the pinned restic binary after its SHA-256 is checked,
+        the backup script, its daily timer, and the private configuration (access key, restic
+        password, healthchecks.io ping URL) from a private file. The script starts Kolla's
+        mariabackup container as kolla-ansible does, keeps the newest backups in Kolla's volume,
+        sends the new one with restic and pings healthchecks.io. Checks the timer, the last run
+        and the age of the newest snapshot.
+    options:
+      mariadb_backup_restic_version:
+        type: str
+        description: Pinned restic version.
+      mariadb_backup_restic_sha256:
+        type: str
+        description: SHA-256 of the official linux_amd64 .bz2 of that version.
+      mariadb_backup_restic_published_at:
+        type: str
+        description: Publication time of the GitHub release (UTC, %Y-%m-%dT%H:%M:%SZ).
+      mariadb_backup_restic_file:
+        type: str
+        description: File name of the .bz2 in the release.
+      mariadb_backup_restic_url:
+        type: str
+        description: Download URL of that file.
+      mariadb_backup_cooldown_days:
+        type: int
+        description: Minimum age of the release before it may be installed (ADR-0022).
+      mariadb_backup_bucket:
+        type: str
+        description: Name of the backup bucket (private).
+      mariadb_backup_aws_access_key_id:
+        type: str
+        description: Access key ID of akasha-backup-mariadb (private).
+      mariadb_backup_aws_secret_access_key:
+        type: str
+        description: Secret access key of akasha-backup-mariadb (private).
+      mariadb_backup_restic_password:
+        type: str
+        description: Password of the restic repository `mariadb` (private).
+      mariadb_backup_healthchecks_url:
+        type: str
+        description: Ping URL of the healthchecks.io check akasha-mariadb-backup (private).
+      mariadb_backup_region:
+        type: str
+        description: AWS region of the bucket.
+      mariadb_backup_repository_path:
+        type: str
+        description: Prefix of the repository in the bucket.
+      mariadb_backup_config_dir:
+        type: str
+        description: Root-only directory of the private configuration.
+      mariadb_backup_cache_dir:
+        type: str
+        description: restic's cache directory.
+      mariadb_backup_container:
+        type: str
+        description: Kolla's MariaDB server container, whose image the backup uses.
+      mariadb_backup_volume:
+        type: str
+        description: Kolla's Docker volume the backups are written to.
+      mariadb_backup_kolla_config_dir:
+        type: str
+        description: Kolla's configuration directory of the mariabackup container.
+      mariadb_backup_keep:
+        type: int
+        description: Number of full backups kept in the volume.
+      mariadb_backup_on_calendar:
+        type: str
+        description: OnCalendar of the timer (UTC).
+      mariadb_backup_max_age_hours:
+        type: int
+        description: Maximum age of the newest snapshot before the role fails.

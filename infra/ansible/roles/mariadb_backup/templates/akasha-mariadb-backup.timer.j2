@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: daily backup of the OpenStack database (ADR-0062)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/backups.md
+
+[Timer]
+OnCalendar={{ mariadb_backup_on_calendar }}
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
