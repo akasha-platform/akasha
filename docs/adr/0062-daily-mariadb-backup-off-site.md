@@ -81,7 +81,7 @@ Chosen by the owner on 2026-12-05 (the options in bold).
   a few hours, notifying the Discord channel of ADR-0060. Its ping URL is a secret of the same
   private file.
 * **Ansible.** A role applied by `openstack-nodes.yml` to the first controller, from the laptop
-  with `-e @~/akasha-private/backup_mariadb.yml`, like `core`'s. It checks the timer, the last
+  with `-e "@$HOME/akasha-private/backup_mariadb.yml"`, like `core`'s. It checks the timer, the last
   result and the age of the newest snapshot, like `openbao_backup`.
 * **Recovery chain:** the paper restores `laptop`; `laptop` holds `backup_mariadb.yml`, which opens
   `mariadb`; the backup is prepared and copied back by the runbook.

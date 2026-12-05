@@ -19,10 +19,10 @@ Commands run on the router (`ssh debian@10.10.0.1`) unless stated otherwise.
 
 ```bash
 cd infra/ansible
-uv run ansible-playbook playbooks/router.yml --check --diff -e @~/akasha-private/lab_vms.yml
-uv run ansible-playbook playbooks/router.yml -e @~/akasha-private/lab_vms.yml
+uv run ansible-playbook playbooks/router.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
+uv run ansible-playbook playbooks/router.yml -e "@$HOME/akasha-private/lab_vms.yml"
 # only DNS or only time (the private file is still needed by the first check):
-uv run ansible-playbook playbooks/router.yml --tags dns -e @~/akasha-private/lab_vms.yml
+uv run ansible-playbook playbooks/router.yml --tags dns -e "@$HOME/akasha-private/lab_vms.yml"
 ```
 
 The first dry run on a router without Unbound or chrony cannot check their files: the packages,

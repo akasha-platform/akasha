@@ -104,8 +104,8 @@ that `nft` checks, not a change.
 
 ```bash
 cd infra/ansible
-uv run --locked ansible-playbook playbooks/host.yml -K --check --diff --skip-tags oom -e @~/akasha-private/host_firewall.yml
-uv run --locked ansible-playbook playbooks/host.yml -K --skip-tags oom -e @~/akasha-private/host_firewall.yml   # changed=0
+uv run --locked ansible-playbook playbooks/host.yml -K --check --diff --skip-tags oom -e "@$HOME/akasha-private/host_firewall.yml"
+uv run --locked ansible-playbook playbooks/host.yml -K --skip-tags oom -e "@$HOME/akasha-private/host_firewall.yml"   # changed=0
 cd ../..
 ```
 

@@ -2,7 +2,7 @@
 # The home node: base settings, packages and firewall (ADR-0058); Prometheus, Alertmanager, the
 # exporters, alerts to Discord and the dead man's switch (ADR-0059, ADR-0060). sudo asks for a
 # password (-K); the alerts' private values come from the work laptop. Always dry-run first:
-#   uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --check --diff
+#   uv run ansible-playbook playbooks/home.yml -K -e "@$HOME/akasha-private/home_monitoring.yml" --check --diff
 - name: Configure the home node
   hosts: home_nodes
   become: true

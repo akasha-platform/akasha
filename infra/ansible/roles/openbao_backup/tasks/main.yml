@@ -9,7 +9,7 @@
       - openbao_backup_aws_secret_access_key is defined and openbao_backup_aws_secret_access_key | length == 40
       - openbao_backup_restic_password is defined and openbao_backup_restic_password | length >= 32
     fail_msg: >-
-      Pass the private file: -e @~/akasha-private/backup_core.yml (runbook backups.md, "core").
+      Pass the private file: -e "@$HOME/akasha-private/backup_core.yml" (runbook backups.md, "core").
     quiet: true
 
 - name: Check that the pinned restic release is past the cooldown (ADR-0022)

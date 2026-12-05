@@ -29,8 +29,8 @@ password in GNOME Keyring (Seahorse, "Passwords and Keys", **+**, "Password", na
 ```bash
 cd ~/Documents/dev/Projets/akasha/infra/ansible
 uv run ansible router -m ansible.builtin.ping
-uv run ansible-playbook playbooks/router.yml --check --diff -e @~/akasha-private/lab_vms.yml
-uv run ansible-playbook playbooks/router.yml --diff -e @~/akasha-private/lab_vms.yml
+uv run ansible-playbook playbooks/router.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
+uv run ansible-playbook playbooks/router.yml --diff -e "@$HOME/akasha-private/lab_vms.yml"
 # the other VMs the same way: playbooks/core.yml, playbooks/bastion.yml
 ```
 

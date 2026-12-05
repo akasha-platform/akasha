@@ -1,6 +1,6 @@
 ---
 # L0 host configuration (P1). Always dry-run first; the firewall needs the private file:
-#   uv run ansible-playbook playbooks/host.yml -K --check --diff -e @~/akasha-private/host_firewall.yml
+#   uv run ansible-playbook playbooks/host.yml -K --check --diff -e "@$HOME/akasha-private/host_firewall.yml"
 - name: Configure the L0 host
   hosts: l0_hosts
   become: true

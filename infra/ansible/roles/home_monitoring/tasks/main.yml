@@ -29,7 +29,7 @@
       - home_monitoring_deadman_url is defined
       - home_monitoring_deadman_url is match('^https://')
     fail_msg: >-
-      Run with -e @~/akasha-private/home_monitoring.yml (runbook home-monitoring.md). Nothing was
+      Run with -e "@$HOME/akasha-private/home_monitoring.yml" (runbook home-monitoring.md). Nothing was
       changed.
     quiet: true
 

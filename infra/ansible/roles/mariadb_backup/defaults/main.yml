@@ -16,7 +16,7 @@ mariadb_backup_restic_url: >-
   }}/{{ mariadb_backup_restic_file }}
 mariadb_backup_cooldown_days: 6
 
-# Private input, never committed: pass -e @~/akasha-private/backup_mariadb.yml (runbook
+# Private input, never committed: pass -e "@$HOME/akasha-private/backup_mariadb.yml" (runbook
 # backups.md, "mariadb"). The bucket name, the access key of akasha-backup-mariadb, the password
 # of the restic repository `mariadb` and the ping URL of the healthchecks.io check.
 # mariadb_backup_bucket:

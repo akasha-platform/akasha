@@ -32,5 +32,5 @@ Lab VMs (ADR-0035, runbooks `docs/runbooks/lab-vms.md` and `docs/runbooks/router
 `-K` (passwordless sudo); the console password hash comes from a private file:
 
 ```bash
-uv run ansible-playbook playbooks/router.yml --check --diff -e @~/akasha-private/lab_vms.yml
+uv run ansible-playbook playbooks/router.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
 ```

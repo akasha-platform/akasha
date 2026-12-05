@@ -33,9 +33,9 @@ Role `home_monitoring`, in `infra/ansible/playbooks/home.yml` (tag `monitoring`)
 
 ```bash
 cd infra/ansible
-uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --tags monitoring --check --diff
-uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --tags monitoring
-uv run ansible-playbook playbooks/home.yml -K -e @~/akasha-private/home_monitoring.yml --tags monitoring    # second run: changed=0
+uv run ansible-playbook playbooks/home.yml -K -e "@$HOME/akasha-private/home_monitoring.yml" --tags monitoring --check --diff
+uv run ansible-playbook playbooks/home.yml -K -e "@$HOME/akasha-private/home_monitoring.yml" --tags monitoring
+uv run ansible-playbook playbooks/home.yml -K -e "@$HOME/akasha-private/home_monitoring.yml" --tags monitoring    # second run: changed=0
 ```
 
 A dry run never runs the handlers (restart, reload). Before the first real run it lists the

@@ -4,9 +4,9 @@
 # Docker's pins, Cinder's volume group. Kolla-Ansible configures the rest.
 # No -K: the VMs' default user has passwordless sudo (ADR-0035). Always dry-run first; vm_base
 # needs the private file:
-#   uv run ansible-playbook playbooks/openstack-nodes.yml --check --diff -e @~/akasha-private/lab_vms.yml
+#   uv run ansible-playbook playbooks/openstack-nodes.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
 # A run without tags also reaches the database's backup (last play), which needs
-# -e @~/akasha-private/backup_mariadb.yml as well.
+# -e "@$HOME/akasha-private/backup_mariadb.yml" as well.
 - name: Configure the OpenStack nodes
   hosts: openstack_nodes
   become: true
@@ -41,7 +41,7 @@
 # The OpenStack database's daily backup, on the first controller only (ADR-0062). Needs its
 # own private file and Kolla's mariabackup configuration (runbook backups.md, "mariadb"):
 #   uv run ansible-playbook playbooks/openstack-nodes.yml --tags backup \
-#     -e @~/akasha-private/backup_mariadb.yml
+#     -e "@$HOME/akasha-private/backup_mariadb.yml"
 - name: Back up the OpenStack database
   hosts: os-ctl01
   become: true

@@ -254,7 +254,7 @@ Then back up the laptop (section "Back up"): the new private file is in `~/akash
 
 ```bash
 cd infra/ansible
-uv run --locked ansible-playbook playbooks/core.yml --tags backup -e @~/akasha-private/lab_vms.yml -e @~/akasha-private/backup_core.yml
+uv run --locked ansible-playbook playbooks/core.yml --tags backup -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/backup_core.yml"
 # It stops at "approle-secret-id is missing". The AppRole itself comes from the stack openbao
 # (approle.tf, runbook openbao-pki.md). Then, from the repository root:
 P=~/akasha-private/openbao; AGE=$(mise which age)
@@ -386,8 +386,8 @@ Then back up the laptop (section "Back up"): the new private file is in `~/akash
 
    ```bash
    cd infra/ansible
-   uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags backup --check -e @~/akasha-private/backup_mariadb.yml
-   uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags backup -e @~/akasha-private/backup_mariadb.yml
+   uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags backup --check -e "@$HOME/akasha-private/backup_mariadb.yml"
+   uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags backup -e "@$HOME/akasha-private/backup_mariadb.yml"
    ```
 
 3. The repository (**point of no return**: what it writes stays 90 days) and the first backup:

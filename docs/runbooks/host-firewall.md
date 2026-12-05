@@ -18,8 +18,8 @@ runs limited to other tags (`--tags storage`, `--tags network`) do not need it:
 # ~/akasha-private/host_firewall.yml (laptop, never committed)
 # host_firewall_campus_nets: [<prefix>/<len>, ...]
 cd infra/ansible
-uv run ansible-playbook playbooks/host.yml -K --check --diff --tags network,firewall -e @~/akasha-private/host_firewall.yml
-uv run ansible-playbook playbooks/host.yml -K --tags network,firewall -e @~/akasha-private/host_firewall.yml
+uv run ansible-playbook playbooks/host.yml -K --check --diff --tags network,firewall -e "@$HOME/akasha-private/host_firewall.yml"
+uv run ansible-playbook playbooks/host.yml -K --tags network,firewall -e "@$HOME/akasha-private/host_firewall.yml"
 ```
 
 ## Check after every reboot (before starting the lab router)

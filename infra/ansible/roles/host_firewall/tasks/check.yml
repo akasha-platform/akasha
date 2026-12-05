@@ -1,5 +1,5 @@
 ---
-# The campus prefixes come from a private file (`-e @~/akasha-private/host_firewall.yml`).
+# The campus prefixes come from a private file (`-e "@$HOME/akasha-private/host_firewall.yml"`).
 # Without them the table would still load and the lab could reach the campus: stop instead.
 # Imported first by tasks/main.yml and by the play's pre_tasks (before any role changes).
 - name: Check that the campus prefixes were passed from the private file
@@ -16,5 +16,5 @@
         | list | length == host_firewall_campus_nets | length
     fail_msg: >-
       host_firewall_campus_nets must be a non-empty list of IPv4 prefixes: pass
-      -e @~/akasha-private/host_firewall.yml (docs/runbooks/host-firewall.md).
+      -e "@$HOME/akasha-private/host_firewall.yml" (docs/runbooks/host-firewall.md).
     quiet: true
