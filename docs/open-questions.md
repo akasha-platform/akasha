@@ -8,7 +8,7 @@ item here.
 
 | # | Test | Why | Phase |
 |---|---|---|---|
-| A1 | Cold boot of all VMs (`virsh destroy`) — does single-node Galera restart alone or need `kolla-ansible mariadb-recovery`? | Kolla design note and Galera docs disagree | P2 |
+| A1 | Cold boot of all VMs (`virsh destroy`) — does single-node Galera restart alone or need `kolla-ansible mariadb-recovery`? The controller's first cold start also gives it 9 GiB (ADR-0061, P2 step 8) | Kolla design note and Galera docs disagree | P2 |
 | A4 | barman-cloud (CloudNativePG) and K3s `etcd-s3` uploads to versitygw | Inferred compatibility | P4–P5 |
 | A6 | cert-manager Vault issuer against OpenBao | Not documented by cert-manager | P5 |
 | A7 | OpenTofu `openbao` key provider against OpenBao 2.7 (Transit keys for the L2 and L3 states, ADR-0032) | Documented against Vault 1.14 | P3 |
@@ -23,7 +23,7 @@ item here.
 
 | # | Decision | Options | Phase |
 |---|---|---|---|
-| B1 | RAM cut-downs for the K3s guests: Nova may place 5 239 MiB on each compute (ADR-0055: `reserved_host_memory_mb` 2304), below the planned 5.5–6 GiB per compute (server 2.5 + worker 3–3.5, or CI node + worker) | smaller flavours · shorter metrics/log retention · one PostgreSQL instance for prod · merge CI node into workers · defer/drop Octavia (NodePort) · replace Kyverno with native ValidatingAdmissionPolicy (~0.45 GB, loses image-signature checks) | P4 |
+| B1 | RAM cut-downs for the K3s guests: Nova may place 5 239 MiB on each compute (ADR-0055: `reserved_host_memory_mb` 2304), below the planned 5.5–6 GiB per compute (server 2.5 + worker 3–3.5, or CI node + worker). The 1 GiB freed by `insa`'s smaller margin went to `os-ctl01` (ADR-0061), not to the K3s guests | smaller flavours · shorter metrics/log retention · one PostgreSQL instance for prod · merge CI node into workers · defer/drop Octavia (NodePort) · replace Kyverno with native ValidatingAdmissionPolicy (~0.45 GB, loses image-signature checks) | P4 |
 | B6 | Add `net01` (dedicated network node) | only if ≥ 1.5 GB spare after A2 | P7 |
 | B8 | Root disks of K3s VMs; metadata delivery | Cinder boot-from-volume (no disk copy on live migration, uses the 120 G Cinder LV) · local ephemeral on the computes · config drive (blocks block migration) vs metadata service | P3/P4 |
 | B12 | SSH authentication of the CI runner to the bastion wrapper (ADR-0032): the OpenBao SSH CA is out of the runner's reach and Tailscale SSH would bypass `ForceCommand`; a static low-value key as a GitHub secret is the remaining option, a long-lived secret | static key · other | P3 |

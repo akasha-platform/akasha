@@ -176,6 +176,10 @@ Step 7c, after `deploy`:
     0), then the monitoring at home (step 2), then the external watcher (step 1), each
     validated separately. Until then `os-ctl01` runs with about 230 MiB of room and no alert
     reaches anyone; the owner accepts that risk.
+* 2026-12-04, from step 7e-1: with Prometheus' server gone to the home node (ADR-0059), the
+  lowest `MemAvailable` on `os-ctl01` over 17.8 hours was 1201 MiB; `mariadb` grew from 519 to
+  586 MiB over that time. `os-ctl01` gets 9 GiB in step 8
+  ([ADR-0061](0061-controller-memory-and-horizon.md)).
 
 ## More Information
 

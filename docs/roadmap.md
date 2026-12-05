@@ -225,7 +225,7 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
    Split by the owner on 2026-11-29: 6a measurement, 6b ADR-0055, 6c code, 6d `reconfigure`
    and a second measurement, 6e documentation; all done the same day. Nova may place 5239 MiB
    of instances on each compute; about 1.3 GiB is left on `os-ctl01` for step 7.
-7. ⏳ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18; the
+7. ✅ Octavia (OVN provider) and Kolla's Prometheus, if the measured RAM allows; A18; the
    external watcher at the owner's home (open question B20).
    Split by the owner on 2026-11-29: 7a A18, 7b Kolla's Prometheus, 7c Octavia, 7d the external
    watcher, 7e measurement, Horizon and documentation. On 2026-11-30 the owner widened 7d to
@@ -265,9 +265,17 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
      * new rules on `insa`, the APIs, their certificates and the home node, with a test of each;
      * OpenBao is not probed: `core`'s firewall admits the bastion only (open question B22).
 
-     Next: 7e, measurement, Horizon and documentation.
+   * 7e ✅ 2026-12-04: measurement, Horizon and documentation:
+     * 7e-1: over 17.8 hours, the lowest `MemAvailable` was 1201 MiB on `os-ctl01`, about
+       177 MiB above its floor, with `mariadb` still growing; each compute's own use stayed
+       below 1970 MiB. `LabUnreachable` fired once and inhibited the lab's `TargetDown`, as
+       designed;
+     * 7e-2: Horizon would take the controller below its floor. The owner chose to keep 2 GiB
+       of `insa` free instead of 3 and to give the difference to `os-ctl01` (9 GiB), with
+       Horizon on, applied in step 8 (ADR-0061).
 8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
-   scheduled `mariadb-backup` copied off-site.
+   scheduled `mariadb-backup` copied off-site. `os-ctl01` gets 9 GiB and Horizon is turned on,
+   at the controller's first cold start (ADR-0061).
 
 ## P3 — L2 OpenStack resources
 
