@@ -59,6 +59,10 @@ Never commit:
 Allowed: lab-internal 10.x ranges, hardware specs, the fact that the host is
 school-provided. Use placeholders such as `<host-tailscale-ip>` when needed.
 
+Private files go to Ansible as `-e "@$HOME/akasha-private/<file>"`, quoted. Claude Code reads
+any `@<path>` that follows a space in a prompt, pasted terminal output included, and attaches
+the whole file: an unquoted `-e @~/akasha-private/<file>` leaks it into the session.
+
 ## Repository conventions
 
 - Docs and code comments in English.

@@ -112,8 +112,8 @@ never typed, or shown, on the bastion.
    ```bash
    uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags ssh_ca --check --diff
    uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags ssh_ca     # a second run: changed=0
-   uv run --locked ansible-playbook playbooks/bastion.yml --tags toolchain,ssh --check --diff -e @~/akasha-private/lab_vms.yml
-   uv run --locked ansible-playbook playbooks/bastion.yml --tags toolchain,ssh -e @~/akasha-private/lab_vms.yml
+   uv run --locked ansible-playbook playbooks/bastion.yml --tags toolchain,ssh --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
+   uv run --locked ansible-playbook playbooks/bastion.yml --tags toolchain,ssh -e "@$HOME/akasha-private/lab_vms.yml"
    ```
 
 ### Failure modes
@@ -308,7 +308,7 @@ Run the playbook from the laptop. It checks out `main`, or the commit given with
 `-e bastion_toolchain_commit=<sha>`, and prints the commit it checked out:
 
 ```bash
-uv run ansible-playbook playbooks/bastion.yml --tags toolchain -e @~/akasha-private/lab_vms.yml
+uv run ansible-playbook playbooks/bastion.yml --tags toolchain -e "@$HOME/akasha-private/lab_vms.yml"
 git ls-remote origin main      # on the laptop: the same SHA as the run printed
 ```
 

@@ -16,7 +16,7 @@ openbao_backup_restic_url: >-
   }}/{{ openbao_backup_restic_file }}
 openbao_backup_cooldown_days: 6
 
-# Private input, never committed: pass -e @~/akasha-private/backup_core.yml (runbook
+# Private input, never committed: pass -e "@$HOME/akasha-private/backup_core.yml" (runbook
 # backups.md). The bucket name, the access key of akasha-backup-core and the password of the
 # restic repository `core`.
 # openbao_backup_bucket:

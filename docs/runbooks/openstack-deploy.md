@@ -83,12 +83,12 @@ From the laptop, in `infra/ansible`. The role `os_node_prep`, on the three nodes
   blank, or already that volume group.
 
 ```bash
-uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep --check --diff -e @~/akasha-private/lab_vms.yml
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
 # the dry run already stops on os-ctl01: "… is blank. Creating the volume group … run again with
 # -e os_node_prep_cinder_confirm=true"; nothing was written
-uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e @~/akasha-private/lab_vms.yml \
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e "@$HOME/akasha-private/lab_vms.yml" \
   -e os_node_prep_cinder_confirm=true                               # writes to the whole disk
-uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e @~/akasha-private/lab_vms.yml   # changed=0
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e "@$HOME/akasha-private/lab_vms.yml"   # changed=0
 ssh -o LogLevel=error debian@10.10.0.11 'sudo vgs cinder-volumes; sudo pvs'
 ```
 
@@ -105,7 +105,7 @@ removes `open-iscsi` (iscsid runs in a container). Then, from the laptop, in `in
 the role checks the versions apt installed:
 
 ```bash
-uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e @~/akasha-private/lab_vms.yml   # changed=0, no failure
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep -e "@$HOME/akasha-private/lab_vms.yml"   # changed=0, no failure
 ```
 
 Kolla works as `debian` (`ansible_user`): it creates no user `kolla` (`create_kolla_user` is

@@ -4,7 +4,7 @@
 # OpenBao certificates (ADR-0050), and Kolla's passwords from OpenBao in RAM (ADR-0052).
 # No -K: the VM's default user has passwordless sudo (ADR-0035). Always dry-run first; vm_base
 # needs the private file:
-#   uv run ansible-playbook playbooks/bastion.yml --check --diff -e @~/akasha-private/lab_vms.yml
+#   uv run ansible-playbook playbooks/bastion.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
 - name: Configure bastion
   hosts: bastion
   become: true

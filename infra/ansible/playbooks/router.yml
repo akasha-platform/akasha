@@ -3,7 +3,7 @@
 # (chrony), then firewall and forwarding.
 # No -K: the VM's default user has passwordless sudo. Always dry-run first; vm_base needs the
 # private file:
-#   uv run ansible-playbook playbooks/router.yml --check --diff -e @~/akasha-private/lab_vms.yml
+#   uv run ansible-playbook playbooks/router.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
 - name: Configure the edge router of the lab
   hosts: router
   become: true
