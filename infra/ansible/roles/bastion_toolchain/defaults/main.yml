@@ -10,7 +10,7 @@ bastion_toolchain_user: akasha
 # 6C3A 8B81 C9D1 7413 A06D, published on https://mise.jdx.dev/installing-mise.html), then
 # change the three values. Renovate proposes new versions (ADR-0042).
 # renovate: datasource=github-releases depName=jdx/mise
-bastion_toolchain_mise_version: 2026.11.4
+bastion_toolchain_mise_version: 2026.11.16
 bastion_toolchain_mise_sha256: 0296d9cba9324106d4e0962bb94a2072902f3658813aeb3b09504947bb8ddc2b
 bastion_toolchain_mise_published_at: "2026-11-07T16:27:30Z"
 bastion_toolchain_mise_file: mise-v{{ bastion_toolchain_mise_version }}-linux-x64
