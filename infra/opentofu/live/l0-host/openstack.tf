@@ -4,7 +4,7 @@
 locals {
   os_nodes = {
     "os-ctl01" = {
-      memory_mib = 8192 # ADR-0030
+      memory_mib = 9216 # ADR-0030, ADR-0061
       vcpu_cpus  = [0, 1, 2, 3]
       disk_gib   = 60
       last       = 11
