@@ -6,7 +6,8 @@
 # Off: memory on an 8 GB controller (ADR-0030); decided again after step 6's measurement.
 enable_heat: false
 enable_fluentd: false
-enable_horizon: false
+# On once os-ctl01 has 9 GiB (ADR-0061, step 8d): one uWSGI process, sessions in memcached.
+enable_horizon: true
 
 # Cinder with the LVM back end on os-ctl01 (group storage): the volume group cinder-volumes
 # on the raw disk lv_cinder, created by the role os_node_prep (playbook openstack-nodes.yml).

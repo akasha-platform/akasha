@@ -101,6 +101,31 @@ In step 8:
 * With Horizon running, the lowest `MemAvailable` on `os-ctl01` stays at least 1 GiB.
 * Horizon answers over TLS on the VIPs and a login with Keystone works.
 
+## Updates
+
+* 2026-12-06 (P2 step 8c-1): `os-ctl01` has 9 GiB (`MemTotal` 8944 MiB, was 7948).
+  * Provider `dmacvicar/libvirt` 0.9.9 updates the domain in place: it shuts the guest down
+    (ACPI, 60 s), undefines and defines it, then starts it if the plan says `running`; past
+    60 s it destroys the guest. A clean shutdown of `os-ctl01` took 67 s, so the guest was shut
+    down by hand first; the apply then only redefined it (`1 changed`, a second plan empty).
+* 2026-12-06 (P2 step 8c-3): **the RAM gate passed with all six VMs**, by a changed method
+  (owner's choice): each OpenStack node read a sparse file in 1 GiB chunks until its QEMU RSS
+  reached its allocation, instead of holding anonymous memory, which would have pushed
+  `os-ctl01` below its 1 GiB floor with Kolla running. Stop rules: `MemAvailable` below 2 GiB,
+  swap-out above 1 MiB between two checks, swap use up by 64 MiB, or memory pressure (PSI
+  `some avg10`) at 10 %; swap-in and lower pressure only recorded.
+  * Lowest `MemAvailable` on `insa` 3 616 MiB, `MemFree` 289 MiB; no swap-in or swap-out;
+    PSI at most 1.23 %, while `insa` reclaimed about 3.9 GiB of its own page cache.
+  * QEMU RSS: `os-cmp02` 7 605, `os-cmp01` 7 629, `os-ctl01` 9 281 MiB; the host's share
+    (MemTotal − MemAvailable − ΣRSS) 2 069 MiB.
+  * With the small VMs at their allocations and the step-6 overhead, about 2 690 MiB would stay
+    available (ESTIMATED).
+* 2026-12-06 (P2 step 8d): Horizon on (`enable_horizon: true`), deployed with
+  `kolla-ansible deploy -t horizon,loadbalancer`: `-t horizon` alone writes HAProxy's files
+  but restarts nothing. HAProxy and ProxySQL restart once (ProxySQL gets a `horizon` user file,
+  although Horizon uses no database). The laptop reaches it in one Firefox profile
+  ([ADR-0047](0047-openbao-tls-and-network-access.md) Updates).
+
 ## More Information
 
 * Not checked yet: how the OpenTofu provider `dmacvicar/libvirt` applies a new `memory`: an update
