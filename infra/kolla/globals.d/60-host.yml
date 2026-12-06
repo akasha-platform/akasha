@@ -1,0 +1,6 @@
+---
+# Host settings that Kolla-Ansible writes on the nodes.
+
+# Debian 13 no longer reads /etc/sysctl.conf at boot, Kolla's default for its host sysctls; the
+# load balancer's net.ipv4.ip_nonlocal_bind=1 was lost at the controller's first boot (ADR-0063).
+kolla_sysctl_conf_path: /etc/sysctl.d/99-kolla.conf

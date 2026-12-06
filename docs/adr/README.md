@@ -69,3 +69,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0060](0060-alerts-by-email-and-external-watch.md) | Alerts by email, probes from the home node, and an external dead man's switch | accepted |
 | [0061](0061-controller-memory-and-horizon.md) | More memory for the controller: `insa` keeps 2 GiB free, `os-ctl01` gets 9 GiB, Horizon on | accepted |
 | [0062](0062-daily-mariadb-backup-off-site.md) | Daily MariaDB backup on the controller, copied off-site with restic | accepted |
+| [0063](0063-kolla-sysctls-in-sysctl-d.md) | Kolla's host sysctls go to `/etc/sysctl.d/99-kolla.conf` | accepted |
