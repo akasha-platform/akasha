@@ -1,0 +1,24 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: report OpenBao's seal state to healthchecks.io (ADR-0064)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/core.md
+After=network-online.target openbao.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/akasha-openbao-heartbeat
+TimeoutStartSec=2min
+# Root only to read the ping URL's file; the rest of the system is out of reach.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+# AF_UNIX: name resolution may go through systemd-resolved's socket.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=64M

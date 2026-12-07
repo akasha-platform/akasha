@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: OpenBao's seal state to healthchecks.io every {{ openbao_heartbeat_interval }} (ADR-0064)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/core.md
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{ openbao_heartbeat_interval }}
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

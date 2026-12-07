@@ -37,3 +37,7 @@
     # Needs the private file too: -e "@$HOME/akasha-private/backup_core.yml" (runbook backups.md).
     - role: openbao_backup
       tags: [backup]
+    # Needs the private file too: -e "@$HOME/akasha-private/openbao_heartbeat.yml" (runbook
+    # core.md, "Heartbeat"; ADR-0064).
+    - role: openbao_heartbeat
+      tags: [heartbeat]

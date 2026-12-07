@@ -1,0 +1,101 @@
+---
+# OpenBao's seal state reported to healthchecks.io from core (ADR-0064).
+
+- name: Check the private input of the heartbeat
+  ansible.builtin.assert:
+    that:
+      - >-
+        openbao_heartbeat_healthchecks_url is defined and openbao_heartbeat_healthchecks_url
+        is match('^https://hc-ping[.]com/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    fail_msg: >-
+      Pass the private file: -e "@$HOME/akasha-private/openbao_heartbeat.yml" (runbook core.md,
+      "Heartbeat").
+    quiet: true
+
+- name: Create the root-only configuration directory
+  ansible.builtin.file:
+    path: "{{ openbao_heartbeat_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the ping URL
+  ansible.builtin.copy:
+    content: "{{ openbao_heartbeat_healthchecks_url }}\n"
+    dest: "{{ openbao_heartbeat_config_dir }}/healthchecks-url"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install the heartbeat script
+  ansible.builtin.template:
+    src: akasha-openbao-heartbeat.j2
+    dest: /usr/local/sbin/akasha-openbao-heartbeat
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the service and the timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - akasha-openbao-heartbeat.service
+    - akasha-openbao-heartbeat.timer
+
+- name: Look for the installed timer
+  ansible.builtin.stat:
+    path: /etc/systemd/system/akasha-openbao-heartbeat.timer
+  register: openbao_heartbeat_timer
+
+- name: Enable and start the timer
+  ansible.builtin.systemd_service:
+    name: akasha-openbao-heartbeat.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode or openbao_heartbeat_timer.stat.exists
+
+# --- Checks ----------------------------------------------------------------------------------
+
+# One run now: OnUnitActiveSec counts from the service's last start, and the check gets its
+# first ping without waiting.
+- name: Run the heartbeat once
+  ansible.builtin.systemd_service:
+    name: akasha-openbao-heartbeat.service
+    state: started
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Read the timer and the last run
+  ansible.builtin.shell: |
+    set -o pipefail
+    t=akasha-openbao-heartbeat.timer
+    echo "timer=$(systemctl is-active $t) $(systemctl is-enabled $t)"
+    echo "result=$(systemctl show -P Result akasha-openbao-heartbeat.service)"
+    echo "last=$(journalctl -u akasha-openbao-heartbeat.service -n 20 -o cat --no-pager \
+      | grep '^sys/health' | tail -1)"
+  args:
+    executable: /bin/bash
+  register: openbao_heartbeat_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check the timer and that the check got its ping
+  ansible.builtin.assert:
+    that:
+      - "'timer=active enabled' in openbao_heartbeat_state.stdout_lines"
+      - "'result=success' in openbao_heartbeat_state.stdout_lines"
+      - "'last=sys/health HTTP 200: ping sent' in openbao_heartbeat_state.stdout_lines"
+    fail_msg: >-
+      {{ openbao_heartbeat_state.stdout_lines }}: OpenBao must be unsealed (runbook core.md,
+      "Unseal") and healthchecks.io reachable from core (`journalctl -u
+      akasha-openbao-heartbeat`).
+    quiet: true
+  when: not ansible_check_mode

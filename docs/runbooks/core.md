@@ -10,10 +10,12 @@ Design:
 * [ADR-0047](../adr/0047-openbao-tls-and-network-access.md): TLS listener, its certificate,
   firewall, trust store, the admin bound to loopback;
 * [ADR-0049](../adr/0049-openbao-daily-backup.md): the daily off-site backup (runbook
-  `backups.md`, section "core").
+  `backups.md`, section "core");
+* [ADR-0064](../adr/0064-openbao-seal-heartbeat.md): the seal state reported to healthchecks.io
+  every 5 minutes (section "Heartbeat").
 
-Managed by `infra/ansible/playbooks/core.yml`, through the roles `vm_firewall` (tag `firewall`)
-and `openbao` (tag `openbao`). Commands run on `core` (`ssh debian@10.10.0.12`) unless stated
+Managed by `infra/ansible/playbooks/core.yml`, through the roles `vm_firewall` (tag `firewall`),
+`openbao` (tag `openbao`) and `openbao_heartbeat` (tag `heartbeat`). Commands run on `core` (`ssh debian@10.10.0.12`) unless stated
 otherwise.
 
 ## Check
@@ -77,6 +79,67 @@ A restart **seals** OpenBao, and nothing that depends on it works until it is un
 Any two shares work. A share given to an unsealed OpenBao only prints `sealed=false`.
 "unseal refused" names the reason, such as a wrong share. `bao operator unseal -reset` on `core`
 restarts a half-done unseal.
+
+## Heartbeat
+
+Every 5 minutes `akasha-openbao-heartbeat.timer` reads `sys/health` on the loopback
+(ADR-0064): `200` pings the healthchecks.io check `akasha-openbao-unsealed`, anything else
+(`503` sealed, `000` no answer) pings its `/fail`, and healthchecks.io posts to the Discord
+channel at once. A `core` that is down sends nothing: the post comes after the period plus the
+grace (about 15 minutes). Every restart of `core` therefore posts "down" until the unseal, then
+"up" within 5 minutes: unseal, or check why. The ping's body, shown in the check's log on
+healthchecks.io, names the code.
+
+### Once: the check and the private file
+
+In the healthchecks.io project of ADR-0060: **Add Check**, name `akasha-openbao-unsealed`, period
+**5 minutes**, grace **10 minutes**, the Discord integration on. Then, on the laptop, the ping
+URL goes straight into the private file, read without echo; never paste it in a chat:
+
+```bash
+f=~/akasha-private/openbao_heartbeat.yml; test ! -e "$f" && (umask 077
+  read -rs -p 'Ping URL of akasha-openbao-unsealed: ' hc; echo
+  printf 'openbao_heartbeat_healthchecks_url: %s\n' "$hc" > "$f") && grep -c '^openbao_heartbeat_healthchecks_url: https://hc-ping[.]com/' "$f"   # 1
+```
+
+Then back up the laptop (runbook `backups.md`, "Back up"): the new private file is in
+`~/akasha-private`.
+
+### Install or change it
+
+OpenBao unsealed first: the role runs the heartbeat once and fails unless it reports `200`.
+
+```bash
+cd infra/ansible
+uv run --locked ansible-playbook playbooks/core.yml --tags heartbeat --check -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/openbao_heartbeat.yml"
+uv run --locked ansible-playbook playbooks/core.yml --tags heartbeat -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/openbao_heartbeat.yml"   # a second run: changed=0
+cd ../..
+```
+
+### Check
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.12 'systemctl list-timers akasha-openbao-heartbeat.timer --no-pager; journalctl -u akasha-openbao-heartbeat -n 3 -o cat --no-pager | grep "^sys/health"'
+# the next run within 5 minutes; "sys/health HTTP 200: ping sent"
+```
+
+healthchecks.io shows the check "up" with a ping every 5 minutes.
+
+### Test the alert path (OpenBao untouched)
+
+One run against a closed port stands for an OpenBao that does not answer:
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.12 'sudo /usr/local/sbin/akasha-openbao-heartbeat 127.0.0.1:1'   # sys/health HTTP 000: fail sent
+```
+
+Discord gets "down" at once; the next scheduled run (within 5 minutes) sends a ping and Discord
+gets "up". `sudo systemctl start akasha-openbao-heartbeat` sends it at once.
+
+### Turn it off
+
+Pause the check on healthchecks.io first (otherwise it posts "down"), then on `core`
+`sudo systemctl disable --now akasha-openbao-heartbeat.timer`.
 
 ## Restart an initialised OpenBao
 
