@@ -251,6 +251,10 @@ and from the laptop. Every Confirmation item after deployment passed.
     `admin-openrc.sh` and `clouds.yaml` carry the CA. Python's requests on the bastion would
     otherwise use certifi.
   * **Never `kolla-ansible --diff`:** Ansible would print the key and the passwords.
+* 2026-12-07: the nodes' host firewall ([ADR-0065](0065-openstack-node-firewall.md)) drops 3306
+  from the bastion: the Confirmation's ProxySQL checks (3306 closed on `.101`, STARTTLS on
+  `api-int.akasha.internal:3306`) now run on `os-ctl01` (runbook `openstack-deploy.md`, section
+  4), against Kolla's copy of the root.
 
 ## More Information
 
