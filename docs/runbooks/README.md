@@ -76,7 +76,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   VM (host key check), locked out of SSH, roll back `vm_base`
 * [bastion.md](bastion.md) — bastion: the `akasha` user, update the code, run a playbook from
   the bastion, bump the pinned mise
-* [core.md](core.md) — `core`: OpenBao (state, checks, secrets on the laptop, unseal, restart,
+* [core.md](core.md) — `core`: OpenBao (state, checks, secrets on the laptop, unseal, heartbeat
+  to healthchecks.io, restart,
   admin login, its TLS certificate, reach it over TLS, audit log, initialisation, bump the
   pinned version), host firewall
 * [router.md](router.md) — edge router DNS (Unbound), time (chrony), firewall and forwarding:

@@ -1,0 +1,21 @@
+---
+argument_specs:
+  main:
+    short_description: OpenBao's seal state reported to healthchecks.io from core (ADR-0064)
+    description:
+      - Installs a script that reads OpenBao's sys/health on the loopback and pings a
+        healthchecks.io check (200) or its /fail (anything else), its service and a timer,
+        and the ping URL from a private file. Runs it once and checks the result.
+    options:
+      openbao_heartbeat_healthchecks_url:
+        type: str
+        description: Ping URL of the check akasha-openbao-unsealed (private).
+      openbao_heartbeat_address:
+        type: str
+        description: OpenBao's loopback listener without TLS (host:port).
+      openbao_heartbeat_config_dir:
+        type: str
+        description: Root-only directory of the ping URL's file.
+      openbao_heartbeat_interval:
+        type: str
+        description: Time between two runs (systemd time span); the check's period matches it.

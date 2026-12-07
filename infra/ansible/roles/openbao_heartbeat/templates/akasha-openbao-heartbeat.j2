@@ -1,0 +1,54 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""Report OpenBao's seal state to healthchecks.io (ADR-0064, runbook core.md, "Heartbeat").
+
+Reads OpenBao's /v1/sys/health on the loopback listener: 200 (initialised, unsealed, active)
+sends a ping to the check, anything else (503 sealed, 000 no answer, ...) sends its /fail, so
+healthchecks.io notifies at once. The ping's body names the code.
+
+The ping URL is a secret: it is read from a root-only file and never appears on a command line
+or in this script's output. An optional argument replaces the address of OpenBao, to test the
+alert path against a closed port (runbook core.md): `akasha-openbao-heartbeat 127.0.0.1:1`.
+
+Exits 0 once healthchecks.io has the ping, whatever OpenBao's state; 1 when the ping could not
+be sent.
+"""
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ADDRESS = sys.argv[1] if len(sys.argv) > 1 else "{{ openbao_heartbeat_address }}"
+URL_FILE = "{{ openbao_heartbeat_config_dir }}/healthchecks-url"
+
+
+def health_code():
+    try:
+        with urllib.request.urlopen(f"http://{ADDRESS}/v1/sys/health", timeout=5) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+    except OSError:
+        return 0
+
+
+code = health_code()
+with open(URL_FILE, encoding="ascii") as file:
+    url = file.read().strip()
+if code != 200:
+    url += "/fail"
+body = f"sys/health HTTP {code:03d}\n".encode()
+
+# Three attempts; the errors name their reason, never the URL.
+for attempt in range(3):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=10):
+            pass
+        break
+    except OSError as error:
+        reason = getattr(error, "reason", None) or getattr(error, "code", None) or type(error).__name__
+        if attempt == 2:
+            sys.exit(f"sys/health HTTP {code:03d}; healthchecks.io ping failed: {reason}")
+        time.sleep(5)
+
+print(f"sys/health HTTP {code:03d}: {'ping' if code == 200 else 'fail'} sent")

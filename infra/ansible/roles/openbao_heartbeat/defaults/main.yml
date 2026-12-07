@@ -1,0 +1,13 @@
+---
+# OpenBao's seal state reported to healthchecks.io from core (ADR-0064): a timer reads
+# sys/health on the loopback and pings the check akasha-openbao-unsealed, or its /fail.
+
+# Private input, never committed: pass -e "@$HOME/akasha-private/openbao_heartbeat.yml" (runbook
+# core.md, "Heartbeat"). The ping URL of the check.
+# openbao_heartbeat_healthchecks_url:
+
+# OpenBao's loopback listener without TLS (role openbao, openbao_api_address).
+openbao_heartbeat_address: 127.0.0.1:8200
+openbao_heartbeat_config_dir: /etc/akasha/openbao-heartbeat
+# The check's period on healthchecks.io must match (grace 10 minutes).
+openbao_heartbeat_interval: 5min
