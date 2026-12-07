@@ -1,0 +1,71 @@
+---
+argument_specs:
+  main:
+    short_description: Host firewall of the OpenStack nodes (ADR-0065)
+    description:
+      - Renders the table inet akasha (input drops by default; the nodes of a group accept one
+        another; SSH, ping, the APIs on the VIPs and the exporters from listed sources) and
+        loads it commit confirmed with nft_commit in its table scope, which never touches
+        Docker's tables. Checks that the rules are loaded, confirmed and drop by default.
+    options:
+      os_node_firewall_group:
+        type: str
+        description: Inventory group whose hosts (by ansible_host) accept everything from one another.
+      os_node_firewall_tunnel_interface:
+        type: str
+        description: Interface of the tunnel network.
+      os_node_firewall_tunnel_network:
+        type: str
+        description: Tunnel network (CIDR) the Geneve packets come from.
+      os_node_firewall_geneve_port:
+        type: int
+        description: Geneve's UDP port.
+      os_node_firewall_ssh_sources:
+        type: list
+        elements: str
+        description: Networks (CIDR) allowed to SSH; Ansible's own connection must come from one.
+      os_node_firewall_ping_sources:
+        type: list
+        elements: str
+        description: Networks (CIDR) allowed to ping.
+      os_node_firewall_controllers:
+        type: list
+        elements: str
+        description: Hosts that hold the VIPs and the controllers' exporters.
+      os_node_firewall_vips:
+        type: list
+        elements: str
+        description: Addresses of the VIPs.
+      os_node_firewall_api_sources:
+        type: list
+        elements: str
+        description: Networks (CIDR) allowed to reach the API ports on the VIPs.
+      os_node_firewall_api_ports:
+        type: list
+        elements: int
+        description: TCP ports served on the VIPs (HAProxy).
+      os_node_firewall_monitoring_sources:
+        type: list
+        elements: str
+        description: Networks (CIDR) of the Prometheus that scrapes the nodes.
+      os_node_firewall_exporter_ports:
+        type: list
+        elements: int
+        description: Exporters on every node.
+      os_node_firewall_controller_exporter_ports:
+        type: list
+        elements: int
+        description: Exporters on the controllers only.
+      os_node_firewall_compute_exporter_ports:
+        type: list
+        elements: int
+        description: Exporters on the computes only.
+      os_node_firewall_internal_vip:
+        type: str
+        description: The internal VIP, where the OpenStack exporter is served.
+      os_node_firewall_openstack_exporter_port:
+        type: int
+        description: Port of the OpenStack exporter on the internal VIP.
+      os_node_firewall_log_rate:
+        type: int
+        description: Logged drops per minute.

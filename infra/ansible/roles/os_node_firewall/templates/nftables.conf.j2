@@ -1,0 +1,48 @@
+# {{ ansible_managed }}
+# Host firewall of an OpenStack node (ADR-0065; roles os_node_firewall and nft_commit, table
+# scope). Docker keeps its own tables: loading this file replaces only the table inet akasha
+# (one transaction) and never flushes the rest of the rule set. Input drops by default; nothing
+# is routed (ip_forward=0, no Linux bridge) and output is not filtered.
+{% set cluster = groups[os_node_firewall_group] | map('extract', hostvars, 'ansible_host') | list %}
+{% set controller = inventory_hostname in os_node_firewall_controllers %}
+{% set exporters = os_node_firewall_exporter_ports
+     + (os_node_firewall_controller_exporter_ports if controller else os_node_firewall_compute_exporter_ports) %}
+
+table inet akasha
+delete table inet akasha
+
+table inet akasha {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		# A node's traffic to its own address or to a VIP it holds arrives on loopback.
+		iifname "lo" accept
+
+		# The cluster trusts itself (ADR-0065). Before the conntrack rules, so that connection
+		# tracking never judges traffic between the nodes.
+		ip saddr { {{ cluster | join(', ') }} } accept
+		iifname "{{ os_node_firewall_tunnel_interface }}" ip saddr {{ os_node_firewall_tunnel_network }} udp dport {{ os_node_firewall_geneve_port }} accept
+
+		# The lab has no IPv6.
+		meta nfproto ipv6 counter drop
+		ct state invalid counter drop
+		ct state established,related accept
+		# ICMP errors (unreachable, path MTU) beyond those conntrack relates to a connection.
+		icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
+
+		ip saddr { {{ os_node_firewall_ping_sources | join(', ') }} } icmp type echo-request accept
+		ip saddr { {{ os_node_firewall_ssh_sources | join(', ') }} } tcp dport 22 accept
+{% if controller %}
+		# The APIs, Horizon and noVNC, on the VIPs only (HAProxy).
+		ip saddr { {{ os_node_firewall_api_sources | join(', ') }} } ip daddr { {{ os_node_firewall_vips | join(', ') }} } tcp dport { {{ os_node_firewall_api_ports | join(', ') }} } accept
+		# The OpenStack exporter behind the internal VIP, for the home node's Prometheus.
+		ip saddr { {{ os_node_firewall_monitoring_sources | join(', ') }} } ip daddr {{ os_node_firewall_internal_vip }} tcp dport {{ os_node_firewall_openstack_exporter_port }} accept
+{% endif %}
+		# This node's exporters, for the home node's Prometheus (ADR-0059).
+		ip saddr { {{ os_node_firewall_monitoring_sources | join(', ') }} } ip daddr {{ ansible_host }} tcp dport { {{ exporters | join(', ') }} } accept
+
+		# Broadcast and multicast (LLMNR, ...): dropped without a log line.
+		meta pkttype { broadcast, multicast } counter drop
+		limit rate {{ os_node_firewall_log_rate }}/minute burst 10 packets log prefix "akasha drop input: "
+		counter drop
+	}
+}

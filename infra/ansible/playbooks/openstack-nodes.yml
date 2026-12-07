@@ -37,6 +37,10 @@
       tags: [node]
     - role: os_node_prep
       tags: [prep]
+    # The nodes' host firewall (ADR-0065), commit confirmed. One node at a time: --limit <node>
+    # (runbook openstack-deploy.md, "Host firewall").
+    - role: os_node_firewall
+      tags: [firewall]
 
 # The OpenStack database's daily backup, on the first controller only (ADR-0062). Needs its
 # own private file and Kolla's mariabackup configuration (runbook backups.md, "mariadb"):
