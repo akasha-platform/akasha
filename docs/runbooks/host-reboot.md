@@ -18,8 +18,8 @@ What supports a remote reboot (checked on 2026-11-27):
 * the akasha LV is mounted `nofail`.
 
 The school's NFS mount has no `nofail`. INFERRED from `systemd.mount(5)`: a failed network mount
-fails `remote-fs.target`, which `multi-user.target` only wants, so the boot goes on. The VMs never start with the host (ADR-0033): the owner starts them by
-hand, router first, then unseals OpenBao (ADR-0011).
+fails `remote-fs.target`, which `multi-user.target` only wants, so the boot goes on. The VMs never start with the host (ADR-0033): the owner starts them
+with `infra/scripts/lab-start.sh`, router first, then unseals OpenBao (ADR-0011).
 
 Every command runs on the laptop, from the repository, one at a time. Any command that prints
 from `insa` uses `-o LogLevel=error`, so that SSH's "Connection to … closed" never shows its
@@ -111,27 +111,32 @@ cd ../..
 
 ## 4. Start the lab, the router first
 
+Only after section 3 found the firewall in place: the script does not check it.
+
 ```bash
-for vm in router core bastion os-ctl01 os-cmp01 os-cmp02; do
-  case $vm in router) ip=10.10.0.1;; core) ip=10.10.0.12;; bastion) ip=10.10.0.10;;
-    os-ctl01) ip=10.10.0.11;; os-cmp01) ip=10.10.0.21;; os-cmp02) ip=10.10.0.22;; esac
-  lv start "$vm" >/dev/null
-  for i in $(seq 60); do ssh -o BatchMode=yes -o ConnectTimeout=3 -o LogLevel=error debian@$ip true 2>/dev/null && break; sleep 5; done
-  s=$(ssh -o BatchMode=yes -o ConnectTimeout=3 -o LogLevel=error debian@$ip 'systemctl is-system-running --wait' 2>&1)
-  echo "$vm: $s"; [ "$vm" != router ] || [ "$s" = running ] || { echo "STOP: the router is not up"; break; }
-done
+infra/scripts/lab-start.sh
 ```
 
-Each line should say `running`. `degraded` names a failed unit: run `systemctl --failed` on that
-VM. Then:
+The script (step 8e) stops before starting anything when `linux2024` runs, or when `insa` has
+less memory available than the allocations of the VMs to start plus 2 GiB. It starts the VMs one
+by one in the order router, core, bastion, os-ctl01, os-cmp01, os-cmp02, skips a VM that already
+runs, and waits for each to report its state. A start that meets a stale systemd scope
+(`UnitExists`, seen in step 8c-2 after every VM had stopped while `insa` kept running) is tried
+again. Each line should say `running`; the script stops when the router or core does not.
+`degraded` names a failed unit: run `systemctl --failed` on that VM. Then:
 1. Unseal OpenBao with two shares (runbook `core.md`, "Unseal").
 2. The OOM order: `cd infra/ansible && uv run --locked ansible-playbook playbooks/host.yml -K --tags oom; cd ../..`
    should report `changed=0` once the timer has run (runbook `host-oom-order.md`).
 3. One backup:
    `ssh -o LogLevel=error debian@10.10.0.12 'sudo systemctl start akasha-openbao-backup; systemctl show -P Result akasha-openbao-backup.service'`
    should print `success`.
-4. The router's time: `ssh -o LogLevel=error debian@10.10.0.1 'chronyc -c tracking | cut -d, -f3,14'` shows a
-   stratum and `Normal`.
+4. Five minutes later, the health check: `infra/scripts/lab-health.sh` prints one line per check
+   and ends with `== all checks passed`. It reads `insa` (domains, memory, OOM order), every VM
+   (system state, the router's time, OpenBao's seal and backups, the controller's containers,
+   VIPs, listeners, OVN, Cinder's VG and memory, the computes' containers), the APIs through the
+   load balancer without credentials, and the home node's Prometheus. It changes nothing and runs
+   at any time, not only after a reboot. A `FAIL` right after a start is often a container whose
+   health check has not run yet: run it again a few minutes later.
 
 ## 5. Record
 
