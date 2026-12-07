@@ -172,3 +172,12 @@ https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-a
 OpenTofu state encryption (https://opentofu.org/docs/language/state/encryption/),
 tofu-controller (https://github.com/flux-iac/tofu-controller). Independent review of the same
 day: no blocker; its findings shaped the proposed design above.
+
+## Updates
+
+* 2026-12-07 (P3, owner's choice): **L2 is written and applied by hand first, CI comes after.**
+  Until the wrapper on the bastion exists (P3 steps 3d and later), the owner applies the L2
+  stack from the laptop, as `l0-host` and `openbao`: the AWS session of `aws login` for the
+  state's bucket, an SSH tunnel to OpenBao's loopback listener for the Transit key, the APIs
+  through the external VIP. The state's bucket and encryption are those of this ADR (step 3b),
+  so CI takes over the same state. The content of L2: [ADR-0066](0066-l2-openstack-resources.md).
