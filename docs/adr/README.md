@@ -71,3 +71,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0062](0062-daily-mariadb-backup-off-site.md) | Daily MariaDB backup on the controller, copied off-site with restic | accepted |
 | [0063](0063-kolla-sysctls-in-sysctl-d.md) | Kolla's host sysctls go to `/etc/sysctl.d/99-kolla.conf` | accepted |
 | [0064](0064-openbao-seal-heartbeat.md) | `core` sends a heartbeat of OpenBao's seal state to healthchecks.io | accepted |
+| [0065](0065-openstack-node-firewall.md) | Host firewall of the OpenStack nodes: the cluster trusts itself, the rest is filtered | accepted |
