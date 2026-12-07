@@ -486,8 +486,17 @@ ssh -n debian@10.10.0.11 'sudo docker exec openvswitch_vswitchd ovs-appctl bfd/s
 
 A dropped source of the lab that should have been accepted (the three nodes, the bastion, the
 tailnet's `10.255.255.1` on an opened port) is a missing rule. After the three nodes, the smoke
-test of section 5, with a live migration between the computes, then the back ends must not
-answer the bastion or `core` while the APIs do:
+test of section 5, with a live migration between the computes before the load balancer's part
+(the instances' disks are local, so the migration copies them; microversion 2.30 lets the CLI
+name the host and leaves the copy to Nova):
+
+```bash
+O --os-compute-api-version 2.30 server migrate --live-migration --host os-cmp02 --wait smoke-os-cmp01   # about 40 s
+O server show smoke-os-cmp01 -f value -c status -c OS-EXT-SRV-ATTR:host                                # os-cmp02 ACTIVE
+S ${F[os-cmp01]} 'uptime; grep -E " vd[a-z]$" /proc/partitions'                                        # not rebooted; the volume still there
+```
+
+Then the back ends must not answer the bastion or `core` while the APIs do:
 
 ```bash
 for ip in 10.10.0.10 10.10.0.12; do ssh -o LogLevel=error debian@$ip 'for t in 10.10.0.11:3306 10.10.0.11:5672 10.10.0.11:6641 10.10.0.11:3260 10.10.0.21:16509; do

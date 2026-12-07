@@ -394,6 +394,9 @@ decides it with P3's quotas.
       `deployment` (VERIFIED). The only tasks that run `become` there are those of
       `validate-config`, when it logs an error (INFERRED: none missed).
     * The owner chose `--limit baremetal` for `prechecks`, and keeps `akasha` without sudo.
+* 2026-12-07: the nodes have a host firewall since
+  [ADR-0065](0065-openstack-node-firewall.md) (open question B18): Docker still adds no rule,
+  and akasha's table sits next to Docker's empty `ip6` tables.
 
 ## More Information
 

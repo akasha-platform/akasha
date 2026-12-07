@@ -113,6 +113,30 @@ that the back ends no longer answer the bastion or `core`.
   compute) time out while the APIs on the VIPs answer.
 * The drop log is read again after about 24 hours.
 
+## Updates
+
+* 2026-12-07 (B18): **confirmed, applied on the three nodes** (role `os_node_firewall`, #157),
+  os-cmp02, os-cmp01, then os-ctl01, each `changed=10` then `changed=0` on a second run.
+  * After each node: `lab-health.sh` passed (41 checks with the three firewalls), no logged
+    drop, `ovn-controller` connected; on os-ctl01 keepalived did not restart and both VIPs
+    stayed. Two `ct state invalid` packets (104 bytes) were dropped there, late TCP segments
+    (INFERRED).
+  * The compute and volume services and the six OVN agents stayed up. BFD was up between the
+    gateway chassis (2 sessions each) once the smoke test's router had a gateway.
+  * The smoke test passed: SSH and metadata, MTU 1500, ping through the floating IPs and across
+    Geneve with 1500-byte packets, a volume over iSCSI, the noVNC console from the laptop, and a
+    **live migration** of an instance with its volume attached from os-cmp01 to os-cmp02 in
+    37 s, without a reboot and without a logged drop on any node.
+  * The back ends no longer answer: from the bastion and `core`, 3306, 5672, 6641, 3260 and
+    11211 on os-ctl01 and 16509 on os-cmp01 were closed (12 of 12), and logged as drops, while
+    Keystone answered the bastion on the internal VIP (HTTP 300).
+  * The drop log was **not** read again after 24 hours: the owner skipped that step. A source of
+    the lab dropped by mistake would show in `journalctl -k | grep "akasha drop input"`
+    (runbook `openstack-deploy.md`, "8. Host firewall").
+  * Seen during the smoke test, unrelated to the firewall: after the live migration, Octavia
+    showed the load balancer's members' status reversed (the running one `ERROR`, the stopped
+    one `ONLINE`) while OVN's `Service_Monitor` and the traffic were right; open question B24.
+
 ## More Information
 
 * Kolla-Ansible's security guide (firewalld for the external API ports only):
