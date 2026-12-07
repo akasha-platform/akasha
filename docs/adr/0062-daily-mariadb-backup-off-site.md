@@ -114,6 +114,28 @@ Chosen by the owner on 2026-12-05 (the options in bold).
 * The lowest `MemAvailable` of `os-ctl01` during the run is recorded.
 * The role's second run reports `changed=0`.
 
+## Updates
+
+* 2026-12-06 (P2 step 8b): **confirmed.**
+  * `reconfigure -t mariadb` left MariaDB's start time unchanged.
+  * The first run by hand wrote a backup, listed by `restic snapshots`, and healthchecks.io got
+    the ping; the scheduled run of 02:30 UTC succeeded too.
+  * The lowest `MemAvailable` of `os-ctl01` over the 24 hours that held the first scheduled run
+    was 1 123 MiB (8 GiB then; ADR-0061 gave it 9 GiB the same day).
+  * The restore test outside the live database passed: the newest backup, streamed from S3 to a
+    throwaway container on `os-cmp01`, extracted and prepared (`completed OK!`, 108 MiB). Three
+    changes from the first runbook (runbook `backups.md`): `restic --no-lock`, since a lock file
+    in the Object Lock bucket would stay 90 days; the newest backup by its epoch, not its name;
+    the image by tag behind a `mariabackup --version` check, since quay.io no longer served the
+    live image's digest.
+  * The role's second run reported `changed=0`.
+* 2026-12-06: the dry run of the backup roles failed on a node without the download cache
+  (`get_url` in check mode); both roles skip the download in that case (#144).
+* 2026-12-06: commands that passed a private file as `-e @~/akasha-private/<file>` attached that
+  file to the AI assistant's session, which reads every `@<path>` after a space, pasted terminal
+  output included. They now quote it, `-e "@$HOME/akasha-private/<file>"` (#145; rule in
+  `CLAUDE.md`).
+
 ## More Information
 
 * Kolla-Ansible at the pinned commit: `ansible/roles/mariadb/tasks/{backup,config,register}.yml`,
