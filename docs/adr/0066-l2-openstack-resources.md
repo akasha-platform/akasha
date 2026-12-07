@@ -1,0 +1,133 @@
+---
+status: accepted
+date: 2026-12-07
+decision-makers: dhuy21
+---
+
+# L2: the OpenStack resources the Kubernetes cluster runs in
+
+## Context and Problem Statement
+
+P2 left an empty cloud: only Keystone's `admin` user and project, Nova's default quotas
+(10 instances, 20 vCPUs, 50 GiB of RAM per project), no network, image or flavor (the smoke
+tests delete theirs). P4 runs K3s on Nova: one server, two workers and a CI node, with the
+cluster's cloud provider (load balancers through Octavia) and Cinder's CSI driver (architecture
+overview §5). P3 creates what P4 needs, with OpenTofu, as layer L2 (ADR-0007,
+ADR-0032).
+
+Constraints:
+* Nova may place 5 239 MiB of guest RAM on each compute (ADR-0055), about **10.2 GiB** in all,
+  below the 10.5–12 GB first planned for the cluster (open question B1).
+* Each compute has 6 pinned vCPUs (ADR-0041), shown by Nova as 24 (allocation ratio 4.0), and
+  98 GiB of local disk for instances.
+* Cinder's LVM back end runs a thin pool of 114 GiB and lets volumes add up to 20 times it
+  (`max_over_subscription_ratio` 20.0, open question B19): a full pool fails every volume's
+  writes at once.
+* Only `admin` logs in to Horizon (open question C5).
+* K3s' default pod and service networks are `10.42.0.0/16` and `10.43.0.0/16`; the lab uses
+  `10.10.0.0/24`, `10.20.0.0/24`, `10.30.0.0/24` and `10.255.255.0/24`.
+
+## Decision Drivers
+
+* Least privilege: no software and no daily use with the cloud's `admin`.
+* Quotas that fail early and clearly, before Nova's "No valid host".
+* Nothing that can fill a storage pool silently.
+* One operating system to patch and understand across the lab.
+
+## Considered Options
+
+The owner chose among options on 2026-12-07, by topic:
+* **Projects**: one domain and one project · plus a sandbox project · the `admin` project.
+* **The owner's daily user**: a member of the project · a reader · keep `admin`.
+* **Credentials of software**: a service user and an application credential each · one shared
+  service user · created in P4.
+* **Quotas**: close to the real capacity · Nova's and Cinder's defaults.
+* **Network**: a shared external network, one project network and a router with SNAT.
+* **Image**: Debian 13 genericcloud · Ubuntu 24.04.
+* **Flavors**: created now, fitting about 10 GiB · decided in P4.
+* **Cinder (B19)**: thin with an over-subscription ratio of 1.0 and a quota · thick · as is.
+
+## Decision Outcome
+
+Chosen by the owner on 2026-12-07 (the first option of each topic above). P3 creates, in the
+stack `infra/opentofu/live/l2-openstack-resources` applied by the owner from the laptop until CI
+applies it (ADR-0032 Updates):
+
+* **Identity**
+  * Domain `akasha`, project `k8s`.
+  * The owner's user (in `akasha`), role `member` on `k8s`: Horizon day to day; `admin` stays
+    for the cloud's own administration (answers C5).
+  * Service users `k3s-cloud` (the cluster's cloud provider and CSI driver, P4) and `tofu-l3`
+    (the L3 stack, P4), each with the least roles their work needs on `k8s` and one application
+    credential. Where their secrets and the owner's password are kept (OpenBao) is decided in
+    step 3c.
+* **Quotas of `k8s`** (the flavors below fit them):
+
+  | Resource | Quota | Why |
+  |---|---|---|
+  | Instances | 6 | 4 planned, 2 spare for a rebuild |
+  | vCPUs | 12 | 4 × 2, room for a rebuild |
+  | RAM | 10 240 MiB | the four flavors; Nova can place 10 478 MiB |
+  | Volumes / snapshots | 10 / 10 | the cluster's persistent volumes |
+  | Volume GiB | 100 | below the 114 GiB thin pool |
+  | Floating IPs | 4 | the ingress' load balancer, spare |
+  | Load balancers | 3 | Octavia, OVN provider |
+  | Networks / routers | 2 / 1 | `k8s-net`, spare |
+
+* **Network**
+  * `ext`: external, shared, flat on `physnet1`, `10.20.0.0/24`, gateway `10.20.0.1` (the lab's
+    router), floating IPs `.100`–`.250`, no DHCP; owned by `admin`.
+  * `k8s-net`: the project's network, `192.168.10.0/24`, DHCP, DNS `10.20.0.1`, MTU 1500
+    (ADR-0054).
+  * `k8s-router`: from `k8s-net` to `ext`, SNAT on. Security groups belong to the VMs (L3, P4).
+  * Instances do not reach the APIs yet: the lab's router does not route `ext` to `mgmt`
+    (ADR-0065); P4 opens it when the cluster's cloud provider needs it.
+* **Image**: Debian 13 genericcloud, a dated build pinned with its SHA512 from Debian's
+  `SHA512SUMS`, as for the lab's VMs; shared with `k8s`.
+* **Flavors**, private to `k8s`:
+
+  | Flavor | vCPUs | RAM | Disk |
+  |---|---|---|---|
+  | `k3s.server` | 2 | 2 048 MiB | 20 GiB |
+  | `k3s.worker` | 2 | 3 072 MiB | 20 GiB |
+  | `k3s.ci` | 2 | 2 048 MiB | 30 GiB |
+
+  One server, two workers and one CI node take 10 240 MiB, below the RAM gate of ADR-0061. P4
+  measures and resizes them if needed (B1).
+* **Cinder (answers B19)**: the thin pool stays; `max_over_subscription_ratio = 1.0` (a Kolla
+  setting, `reconfigure -t cinder`), so the volumes never add up to more than the pool, and the
+  quota keeps 14 GiB free for the pool's metadata and snapshots. An alert on the pool's fill is
+  left to the monitoring work.
+
+### Consequences
+
+* Good, because the cluster and its software never hold the cloud's `admin`; each credential
+  can be revoked alone.
+* Good, because a request beyond the quotas fails at once with a quota error.
+* Good, because a volume can no longer be promised more space than the pool has.
+* Bad, because the flavors leave the cluster smaller than first planned (2 GiB for the server,
+  3 GiB per worker): P4 may need the cut-downs of B1.
+* Bad, because the shared external network and the flavors are global objects that the L2
+  stack applies as `admin`.
+* Bad, because changing `max_over_subscription_ratio` is a change of L1 (a Kolla reconfigure),
+  made inside P3.
+
+### Confirmation
+
+* `tofu plan` shows the resources above; a second plan after the apply shows no change.
+* As the owner's user: Horizon shows `k8s` and its quotas, and cannot see `admin`'s project.
+* As `tofu-l3`'s application credential: an instance of `k3s.server` boots on `k8s-net` from the
+  Debian image, gets a floating IP and answers SSH from the bastion; it is deleted afterwards.
+* A volume bigger than the quota is refused; Cinder's scheduler reports the pool with a ratio
+  of 1.0.
+
+## More Information
+
+* Nova quotas: https://docs.openstack.org/nova/latest/admin/quotas.html
+* Keystone application credentials:
+  https://docs.openstack.org/keystone/latest/user/application_credentials.html
+* Cinder over-subscription in thin provisioning:
+  https://docs.openstack.org/cinder/latest/admin/over-subscription.html
+* K3s networking defaults: https://docs.k3s.io/networking/basic-network-options
+* Related: ADR-0007, ADR-0032, ADR-0041, ADR-0054, ADR-0055, ADR-0061, ADR-0065;
+  open questions B1, B19, C5.

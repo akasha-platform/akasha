@@ -299,6 +299,16 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
 Domains, projects, users, application credentials, quotas, networks, images, flavors — all
 with OpenTofu (OpenTofu `openbao` key-provider acceptance test).
 
+Split by the owner on 2026-12-07: the content first, applied by hand from the laptop, CI after
+(ADR-0032 Updates):
+1. ⏳ 3a: the content of L2, decided topic by topic ([ADR-0066](adr/0066-l2-openstack-resources.md));
+   answers B19 and C5.
+2. 3b: the state's bucket and its encryption with OpenBao Transit (A7), the keys' backup (B13),
+   an off-AWS copy or not (B14).
+3. 3c: the stack `l2-openstack-resources`, Cinder's over-subscription ratio, the first apply and
+   its checks.
+4. 3d and later: CI applies L2 through the wrapper on the bastion (B12, B15, A25).
+
 ## P4 — L3 Kubernetes
 
 K3s (1 server + 2 workers + 1 CI node) on Nova with anti-affinity, OCCM, Cinder CSI,

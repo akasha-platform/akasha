@@ -72,3 +72,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0063](0063-kolla-sysctls-in-sysctl-d.md) | Kolla's host sysctls go to `/etc/sysctl.d/99-kolla.conf` | accepted |
 | [0064](0064-openbao-seal-heartbeat.md) | `core` sends a heartbeat of OpenBao's seal state to healthchecks.io | accepted |
 | [0065](0065-openstack-node-firewall.md) | Host firewall of the OpenStack nodes: the cluster trusts itself, the rest is filtered | accepted |
+| [0066](0066-l2-openstack-resources.md) | L2: the OpenStack resources the Kubernetes cluster runs in | accepted |
