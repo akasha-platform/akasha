@@ -371,10 +371,13 @@ Then back up the laptop (section "Back up"): the new private file is in `~/akash
    ssh -o LogLevel=error debian@10.10.0.11 'sudo docker inspect -f "{{.State.StartedAt}}" mariadb proxysql haproxy'
    ```
 
-   In a Kolla session on the bastion (runbook `openstack-deploy.md`):
+   In a Kolla session on the bastion (runbook `openstack-deploy.md`), as `akasha`, with `K`
+   defined in the same paste (a new shell does not have it):
 
    ```bash
-   K reconfigure -t mariadb > /run/akasha-kolla/reconfigure.log 2>&1; echo "reconfigure exit=$?"
+   cd ~/akasha/infra/kolla
+   K() { mise exec -- uv run --locked kolla-ansible "$@" --configdir . -i multinode </dev/null; }
+   type K >/dev/null && K reconfigure -t mariadb > /run/akasha-kolla/reconfigure.log 2>&1; echo "reconfigure exit=$?"
    grep -E "^(localhost|os-c)[^ ]* +: ok=" /run/akasha-kolla/reconfigure.log                       # failed=0
    grep "^RUNNING HANDLER" /run/akasha-kolla/reconfigure.log | sed 's/ \*.*//' | sort | uniq -c    # none ("Restart MariaDB …" would be one)
    awk '/^TASK \[/{t=$0} /^changed:/{print substr(t, 1, 110)}' /run/akasha-kolla/reconfigure.log | uniq   # the mariabackup files and the backup user
@@ -418,24 +421,43 @@ ssh debian@10.10.0.11 'systemctl list-timers akasha-mariadb-backup.timer --no-pa
 ### Restore test (outside the live database)
 
 From the laptop, with the session of `akasha-backup` (it may read `mariadb/`): restic streams
-the newest backup to `os-cmp01`, where a throwaway container of the same image extracts and
-prepares it. Nothing is written on the laptop, and `os-ctl01` is not touched.
+the newest backup to `os-cmp01`, where a throwaway container of the same MariaDB version
+extracts and prepares it. Nothing is written on the laptop, on S3 or on `os-ctl01`. As run in
+step 8b (2026-12-06):
+* `--no-lock`: restic otherwise writes a lock file under `mariadb/locks/` even to read, and
+  Object Lock keeps every version of it for 90 days. The repository is append-only and never
+  pruned, so reading without a lock is safe.
+* The newest backup by its epoch (`full-DD-MM-YYYY-<epoch>`, the key the backup script sorts on):
+  sorting by name would pick `full-31-12-…` over `full-01-01-…`.
+* The image by the tag of the live container, then the same `mariabackup --version` as on
+  `os-ctl01` or a stop: quay.io does not keep old digests, so the live image's digest may no
+  longer be pullable.
 
 ```bash
 # In a subshell: the session's repository and password stay those of `laptop`.
 ( export RESTIC_REPOSITORY="s3:https://s3.eu-west-3.amazonaws.com/$BACKUP_BUCKET/mariadb" \
     RESTIC_PASSWORD_COMMAND="sed -n 's/^mariadb_backup_restic_password: //p' $HOME/akasha-private/backup_mariadb.yml"
   set -euo pipefail
-  creds && restic snapshots --host os-ctl01 --latest 1 2>&1 | mb
-  p=$(restic ls latest --host os-ctl01 2> >(mb >&2) | grep '[.]xbs[.]gz$' | sort | tail -1)
-  img=$(ssh -o LogLevel=error debian@10.10.0.11 'sudo docker image inspect -f "{{index .RepoDigests 0}}" $(sudo docker inspect -f "{{.Image}}" mariadb)')
+  creds
+  p=$(restic --no-lock ls latest --host os-ctl01 2> >(mb >&2) | grep '[.]xbs[.]gz$' | sort -t- -k5,5n | tail -1)
+  echo "file: ${p#/var/lib/docker/volumes/mariadb_backup/_data/}"
+  img=$(ssh -o LogLevel=error debian@10.10.0.11 'sudo docker inspect -f "{{.Config.Image}}" mariadb')
+  echo "tag: $img"
+  live=$(ssh -o LogLevel=error debian@10.10.0.11 'sudo docker exec mariadb mariabackup --version 2>&1')
   # The image goes away from os-cmp01 even when a step fails.
   trap 'ssh -o LogLevel=error debian@10.10.0.21 "sudo docker rmi $img" >/dev/null' EXIT
   ssh -o LogLevel=error debian@10.10.0.21 "sudo docker pull -q $img"
-  creds && restic dump latest --host os-ctl01 "$p" 2> >(mb >&2) | ssh -o LogLevel=error debian@10.10.0.21 \
-    "sudo docker run --rm -i --network none --entrypoint bash $img -c 'set -eo pipefail; mkdir /tmp/r; gunzip | mbstream -x -C /tmp/r; mariabackup --prepare --use-memory=256M --target-dir /tmp/r > /tmp/prepare.log 2>&1; tail -1 /tmp/prepare.log; du -sh /tmp/r'" )
-# "… completed OK!", then the size of the prepared data directory; any failure exits non-zero
+  new=$(ssh -o LogLevel=error debian@10.10.0.21 "sudo docker run --rm --network none --entrypoint mariabackup $img --version 2>&1")
+  echo "os-ctl01: $live"; echo "pulled:   $new"
+  [ "$live" = "$new" ] || { echo "versions differ: stop"; exit 3; }
+  creds && restic --no-lock dump latest --host os-ctl01 "$p" 2> >(mb >&2) | ssh -o LogLevel=error debian@10.10.0.21 \
+    "sudo docker run --rm -i --network none --entrypoint bash $img -c 'set -eo pipefail; mkdir /tmp/r; gunzip | mbstream -x -C /tmp/r; mariabackup --prepare --use-memory=256M --target-dir /tmp/r > /tmp/prepare.log 2>&1; tail -1 /tmp/prepare.log; du -sh /tmp/r'" ); echo "restore test exit=$?"
+# the file, the tag, two identical version lines, "… completed OK!", the size of the prepared
+# directory, exit=0. "versions differ" (exit=3): the tag moved to a new MariaDB; restore with an
+# image of the live version instead.
 ```
+
+Step 8b's result: the same version on both sides, `completed OK!`, 108M prepared.
 
 A real restore follows Kolla's `doc/source/admin/mariadb-backup-and-restore.rst` ("Full"): the
 prepared directory replaces the content of the volume `mariadb` while MariaDB is stopped.

@@ -39,12 +39,17 @@ unset -f pw
 ssh debian@10.10.0.10
 ```
 
-On the bastion:
+On the bastion, `sudo -iu akasha` alone, then the rest once its prompt shows (lines pasted
+with it may run in the wrong shell):
 
 ```bash
 sudo -iu akasha
+```
+
+```bash
 cd ~/akasha/infra/kolla
-K() { mise exec -- uv run --locked kolla-ansible "$@" --configdir . -i multinode; }
+# </dev/null: otherwise kolla-ansible reads, and loses, the lines pasted after it.
+K() { mise exec -- uv run --locked kolla-ansible "$@" --configdir . -i multinode </dev/null; }
 O() { OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-internal \
         mise exec -- uv run --locked openstack "$@"; }
 # … the step's commands …
@@ -412,6 +417,35 @@ If the change touches instances, run the smoke test (section 5), then `clean`.
   Updates).
 * **Going back:** revert the commit on `main`, update the bastion's clone, and run
   `reconfigure` with the same tags. A file removed from `config/` falls back to Kolla's value.
+
+## 7. Horizon
+
+Horizon (step 8d, ADR-0061) answers on both VIPs over TLS: `https://10.10.0.101` from the
+laptop, through the tailnet; HTTP redirects to HTTPS. One uWSGI process on `os-ctl01`, sessions in
+memcached.
+
+* **The browser trusts the lab's root**, imported once as a website authority:
+  `infra/pki/akasha-root-ca.crt`, after checking its SHA-256 fingerprint
+  (`openssl x509 -in infra/pki/akasha-root-ca.crt -noout -fingerprint -sha256`, ADR-0047
+  Updates). The root's name constraints bound what it can vouch for. A browser that was told to
+  ignore the certificate warning before the import shows "Not secure" until it restarts.
+* **Login**: the domain `Default`, the user `admin`. Its password is `keystone_admin_password`
+  of a Kolla session, shown in the owner's terminal only and cleared right after:
+
+  ```bash
+  grep '^keystone_admin_password:' passwords.yml | cut -d' ' -f2
+  clear
+  ```
+
+  The session is not needed once logged in. Day-to-day users other than `admin` come with P3.
+* **What it shows**: no image, flavor or network until P3 creates them with OpenTofu; the smoke
+  test deletes its own. Each hypervisor shows about 2.2 GB of RAM used with no instance: that is
+  `reserved_host_memory_mb` (2304, ADR-0055), which Nova counts as used.
+* **Memory**: after a day of use the `horizon` container held about 380 MiB (184 MiB right
+  after the deploy) and `os-ctl01` kept about 1.5 GiB available (ADR-0061 Updates).
+* **Turning it off**: `enable_horizon: false` does not remove anything. Remove the container,
+  its systemd unit, `/etc/kolla/haproxy/services.d/horizon.cfg` and
+  `/etc/kolla/proxysql/{users,rules}/horizon.yaml` by hand, then restart HAProxy and ProxySQL.
 
 ## Failure modes
 
