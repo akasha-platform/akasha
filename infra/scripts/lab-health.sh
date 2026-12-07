@@ -33,6 +33,9 @@ containers() {   # a container is fine when Up, and healthy if it has a health c
   echo "containers=$(sudo docker ps -aq | wc -l)"
   echo "bad=$(sudo docker ps -a --format '{{.Names}} {{.Status}}' | grep -v -E '^[^ ]+ Up [^(]*( \(healthy\))?$' | cut -d' ' -f1 | paste -sd, -)"
 }
+firewall() {     # the nodes' host firewall (ADR-0065): its boot unit / the input chain's policy
+  echo "fw=$(systemctl is-active akasha-firewall.service)/$(sudo nft list chain inet akasha input 2>/dev/null | grep -o 'policy [a-z]*' | cut -d' ' -f2)"
+}
 backup() {       # backup <unit>: result of the last run / hours since the timer last fired
   local l s
   l=$(systemctl show -P LastTriggerUSec "$1.timer")
@@ -98,6 +101,7 @@ k=$(
   on debian@10.10.0.11 <<<"$COMMON"$'\n'"$(
     cat <<'EOF'
 containers
+firewall
 backup akasha-mariadb-backup
 echo "nonlocal=$(cat /proc/sys/net/ipv4/ip_nonlocal_bind)"
 echo "vips=$(ip -4 -o addr show mgmt | grep -c -E ' 10\.10\.0\.10[01]/32 ')"
@@ -114,6 +118,7 @@ EOF
 t "os-ctl01: system" "$(v system "$k")" eq "$(v system "$k")" running
 bad=$(v bad "$k")
 t "os-ctl01: containers" "$(v containers "$k") seen; not up or not healthy: ${bad:-none}" clean "$(v bad "$k")" "$(v containers "$k")"
+t "os-ctl01: firewall" "$(v fw "$k") (unit/policy, ADR-0065)" eq "$(v fw "$k")" active/drop
 t "os-ctl01: nonlocal bind (ADR-0063)" "$(v nonlocal "$k")" eq "$(v nonlocal "$k")" 1
 t "os-ctl01: VIPs on mgmt" "$(v vips "$k") of 2" eq "$(v vips "$k")" 2
 t "os-ctl01: listeners" "$(v listen "$k") of 5 (3306 on .100; 80 and 443 on both VIPs)" eq "$(v listen "$k")" 5
@@ -129,10 +134,12 @@ for e in os-cmp01:10.10.0.21 os-cmp02:10.10.0.22; do
   n=${e%%:*}
   m=$(on "debian@${e#*:}" <<<"$COMMON
 containers
+firewall
 echo \"brnf=\$(cat /proc/sys/net/bridge/bridge-nf-call-iptables 2>/dev/null)\"")
   t "$n: system" "$(v system "$m")" eq "$(v system "$m")" running
   bad=$(v bad "$m")
   t "$n: containers" "$(v containers "$m") seen; not up or not healthy: ${bad:-none}" clean "$(v bad "$m")" "$(v containers "$m")"
+  t "$n: firewall" "$(v fw "$m") (unit/policy, ADR-0065)" eq "$(v fw "$m")" active/drop
   t "$n: bridge netfilter" "bridge-nf-call-iptables=$(v brnf "$m")" eq "$(v brnf "$m")" 1
 done
 

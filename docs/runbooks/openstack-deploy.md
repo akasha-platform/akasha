@@ -208,9 +208,11 @@ Then, in the same session:
 ```bash
 O endpoint list -c "Service Name" -c Interface -c URL --sort-column "Service Name"   # internal https://api-int…, public https://api… (no admin endpoints)
 O compute service list; O network agent list; O volume service list               # all up
-(exec 3<>/dev/tcp/10.10.0.101/3306) 2>/dev/null && echo "3306 OPEN on .101 (wrong)" || echo "3306 closed on .101"
-openssl s_client -starttls mysql -connect api-int.akasha.internal:3306 -verify_return_error \
-  -CAfile /usr/local/share/ca-certificates/akasha-root-ca.crt </dev/null 2>/dev/null | grep -E "^subject=|Verify return code"
+# ProxySQL, from os-ctl01 itself: the nodes' firewall drops 3306 from the bastion (ADR-0065).
+# The lab's root there is Kolla's copy (kolla_copy_ca_into_containers).
+ssh -n debian@10.10.0.11 '(exec 3<>/dev/tcp/10.10.0.101/3306) 2>/dev/null && echo "3306 OPEN on .101 (wrong)" || echo "3306 closed on .101"
+  sudo openssl s_client -starttls mysql -connect api-int.akasha.internal:3306 -verify_return_error \
+    -CAfile /etc/kolla/proxysql/ca-certificates/akasha-root-ca.crt </dev/null 2>/dev/null | grep -E "^subject=|Verify return code"'
 ```
 
 From the laptop, which does not trust the lab's root (ADR-0047) and does not use the lab's DNS:
@@ -446,6 +448,57 @@ memcached.
 * **Turning it off**: `enable_horizon: false` does not remove anything. Remove the container,
   its systemd unit, `/etc/kolla/haproxy/services.d/horizon.cfg` and
   `/etc/kolla/proxysql/{users,rules}/horizon.yaml` by hand, then restart HAProxy and ProxySQL.
+
+## 8. Host firewall
+
+The nodes' firewall (ADR-0065), role `os_node_firewall` (tag `firewall`), loaded commit
+confirmed by `nft_commit` in its table scope: only `table inet akasha` is replaced, Docker's
+tables stay. The three nodes accept everything from one another (management addresses, Geneve on
+`tun`); the bastion and the tailnet get SSH and the API ports on the VIPs; the home node's
+Prometheus gets each node's exporters; the rest is dropped, a few lines per minute logged as
+`akasha drop input:`. ProxySQL (3306) no longer answers the bastion: section 4 checks it from
+`os-ctl01`.
+
+**One node at a time, the computes first**, never without `--limit`: a run of
+`openstack-nodes.yml` without tags reaches all three nodes in parallel. Before the first node:
+`infra/scripts/lab-health.sh` passes apart from the firewall lines, and the serial console of
+each node works (runbook `lab-vms.md`), the last way in if SSH is lost.
+
+```bash
+cd infra/ansible
+n=os-cmp02   # then os-cmp01, then os-ctl01
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags firewall --limit $n --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags firewall --limit $n -e "@$HOME/akasha-private/lab_vms.yml"   # again: changed=0
+cd ../..
+infra/scripts/lab-health.sh   # "<node>: firewall: active/drop" for the nodes done so far
+```
+
+The run confirms the rules once Ansible reconnects over SSH; otherwise a timer restores the
+previous ones after 180 seconds. That proves SSH only: after each node, check what SSH does not
+use, in a Kolla session on the bastion:
+
+```bash
+O compute service list -c Binary -c Host -c State -f value; O network agent list -c "Agent Type" -c Host -c Alive -f value
+O volume service list -c Binary -c Host -c State -f value          # all up / True
+for ip in 10.10.0.11 10.10.0.21 10.10.0.22; do ssh -n debian@$ip 'echo "$(hostname): $(sudo journalctl -k --since -15min --no-pager | grep -c "akasha drop input")"; sudo journalctl -k --since -15min --no-pager | grep "akasha drop input" | grep -o "SRC=[0-9.]* DST=[0-9.]*.*DPT=[0-9]*" | sed "s/ LEN.*PROTO=/ /; s/ SPT=[0-9]*//" | sort | uniq -c | head'; done
+ssh -n debian@10.10.0.11 'sudo docker exec openvswitch_vswitchd ovs-appctl bfd/show | grep -E "^----|Local Session State"'   # up towards each other chassis
+```
+
+A dropped source of the lab that should have been accepted (the three nodes, the bastion, the
+tailnet's `10.255.255.1` on an opened port) is a missing rule. After the three nodes, the smoke
+test of section 5, with a live migration between the computes, then the back ends must not
+answer the bastion or `core` while the APIs do:
+
+```bash
+for ip in 10.10.0.10 10.10.0.12; do ssh -o LogLevel=error debian@$ip 'for t in 10.10.0.11:3306 10.10.0.11:5672 10.10.0.11:6641 10.10.0.11:3260 10.10.0.21:16509; do
+  timeout 3 bash -c "exec 3<>/dev/tcp/${t%:*}/${t#*:}" 2>/dev/null && echo "$(hostname) -> $t OPEN (wrong)" || echo "$(hostname) -> $t closed"; done'; done
+ssh -o LogLevel=error debian@10.10.0.10 'curl -sS -o /dev/null -w "%{http_code}\n" https://api-int.akasha.internal:5000/'   # 300
+```
+
+**Rollback of one node**: on it, `sudo systemctl disable akasha-firewall.service; sudo nft
+delete table inet akasha`. Do not run the role again (`--tags firewall`, or the playbook without
+tags) before the cause is fixed: it loads the rules again. Without SSH, use the node's serial
+console (runbook `lab-vms.md`).
 
 ## Failure modes
 

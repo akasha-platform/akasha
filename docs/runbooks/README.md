@@ -87,7 +87,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   prepare the nodes (Docker pins, Cinder's volume group), bootstrap, pull and record digests,
   prechecks, a service added later (pull its tag only), deploy and its checks (Prometheus'
   targets, Octavia), smoke test with CirrOS and a load balancer, change a setting (`reconfigure`),
-  Horizon (browser trust, login, turning it off), failure modes
+  Horizon (browser trust, login, turning it off), the nodes' host firewall (one node at a time,
+  checks, rollback), failure modes
 * [home-node.md](home-node.md) — the home node (tagged laptop at home): before the first run,
   run the role (`-K`), what it sets, its firewall next to Tailscale's rules, SSH fails,
   Tailscale's rules missing, apt would purge more

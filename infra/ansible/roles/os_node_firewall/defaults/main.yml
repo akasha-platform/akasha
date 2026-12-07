@@ -1,0 +1,46 @@
+---
+# Host firewall of the OpenStack nodes (ADR-0065): the three nodes accept everything from one
+# another; every other source gets only what it needs; the rest is dropped. Only the table
+# inet akasha is replaced (role nft_commit, table scope): Docker keeps its own tables.
+
+# The nodes that trust one another: every host of this group, by its management address
+# (ansible_host).
+os_node_firewall_group: openstack_nodes
+# Geneve between the chassis, on the tunnel network only (BFD runs inside it).
+os_node_firewall_tunnel_interface: tun
+os_node_firewall_tunnel_network: 10.30.0.0/24
+os_node_firewall_geneve_port: 6081
+
+# SSH only from where the lab is administered, as on the other VMs (ADR-0039): the bastion and
+# the tailnet, which insa masquerades to its transit address (ADR-0008). That address is also
+# every process on insa. CIDR form: nft_commit checks Ansible's own connection against it.
+os_node_firewall_ssh_sources:
+  - 10.10.0.10/32
+  - 10.255.255.1/32
+# Ping from the management network and the tailnet.
+os_node_firewall_ping_sources:
+  - 10.10.0.0/24
+  - 10.255.255.1/32
+
+# The VIPs (HAProxy on the controllers) and the ports they serve to the bastion and the
+# tailnet: Horizon, Keystone, noVNC, Nova, Cinder, Placement, Glance, Neutron, Octavia.
+os_node_firewall_controllers: [os-ctl01]
+os_node_firewall_vips: [10.10.0.100, 10.10.0.101]
+os_node_firewall_api_sources:
+  - 10.10.0.10/32
+  - 10.255.255.1/32
+os_node_firewall_api_ports: [80, 443, 5000, 6080, 8774, 8776, 8780, 9292, 9696, 9876]
+
+# The home node's Prometheus (ADR-0059), seen as the tailnet's address: each node's exporters
+# (role home_monitoring, home_monitoring_lab_jobs), and the OpenStack exporter behind the
+# internal VIP on the controllers.
+os_node_firewall_monitoring_sources:
+  - 10.255.255.1/32
+os_node_firewall_exporter_ports: [9100, 18080, 1981]
+os_node_firewall_controller_exporter_ports: [9104, 9101, 15692, 9150, 6070, 9115]
+os_node_firewall_compute_exporter_ports: [9177]
+os_node_firewall_internal_vip: 10.10.0.100
+os_node_firewall_openstack_exporter_port: 9198
+
+# Logged drops per minute (the rest are only counted).
+os_node_firewall_log_rate: 5

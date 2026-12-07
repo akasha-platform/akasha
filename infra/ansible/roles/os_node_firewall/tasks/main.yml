@@ -1,0 +1,49 @@
+---
+# Host firewall of an OpenStack node (ADR-0065), loaded commit confirmed in the table scope of
+# the shared role nft_commit (ADR-0037, ADR-0058). Apply it to one node at a time (--limit).
+
+# The caller's template, as an absolute path for the shared role. Tagged `always`: ansible-core
+# checks nft_commit's arguments on every run, whatever tags are selected.
+- name: Point the shared role at the OpenStack nodes' rules
+  ansible.builtin.set_fact:
+    os_node_firewall_src: "{{ role_path }}/templates/nftables.conf.j2"
+  tags: [always]
+
+- name: Load this node's rules commit confirmed, next to Docker's tables
+  ansible.builtin.import_role:
+    name: nft_commit
+  vars:
+    nft_commit_src: "{{ os_node_firewall_src }}"
+    nft_commit_ssh_sources: "{{ os_node_firewall_ssh_sources }}"
+    nft_commit_scope: table
+
+# --- Checks ----------------------------------------------------------------------------------
+
+- name: Read the firewall
+  ansible.builtin.shell: |
+    set -o pipefail
+    u=akasha-firewall.service
+    echo "unit active=$(systemctl is-active $u) enabled=$(systemctl is-enabled $u)"
+    echo "rollback=$(systemctl is-active akasha-firewall-rollback.timer)"
+    cmp -s /etc/akasha/nftables.conf /etc/akasha/firewall.nft && echo file=confirmed
+    [ "$(nft -s list table inet akasha | sha256sum | cut -d' ' -f1)" = "$(cat /etc/akasha/nftables.loaded.sha256)" ] \
+      && echo loaded=confirmed
+    nft list table inet akasha | awk '$1 == "chain" { c = $2 } /policy/ { print "chain=" c " " $NF }'
+  args:
+    executable: /bin/bash
+  register: os_node_firewall_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check that the firewall is loaded, confirmed, and drops by default
+  ansible.builtin.assert:
+    that:
+      - "'unit active=active enabled=enabled' in os_node_firewall_state.stdout_lines"
+      - "'rollback=inactive' in os_node_firewall_state.stdout_lines"
+      - "'file=confirmed' in os_node_firewall_state.stdout_lines"
+      - "'loaded=confirmed' in os_node_firewall_state.stdout_lines"
+      - "'chain=input drop;' in os_node_firewall_state.stdout_lines"
+    fail_msg: "{{ os_node_firewall_state.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode
