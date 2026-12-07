@@ -85,6 +85,17 @@ Chosen by the owner on 2026-12-07: **A**, in a new role `openbao_heartbeat` run 
   closed port sends `/fail` (code `000`) and Discord gets "down"; the next scheduled run sends
   a ping and Discord gets "up".
 
+## Updates
+
+* 2026-12-07 (B22-4): **confirmed.**
+  * The role's dry run, then its run (`changed=5`, `failed=0`) and a second run (`changed=0`).
+    The timer runs every 5 minutes; the first runs reported `sys/health HTTP 200: ping sent`
+    and the check went "up".
+  * The alert path: one run against `127.0.0.1:1` reported `sys/health HTTP 000: fail sent`;
+    healthchecks.io turned the check "down" at once and Discord got "is DOWN", with
+    `sys/health HTTP 000` as the last ping's body. The next scheduled run sent `200` and Discord
+    got "is UP", 4 minutes 38 seconds later.
+
 ## More Information
 
 * OpenBao `sys/health`:
