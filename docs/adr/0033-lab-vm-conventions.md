@@ -156,3 +156,12 @@ libvirt-guests `ON_BOOT=ignore`); Debian cloud images index.
   emulator threads apart, guest CPU topology, a raw block device of the host
   ([ADR-0041](0041-openstack-node-vms.md)). Their MAC addresses follow the same rule, the
   fourth byte naming the network.
+* 2026-12-07 (P2 step 8e): **the boot policy stays manual**, by the owner's choice: no `akasha-*`
+  boot unit on `insa`, which reboots rarely and almost only when the owner reboots it. The manual
+  start becomes `infra/scripts/lab-start.sh`, run from the laptop: it refuses to start while
+  `linux2024` runs or while `insa` lacks the VMs' allocations plus 2 GiB
+  ([ADR-0061](0061-controller-memory-and-horizon.md)), starts the VMs in order, router first,
+  and tries a start again when systemd still holds a stale scope of the same domain number and
+  name (`UnitExists`). That happened in step 8c-2: with every VM stopped while `insa` kept running,
+  libvirtd, which exits when idle, numbered the domains from 1 again. `infra/scripts/lab-health.sh`
+  is the read-only health check that follows (runbook `host-reboot.md`).
