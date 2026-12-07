@@ -61,7 +61,8 @@ Lessons from the lab, for the commands of a runbook or a step:
 * [pki-root-ca.md](pki-root-ca.md) — offline root CA: files, check, use the key, make the root,
   lost passphrase or laptop, leaked key, constraint violations, expiry
 * [host-reboot.md](host-reboot.md) — reboot `insa` (only with the owner on site): record the
-  state, stop the lab, reboot, compare, start the lab router first, unseal, check
+  state, stop the lab, reboot, compare, start the lab router first (`lab-start.sh`), unseal,
+  check (`lab-health.sh`)
 * [host-oom-order.md](host-oom-order.md) — OOM order of the lab VMs: values, run, check,
   a restarted VM, a failing service, after an OOM kill, remove
 * [host-firewall.md](host-firewall.md) — lab firewall and NAT: run with the private campus
@@ -85,7 +86,7 @@ Lessons from the lab, for the commands of a runbook or a step:
   prepare the nodes (Docker pins, Cinder's volume group), bootstrap, pull and record digests,
   prechecks, a service added later (pull its tag only), deploy and its checks (Prometheus'
   targets, Octavia), smoke test with CirrOS and a load balancer, change a setting (`reconfigure`),
-  failure modes
+  Horizon (browser trust, login, turning it off), failure modes
 * [home-node.md](home-node.md) — the home node (tagged laptop at home): before the first run,
   run the role (`-K`), what it sets, its firewall next to Tailscale's rules, SSH fails,
   Tailscale's rules missing, apt would purge more
