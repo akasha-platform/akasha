@@ -41,10 +41,12 @@ for e in $VMS; do
     continue
   fi
   # After every domain has stopped, libvirtd (which exits when idle) numbers domains from 1
-  # again, and systemd may still hold the scope of an earlier domain with the same number and
-  # name: the start fails with UnitExists. Each attempt takes a new number (step 8c-2).
+  # again, and systemd keeps the dead scope of every earlier start (<number>-<name>) until insa
+  # reboots: a start whose number and name were used before fails with UnitExists. Each attempt
+  # takes the next number and leaves one more dead scope, so the attempts needed grow by about
+  # one per stop and start of the lab without a reboot of insa (step 8e).
   started=0
-  for try in 1 2 3; do
+  for try in $(seq 20); do
     if out=$(lv start "$n"); then
       started=1
       break
@@ -53,9 +55,9 @@ for e in $VMS; do
       *UnitExists*) echo "$n: attempt $try met a stale scope (UnitExists), trying again" ;;
       *) echo "$out"; break ;;
     esac
-    sleep 2
+    sleep 1
   done
-  [ "$started" = 1 ] || die "$n did not start"
+  [ "$started" = 1 ] || die "$n did not start (a reboot of insa clears the stale scopes)"
   for _ in $(seq 60); do
     "${S[@]}" "debian@$ip" true 2>/dev/null && break
     sleep 5
