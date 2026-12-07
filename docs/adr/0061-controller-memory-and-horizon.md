@@ -123,8 +123,20 @@ In step 8:
 * 2026-12-06 (P2 step 8d): Horizon on (`enable_horizon: true`), deployed with
   `kolla-ansible deploy -t horizon,loadbalancer`: `-t horizon` alone writes HAProxy's files
   but restarts nothing. HAProxy and ProxySQL restart once (ProxySQL gets a `horizon` user file,
-  although Horizon uses no database). The laptop reaches it in one Firefox profile
+  although Horizon uses no database). The laptop's browser trusts the lab's root
   ([ADR-0047](0047-openbao-tls-and-network-access.md) Updates).
+* 2026-12-07 (P2 step 8d): **Horizon passed its Confirmation.** Deployed at 08:13 UTC
+  (`failed=0`; keepalived did not restart, so the VIPs stayed); 30 containers healthy; 80 and
+  443 on both VIPs, 3306 on the internal one only; the login page over TLS from the bastion and
+  a login as `admin` from the laptop (Overview, Hypervisors, Network Agents, Load Balancers).
+  * Memory of `os-ctl01` from the home node's Prometheus, 08:15 to 19:42 UTC (664 samples):
+    `MemAvailable` 2 105 MiB at the start, **lowest 1 497 MiB** (17:06), flat between about
+    1 500 and 1 520 MiB from 12:30 on. `AnonPages` grew by 546 MiB, most of it in the first
+    hours: the `horizon` container went from 184 to about 383 MiB and stayed there.
+  * The nightly backup was not inside that window: the backup the night before, without
+    Horizon, took `MemAvailable` down by 157 MiB, so about 1 340 MiB would remain (ESTIMATED).
+    The owner closed the gate after 11.5 hours instead of 24 (2026-12-07); the alert at
+    1 GiB keeps watching.
 
 ## More Information
 

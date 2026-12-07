@@ -84,6 +84,15 @@ Chosen by the owner on 2026-12-06: **Kolla's own variable**, in
 * Step 8c-2: after the hard power-off, `os-ctl01` boots with `ip_nonlocal_bind=1`, HAProxy
   running, both VIPs held and ProxySQL listening on the internal VIP, without manual steps.
 
+## Updates
+
+* 2026-12-06 (P2 step 8c-2): **confirmed.** After the hard power-off of the six VMs,
+  `os-ctl01` booted with `ip_nonlocal_bind=1`; HAProxy, keepalived and ProxySQL ran with no
+  restart, both VIPs were held and ProxySQL listened on the internal VIP, without manual steps.
+  The computes kept `bridge-nf-call-iptables=1` (the kernel's default once `br_netfilter` is
+  loaded). The clean restart of step 8e (2026-12-07) showed the same through
+  `infra/scripts/lab-health.sh`.
+
 ## More Information
 
 * Kolla-Ansible at the pinned commit: `ansible/group_vars/all/common.yml` (`set_sysctl`,

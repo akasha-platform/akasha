@@ -273,7 +273,7 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
      * 7e-2: Horizon would take the controller below its floor. The owner chose to keep 2 GiB
        of `insa` free instead of 3 and to give the difference to `os-ctl01` (9 GiB), with
        Horizon on, applied in step 8 (ADR-0061).
-8. ⏳ Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
+8. ✅ 2026-12-07 Operations: cold boot (A1) and `mariadb-recovery`, boot order and health check,
    scheduled `mariadb-backup` copied off-site. `os-ctl01` gets 9 GiB and Horizon is turned on,
    at the controller's first cold start (ADR-0061).
    Split by the owner on 2026-12-05: 8a kolla-ansible bumped to the head of `stable/2026.1`
@@ -281,6 +281,18 @@ Split by the owner on 2026-11-27 into eight steps, one pull request each:
    boot of the six VMs (a clean shutdown with the new memory, then a `virsh destroy`), 8d
    Horizon, 8e a start script and a health check (the VMs are still started by hand,
    ADR-0033), 8f documentation.
+   * 8a ✅ 2026-12-05: kolla-ansible at `67b91cb` (ADR-0051 Updates);
+   * 8b ✅ 2026-12-06: daily `mariadb-backup` to S3 with restic, restore test passed (ADR-0062);
+   * 8c ✅ 2026-12-06: `os-ctl01` at 9 GiB; Kolla's sysctls in `/etc/sysctl.d` (ADR-0063); after
+     a `virsh destroy` of the six VMs Galera came back alone, no `mariadb-recovery` (A1 answered,
+     ADR-0004 Updates); the RAM gate of `insa` passed with every VM at its allocation
+     (ADR-0061 Updates);
+   * 8d ✅ 2026-12-07: Horizon on; `os-ctl01` kept about 1.5 GiB available (ADR-0061 Updates);
+   * 8e ✅ 2026-12-07: `infra/scripts/lab-start.sh` and `infra/scripts/lab-health.sh`, tested
+     with a clean stop and start of the lab; the boot stays manual (ADR-0033 Updates);
+   * 8f ✅ 2026-12-07: runbooks and ADRs brought in line with what ran.
+
+**P2 done on 2026-12-07.**
 
 ## P3 — L2 OpenStack resources
 

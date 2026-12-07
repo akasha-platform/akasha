@@ -222,12 +222,14 @@ Applied from PR #80.
 
 ## Updates
 
-* 2026-12-06 (P2 step 8d): **the laptop trusts the root in one Firefox profile only**, chosen by
-  the owner to use Horizon ([ADR-0061](0061-controller-memory-and-horizon.md)). A profile
-  `akasha` imports `infra/pki/akasha-root-ca.crt` as a website authority, after the owner
-  checked its SHA-256 fingerprint (`61:C1:73:BA:…:0A:C6`). The system trust store, the other
-  profiles and the CLI tools of the laptop still do not trust it. The root's name constraints
-  (`akasha.internal`, `cluster.local`, `10.0.0.0/8`, ADR-0044) bound what that profile accepts.
+* 2026-12-07 (P2 step 8d): **the laptop's browser trusts the root**, to use Horizon
+  ([ADR-0061](0061-controller-memory-and-horizon.md)). The plan of 2026-12-06 named a separate
+  Firefox profile; the owner uses Brave (snap) and imported `infra/pki/akasha-root-ca.crt` in
+  its main profile as a trusted certificate ("Installed by you"), after checking its SHA-256
+  fingerprint (`61:C1:73:BA:…:0A:C6`). Neither the system NSS database nor the snap's changed
+  (their files kept their dates), so the trust lives in Brave's own store: the system trust
+  store and the laptop's CLI tools still do not trust the root. Its name constraints
+  (`akasha.internal`, `cluster.local`, `10.0.0.0/8`, ADR-0044) bound what Brave accepts from it.
 
 ## More Information
 
