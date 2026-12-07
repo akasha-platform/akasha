@@ -165,3 +165,10 @@ libvirt-guests `ON_BOOT=ignore`); Debian cloud images index.
   name (`UnitExists`). That happened in step 8c-2: with every VM stopped while `insa` kept running,
   libvirtd, which exits when idle, numbered the domains from 1 again. `infra/scripts/lab-health.sh`
   is the read-only health check that follows (runbook `host-reboot.md`).
+* 2026-12-07 (P2 step 8e, test): after a clean shutdown of the six VMs, `lab-start.sh` started the
+  lab in 2 min 10 s and the health check passed. The router met `UnitExists` twice: systemd keeps
+  the dead scope of every start since `insa` booted (`machine-qemu-<number>-<name>.scope`,
+  `inactive dead`; 13 of them after this test), failed attempts included, so each stop and start
+  of the lab without a reboot of `insa` needs about one more attempt. The script tries up to 20
+  times; a reboot of `insa` clears the scopes. Removing them by hand would touch `insa`'s systemd,
+  which is not akasha's.
