@@ -181,3 +181,8 @@ day: no blocker; its findings shaped the proposed design above.
   state's bucket, an SSH tunnel to OpenBao's loopback listener for the Transit key, the APIs
   through the external VIP. The state's bucket and encryption are those of this ADR (step 3b),
   so CI takes over the same state. The content of L2: [ADR-0066](0066-l2-openstack-resources.md).
+* 2026-12-08 (P3 step 3b, owner's choices): [ADR-0067](0067-l2-state-bucket-encryption-and-credentials.md)
+  settles the bucket (`akasha-tfstate-ci-<random>`, the laptop through the policy
+  `akasha-ci-state` on `akasha-l0`), the Transit keys `tofu-l2` and `tofu-l3`, B13 (the Raft
+  snapshots, with a restore test; no exportable key) and B14 (an off-AWS copy after every
+  apply).

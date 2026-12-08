@@ -301,10 +301,16 @@ with OpenTofu (OpenTofu `openbao` key-provider acceptance test).
 
 Split by the owner on 2026-12-07: the content first, applied by hand from the laptop, CI after
 (ADR-0032 Updates):
-1. ⏳ 3a: the content of L2, decided topic by topic ([ADR-0066](adr/0066-l2-openstack-resources.md));
+1. ✅ 3a: the content of L2, decided topic by topic ([ADR-0066](adr/0066-l2-openstack-resources.md));
    answers B19 and C5.
-2. 3b: the state's bucket and its encryption with OpenBao Transit (A7), the keys' backup (B13),
-   an off-AWS copy or not (B14).
+2. ⏳ 3b: the state's bucket, its encryption with OpenBao Transit and the laptop's credentials
+   ([ADR-0067](adr/0067-l2-state-bucket-encryption-and-credentials.md); answers B13 and B14),
+   in three parts:
+   * 3b-1: the second bucket and the policy `akasha-ci-state` (runbook `aws-ci-state.md`);
+   * 3b-2: the Transit keys and the policy `tofu-l2-state` in the stack `openbao`, the test
+     of the key provider (A7) and the restore test of a snapshot (B13);
+   * 3b-3: the OpenStack user `tofu-l2` and its credential in OpenBao, the laptop's
+     `/etc/hosts` line.
 3. 3c: the stack `l2-openstack-resources`, Cinder's over-subscription ratio, the first apply and
    its checks.
 4. 3d and later: CI applies L2 through the wrapper on the bastion (B12, B15, A25).
