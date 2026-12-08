@@ -53,7 +53,8 @@ The owner chose among these on 2026-12-08:
 * **The laptop's OpenStack credential**: a dedicated user `tofu-l2` · the Kolla `admin`
   password read from OpenBao for each session.
 * **Who creates `tofu-l2`**: the bastion, the operator allowed to create one KV secret · the
-  laptop, with the Kolla `admin` password.
+  laptop, with the Kolla `admin` password. Changed by the owner the same day (Updates): the
+  bastion creates it and the laptop writes the secret.
 * **The laptop's AWS identity for the bucket**: a new policy on `akasha-l0` · a new IAM user.
 * **The token for Transit**: a child token with a narrow policy · the admin's token.
 * **Resolving `api.akasha.internal` on the laptop**: one `/etc/hosts` line · Tailscale split DNS
@@ -86,12 +87,13 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
     the first use of the bucket.
 * **3b-3, OpenStack and the laptop**:
   * the user `tofu-l2` in the `Default` domain, role `admin` on the `admin` project, with one
-    application credential, created on the bastion from the admin's `clouds.yaml`. Its
-    password is random, used once to create the credential and never stored; a lost credential
-    is replaced after the admin resets the password;
-  * the credential is written to `kv/openstack/tofu-l2`: the operator's policy gains `create`
-    (not `update`) on that path; the laptop reads it through the tunnel with the admin's
-    token, for the session only;
+    application credential without expiry, created on the bastion from the admin's
+    `clouds.yaml` (script `infra/scripts/tofu_l2_credential.py`). Its password is random,
+    used once to create the credential and never stored; a lost credential is replaced by
+    deleting the user and running the script again;
+  * the script prints the credential as one line of JSON, which the laptop writes to
+    `kv/openstack/tofu-l2` with the admin's token through the tunnel (`-cas=0`); the laptop
+    reads it the same way, for the session only. No policy changes;
   * one line in the laptop's `/etc/hosts`, `10.10.0.101 api.akasha.internal`, marked as
     akasha's; the CA is `infra/pki/akasha-root-ca.crt`.
 * **B14**: after every apply of L2 (and L3 while applied by hand), the raw encrypted object is
@@ -110,8 +112,8 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
   there and written again with the live key.
 * Bad, because `tofu-l2` holds the `admin` role: in Keystone, admin on one project is admin of
   the whole cloud. A separate user brings revocation and audit, not less privilege.
-* Bad, because the operator's policy grows by one path, and `akasha-l0` now reaches two
-  buckets: a stolen laptop session reaches both (still encrypted).
+* Bad, because `akasha-l0` now reaches two buckets: a stolen laptop session reaches both
+  (still encrypted).
 * Bad, because the `/etc/hosts` line is a manual step on each laptop.
 
 ### Confirmation
@@ -123,7 +125,7 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
   only the wrapped key and the ciphertext; without the token, a plan fails); the child token
   cannot use `tofu-l3` or read KV; the B13 restore test.
 * 3b-3: the laptop authenticates to Keystone with the credential over TLS verified by the
-  lab's root CA; the operator cannot overwrite `kv/openstack/tofu-l2`.
+  lab's root CA, as `tofu-l2` on the project `admin`; a second run of the script is refused.
 
 ## More Information
 
@@ -165,3 +167,11 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
     runs in the session of the stack `openbao`, which exports it. CI's wrapper (step 3d) must
     clear both variables as well.
   * The test's encrypted state is kept on the laptop for the restore test (step 3b-2b).
+* 2026-12-08 (step 3b-3, owner's choices): the bastion still creates `tofu-l2` and its
+  credential, but **the laptop writes the secret** to OpenBao, piped from the bastion's script
+  into `bao kv put` with the admin's token, instead of the operator writing it: the operator
+  would have needed a new way to log in on the bastion and a wider policy, and the Kolla
+  `admin` password stays on the bastion either way. The credential has **no expiry**, reviewed
+  at step 3d. An independent review of the script found that a second `openstack.connect()`
+  under `OS_CLOUD` keeps the admin's auth from `clouds.yaml`: the login as `tofu-l2` now reads
+  neither `clouds.yaml` nor the environment and checks the user it got.
