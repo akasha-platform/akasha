@@ -412,6 +412,16 @@ PY
 # os-cmp01 MEMORY_MB total 7543 reserved 2304 ratio 1.0, and the same for os-cmp02
 ```
 
+For Cinder's over-subscription ratio (`config/cinder/cinder-volume.conf`, ADR-0066), the tag
+is `cinder` and the file only reaches `cinder-volume` on `os-ctl01`. The scheduler sees the
+pool's new ratio after the volume service's next report (about a minute):
+
+```bash
+ssh debian@10.10.0.11 'sudo grep -H max_over_subscription_ratio /etc/kolla/cinder-volume/cinder.conf'   # 1.0
+O volume backend pool list --long -f json      # the pool's ratio 1.0 (and its thin provisioning)
+O volume service list -f value -c Binary -c Host -c State                 # cinder-volume … up
+```
+
 If the change touches instances, run the smoke test (section 5), then `clean`.
 
 * **Memory measured after a change:** a restarted container is smaller until the cloud has
