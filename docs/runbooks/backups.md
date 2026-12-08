@@ -292,8 +292,63 @@ export RESTIC_REPOSITORY="s3:https://s3.eu-west-3.amazonaws.com/$BACKUP_BUCKET/l
 
 Into a fresh OpenBao (a rebuilt `core`, or a throwaway one): initialise it, unseal it with its
 own new key, then `bao operator raft snapshot restore -force openbao.snap` with its root token.
-It then carries the original's seal: unseal it with two of the original shares. The original's
-tokens, PKI and AppRole come back with it (ADR-0049, tested in a container).
+It then carries the original's seal. **Restart its process**: until then it keeps its own seal
+settings and refuses the original's shares (`invalid key size 33`). Unseal it with two of the
+original shares. The original's tokens, PKI, AppRole and Transit keys come back with it
+(ADR-0049; on 2026-12-08 with a real snapshot, ADR-0067). The audit device comes back too: the
+target must be able to write `/srv/openbao/audit/audit.log` (the role makes that directory on a
+rebuilt `core`), or it stays standby (HTTP 429, `failed to setup audit table` in its log).
+
+#### Into a throwaway OpenBao on the laptop (a test, or to read one secret)
+
+Tested on 2026-12-08 (ADR-0067, B13; that run initialised and restored with the server on
+the host, and ran it in the container from the restart on, as here). The throwaway is a
+**full copy of OpenBao, unsealed**:
+loopback only, and deleted as soon as the test is done. In the shell of the restore above
+(`$t` holds the snapshot), with the pinned `bao` and `age`:
+
+```bash
+BAO=$(readlink -f "$(mise which bao)"); P=~/akasha-private/openbao; AGE=$(mise which age)
+unset BAO_TOKEN VAULT_TOKEN; export BAO_ADDR=http://127.0.0.1:8300
+mkdir -p "$t/raft"; mkdir -p -m 700 "$t/srv/audit"     # audit/ made beforehand, mode 0700
+cat > "$t/bao.hcl" <<EOF
+ui = false
+storage "raft" {
+  path    = "$t/raft"
+  node_id = "throwaway"
+}
+listener "tcp" {
+  address         = "127.0.0.1:8300"
+  cluster_address = "127.0.0.1:8301"
+  tls_disable     = true
+}
+api_addr     = "http://127.0.0.1:8300"
+cluster_addr = "https://127.0.0.1:8301"
+EOF
+# As the owner's user, in a container only so that /srv/openbao (the original's audit path)
+# is a directory of $t; --network host keeps the listener on the laptop's loopback.
+run() { docker run -d --name akasha-bao-restore --network host --user "$(id -u):$(id -g)" \
+  -v "$t:$t" -v "$BAO:/usr/local/bin/bao:ro" -v "$t/srv:/srv/openbao" \
+  debian:trixie bao server -config="$t/bao.hcl" >/dev/null; sleep 5; }
+unseal() { python3 -c 'import json,sys; print(json.dumps({"key": sys.stdin.readline().strip()}))' \
+  | curl -sS -X PUT --data-binary @- "$BAO_ADDR/v1/sys/unseal" \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin); print("sealed", d.get("sealed"), "progress", d.get("progress"), d.get("errors", ""))'; }
+own() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["unseal_keys_b64"][0] if sys.argv[2] == "key" else d["root_token"])' "$t/init.json" "$1"; }
+run
+(umask 077; bao operator init -key-shares=1 -key-threshold=1 -format=json > "$t/init.json")
+own key | unseal; sleep 3
+own token | { read -r k; BAO_TOKEN=$k bao operator raft snapshot restore -force "$t/var/lib/akasha-backup/openbao.snap"; }
+sleep 10; docker stop akasha-bao-restore >/dev/null; docker rm akasha-bao-restore >/dev/null; run   # the restart
+curl -sS "$BAO_ADDR/v1/sys/seal-status" | python3 -c 'import json,sys; d=json.load(sys.stdin); print("t", d["t"], "n", d["n"])'   # t 2 n 3
+"$AGE" -d -i $P/identity.age $P/share-1.age | unseal
+"$AGE" -d -i $P/identity.age $P/share-2.age | unseal                # sealed False
+sleep 5; curl -sS -o /dev/null -w 'health HTTP %{http_code}\n' "$BAO_ADDR/v1/sys/health"         # 200
+```
+
+The admin logs in there as on `core` (from 127.0.0.1, so the token's binding holds):
+`"$AGE" -d -i $P/identity.age $P/admin-password.age | bao login -method=userpass -token-only
+-no-store username=admin password=-`. Then delete everything:
+`docker rm -f akasha-bao-restore; rm -rf "$t"; unset BAO_ADDR`.
 
 ### Rotate the access key
 

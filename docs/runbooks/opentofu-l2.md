@@ -44,7 +44,8 @@ unset ADMIN L2_TOKEN BAO_ADDR; pkill -f -- '-L 127.0.0.1:8200:127.0.0.1:8200 deb
 ## The key provider against OpenBao 2.7 (open question A7, step 3b-2)
 
 A throwaway stack with a local state, outside the repository, in the session above. Its state
-is kept for the restore test of a snapshot (B13, step 3b-2b), then deleted.
+was kept for the restore test of a snapshot (B13, step 3b-2b, passed on 2026-12-08; runbook
+[backups.md](backups.md), "Restore OpenBao"), then deleted.
 
 ```bash
 D=~/akasha-a7-test; mkdir -p -m 700 "$D"

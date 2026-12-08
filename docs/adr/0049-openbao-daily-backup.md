@@ -179,3 +179,11 @@ Applied from PR #82.
 * Runbook: [backups.md](../runbooks/backups.md), section "core".
 * OpenBao AppRole and Raft snapshot APIs (v2.7.3 docs); restic 0.20.0.
 * ADR-0045 (the admin), ADR-0046 and ADR-0047 (the stack `openbao`), ADR-0048.
+
+## Updates
+* 2026-12-08 ([ADR-0067](0067-l2-state-bucket-encryption-and-credentials.md), B13): a real
+  snapshot was restored into a throwaway OpenBao on the laptop and unsealed with the original
+  shares; it brought back the Transit key that encrypts the L2 state. Two conditions found:
+  restart the target's process after `restore -force` (it keeps its own seal settings until
+  then), and let it write the original's audit path (`/srv/openbao/audit/`, made beforehand
+  with mode 0700), or it stays standby. Runbook `backups.md`, "Restore OpenBao".
