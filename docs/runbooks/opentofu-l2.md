@@ -201,3 +201,72 @@ OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-interna
 
 then, from the laptop with the admin's token,
 `BAO_TOKEN="$ADMIN" bao kv metadata delete kv/openstack/tofu-l2`, and this section again.
+
+## The stack `l2-openstack-resources` (step 3c)
+
+Design: [ADR-0066](../adr/0066-l2-openstack-resources.md). The domain `akasha` and the project
+`k8s`, three users without a password (`dhuy21`, `k3s-cloud`, `tofu-l3`) and their roles on
+`k8s`, the quotas, the networks `ext` and `k8s-net` with the router `k8s-router`, the Debian 13
+image shared with `k8s`, and three flavors private to `k8s`. Applied as `tofu-l2` (its
+application credential, "The credential of `tofu-l2`" above), with the state in the second
+bucket ([aws-ci-state.md](aws-ci-state.md)) encrypted by `tofu-l2` (the child token).
+
+### Every session
+
+In a new terminal (never one where the admin's token is exported):
+
+```bash
+cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)" && set -o pipefail
+aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # when the session has expired
+export AWS_PROFILE=akasha-l0 AWS_REGION=eu-west-3
+```
+
+then the block of "Every session" above (the tunnel, `$ADMIN`, `$L2_TOKEN`), then:
+
+```bash
+# The credential of tofu-l2 for this shell only: OpenStack's provider reads it from these two
+# variables. The values never reach the screen.
+eval "$(BAO_TOKEN="$ADMIN" bao kv get -format=json kv/openstack/tofu-l2 | python3 -c 'import json,shlex,sys; d=json.load(sys.stdin)["data"]["data"]; print("export OS_APPLICATION_CREDENTIAL_ID=" + shlex.quote(d["id"]) + " OS_APPLICATION_CREDENTIAL_SECRET=" + shlex.quote(d["secret"]))')"
+test -n "$OS_APPLICATION_CREDENTIAL_SECRET" && echo "credential ok"
+uv run --locked python infra/opentofu/scripts/fetch_image.py debian13   # the cached image, checked
+cd infra/opentofu/live/l2-openstack-resources
+BAO_TOKEN=$L2_TOKEN tofu init -input=false -backend-config="$HOME/akasha-private/l2.s3.tfbackend"   # once per checkout
+BAO_TOKEN=$L2_TOKEN tofu plan -input=false -out=l2.plan
+BAO_TOKEN=$L2_TOKEN tofu apply l2.plan
+```
+
+The plan file is encrypted too (`enforced`). The first apply uploads the image (342 MB) from
+the laptop through the tailnet.
+
+End of session: `unset OS_APPLICATION_CREDENTIAL_ID OS_APPLICATION_CREDENTIAL_SECRET`, then the
+end of the OpenBao session above.
+
+### Off-AWS copy after every apply (B14)
+
+```bash
+. ~/akasha-private/aws-ci-state.env
+aws s3 cp --only-show-errors "s3://$BUCKET/$KEY_L2" \
+  ~/akasha-private/backups/l2-terraform.tfstate.$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+Then back up `~/akasha-private` with restic (runbook [backups.md](backups.md)). The copy is
+encrypted by `tofu-l2`: it needs OpenBao (or a restored snapshot of it) to be read.
+
+### The daily user's password (once)
+
+The stack creates `dhuy21` without a password, so that none sits in the state. The owner sets
+it once on the bastion, in a Kolla session (runbook [openstack-deploy.md](openstack-deploy.md),
+the function `O`), typing it at the prompt:
+
+```bash
+O user set --domain akasha --password-prompt dhuy21
+```
+
+Horizon: domain `akasha`, user `dhuy21`. A forgotten password is set again the same way.
+
+### Provider supply chain
+
+`terraform-provider-openstack/openstack` 3.5.1 is signed: `tofu init` reports "signed, key ID
+4F80527A391BEFD2", the key the OpenTofu registry holds for the provider, and checks the
+`zh:` hashes of `.terraform.lock.hcl` against its signed `SHA256SUMS`. Re-lock at every version
+change (`tofu providers lock -platform=linux_amd64`), after the release cooldown (ADR-0022).

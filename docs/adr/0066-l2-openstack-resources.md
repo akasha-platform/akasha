@@ -131,3 +131,22 @@ applies it (ADR-0032 Updates):
 * K3s networking defaults: https://docs.k3s.io/networking/basic-network-options
 * Related: ADR-0007, ADR-0032, ADR-0041, ADR-0054, ADR-0055, ADR-0061, ADR-0065;
   open questions B1, B19, C5.
+
+## Updates
+* 2026-12-08 (P3 step 3c, owner's choices; [ADR-0067](0067-l2-state-bucket-encryption-and-credentials.md)
+  for the state and `tofu-l2`):
+  * **Roles on `k8s`**: `dhuy21` (the owner's daily user) and `k3s-cloud` get `member` and
+    `load-balancer_member`, `tofu-l3` gets `member`. Octavia asks for `load-balancer_member` to
+    read and write load balancers, and for `member` too under oslo.policy's new defaults
+    (Octavia's policy documentation, 2026.1); Kolla creates the `load-balancer_*` roles.
+  * **No password in the stack**: the users are created without one. The owner sets
+    `dhuy21`'s once from the bastion (`openstack user set --password-prompt`).
+  * **The application credentials of `k3s-cloud` and `tofu-l3` come in P4**, when their
+    consumers exist: Keystone lets a user create only its own credential, so the stack (as
+    `tofu-l2`) cannot; a script like `infra/scripts/tofu_l2_credential.py` creates each one
+    and writes it to OpenBao. The Confirmation's test VM therefore runs as `dhuy21`.
+  * **The image** is uploaded from the laptop's cache, the file pinned and checked for L0
+    (`images.json`, `scripts/fetch_image.py`), with the same SHA-512 precondition; it is
+    shared with `k8s` and accepted for it by the admin.
+  * The stack is `infra/opentofu/live/l2-openstack-resources`, provider
+    `terraform-provider-openstack/openstack` 3.5.1 (signed); runbook `opentofu-l2.md`.
