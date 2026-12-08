@@ -188,3 +188,13 @@ applies it (ADR-0032 Updates):
     owner chose to turn multi-domain on with a drop-down of `Default` and `akasha`
     (`globals.d/30-services.yml`, `reconfigure -t horizon`, ADR-0061 Updates); the Horizon part
     of the Confirmation follows it.
+* 2026-12-08 (step 3c-4 done, **the Confirmation holds**; P3 step 3c done): after
+  `reconfigure -t horizon` (only Horizon restarted; the rendered settings hold
+  `MULTIDOMAIN_SUPPORT` and `DOMAIN_DROPDOWN` True and the choices `Default` and `akasha`),
+  Horizon's login offers the domain drop-down. As `dhuy21` in `akasha` it opens `akasha • k8s`
+  with the quotas above (instances 0/6, vCPUs 0/12, RAM 10 GB, volumes 0/10, 100 GB, floating
+  IPs 0/4, networks 1/2, routers 1/1) and no Admin panel; `admin` still logs in through
+  `Default`; the lab's health checks all passed. Every point of the Confirmation is now met:
+  the second plan empty (3c-3), the daily user's view, a test VM with a floating IP and SSH
+  (as `dhuy21` instead of `tofu-l3`, whose credential comes in P4), a volume beyond the quota
+  refused, the pool's ratio 1.0 (3c-2).
