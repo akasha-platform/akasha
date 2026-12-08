@@ -8,6 +8,13 @@ enable_heat: false
 enable_fluentd: false
 # On once os-ctl01 has 9 GiB (ADR-0061, step 8d): one uWSGI process, sessions in memcached.
 enable_horizon: true
+# A domain field on Horizon's login (ADR-0066 Updates): the owner's daily user lives in the
+# domain akasha, the cloud's admin in Default. Kolla renders a drop-down when there are two
+# choices or more (OPENSTACK_KEYSTONE_DOMAIN_DROPDOWN); the first one is preselected.
+horizon_keystone_multidomain: true
+horizon_keystone_domain_choices:
+  Default: Default
+  akasha: akasha
 
 # Cinder with the LVM back end on os-ctl01 (group storage): the volume group cinder-volumes
 # on the raw disk lv_cinder, created by the role os_node_prep (playbook openstack-nodes.yml).
