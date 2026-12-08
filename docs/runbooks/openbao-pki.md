@@ -19,7 +19,7 @@ Extend the policy of `akasha-l0` to the new key (as `akasha-admin`, runbook `aws
 step 2 for the variables and `m`):
 
 ```bash
-aws login --profile akasha-admin --region eu-west-3
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'
 export AWS_PROFILE=akasha-admin AWS_REGION=eu-west-3; . ~/akasha-private/aws-l0-state.env
 m() { sed "s/$ACCOUNT/<account>/g; s/$BUCKET/<bucket>/g"; }
 w=$(umask 077; mktemp -d); K2=openbao/terraform.tfstate
@@ -54,7 +54,7 @@ uv run --locked python infra/opentofu/scripts/tofu_passphrase.py --verify openba
 
 ```bash
 cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)" && set -o pipefail
-aws login --profile akasha-l0 --region eu-west-3        # when the session has expired
+aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # when the session has expired
 export AWS_PROFILE=akasha-l0 AWS_REGION=eu-west-3
 # The tunnel, in the background: OpenBao's plain loopback listener, reached through SSH only.
 ssh -f -N -o ExitOnForwardFailure=yes -o BatchMode=yes -L 127.0.0.1:8200:127.0.0.1:8200 debian@10.10.0.12

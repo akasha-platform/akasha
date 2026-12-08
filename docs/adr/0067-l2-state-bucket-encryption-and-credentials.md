@@ -133,3 +133,16 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
   https://docs.openstack.org/keystone/latest/user/application_credentials.html
 * Related: ADR-0028, ADR-0031, ADR-0032, ADR-0049, ADR-0052, ADR-0053, ADR-0054, ADR-0066;
   open questions A7, B13, B14.
+
+## Updates
+
+* 2026-12-08 (step 3b-1 done, runbook [aws-ci-state.md](../runbooks/aws-ci-state.md)): as
+  `akasha-admin`, the bucket was created and read back (versioning enabled, the four Block
+  Public Access settings true, `BucketOwnerEnforced`, SSE-S3 with SSE-C blocked by AWS, the
+  TLS-only policy, the lifecycle rule); `akasha-l0` holds `akasha-l0-state`,
+  `SignInLocalDevelopmentAccess` and `akasha-ci-state`; the administrator was signed out and
+  no session stayed cached. As `akasha-l0`, before any state: deleting a version is denied, the
+  lock can be written and released, the empty `l2` and `l3` states read as not found, any other
+  key is denied. `~/akasha-private/l2.s3.tfbackend` (0600) exists and the laptop's restic
+  repository holds it. `aws login` prints the account ID: every runbook now passes it through
+  `sed`.

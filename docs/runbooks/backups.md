@@ -27,7 +27,7 @@ With those, any machine with restic restores `~/akasha-private` (section "Restor
 ## Once: bucket and IAM user (as `akasha-admin`)
 
 ```bash
-aws login --profile akasha-admin --region eu-west-3          # browser: akasha-admin + MFA
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # browser: akasha-admin + MFA
 export AWS_PROFILE=akasha-admin AWS_REGION=eu-west-3; . ~/akasha-private/aws-l0-state.env
 f=~/akasha-private/aws-backup.env
 [ -s "$f" ] || (umask 077; printf 'BACKUP_BUCKET=%s\n' "akasha-backup-$(openssl rand -hex 4)" > "$f")
@@ -127,7 +127,7 @@ uv run --locked python infra/opentofu/scripts/tofu_passphrase.py --service akash
 
 ```bash
 cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)" && set -o pipefail
-aws login --profile akasha-backup --region eu-west-3            # browser: akasha-backup + MFA
+aws login --profile akasha-backup --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # browser: akasha-backup + MFA
 . ~/akasha-private/aws-l0-state.env; . ~/akasha-private/aws-backup.env
 mb() { sed "s/$ACCOUNT/<account>/g; s/$BACKUP_BUCKET/<backup-bucket>/g; s/$BUCKET/<bucket>/g"; }
 # Temporary credentials of the session, for restic (never printed). `aws login` renews them
@@ -183,7 +183,7 @@ aws s3api get-object-retention --bucket "$BACKUP_BUCKET" --key "$k" --version-id
 aws s3api delete-object --bucket "$BACKUP_BUCKET" --key "$k" --version-id "$v" 2>&1 | mb          # AccessDenied (policy)
 aws s3api delete-object --bucket "$BACKUP_BUCKET" --key laptop/config 2>&1 | mb                   # AccessDenied (append-only)
 # Only if get-object-retention showed COMPLIANCE: the admin is refused too.
-aws login --profile akasha-admin --region eu-west-3
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'
 (unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
  aws s3api delete-object --profile akasha-admin --bucket "$BACKUP_BUCKET" --key "$k" --version-id "$v" 2>&1 | mb)  # AccessDenied (Object Lock)
 aws logout --profile akasha-admin
