@@ -311,8 +311,8 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
    * ✅ 3b-2a 2026-12-08: the Transit keys and the policy `tofu-l2-state` in the stack
      `openbao`, the test of the key provider (answers A7);
    * 3b-2b: the restore test of a snapshot (B13);
-   * 3b-3: the OpenStack user `tofu-l2` and its credential in OpenBao, the laptop's
-     `/etc/hosts` line.
+   * ✅ 3b-3 2026-12-08: the OpenStack user `tofu-l2` and its credential in OpenBao, the
+     laptop's `/etc/hosts` line.
 3. 3c: the stack `l2-openstack-resources`, Cinder's over-subscription ratio, the first apply and
    its checks.
 4. 3d and later: CI applies L2 through the wrapper on the bastion (B12, B15, A25).

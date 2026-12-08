@@ -175,3 +175,12 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
   at step 3d. An independent review of the script found that a second `openstack.connect()`
   under `OS_CLOUD` keeps the admin's auth from `clouds.yaml`: the login as `tofu-l2` now reads
   neither `clouds.yaml` nor the environment and checks the user it got.
+* 2026-12-08 (step 3b-3 done, runbook [opentofu-l2.md](../runbooks/opentofu-l2.md)): the
+  laptop's `/etc/hosts` line resolves `api.akasha.internal`, and Keystone's public endpoint
+  answers over TLS verified by the lab's root CA. In a Kolla session, after OpenBao's checks
+  (the admin may create the secret, which did not exist), the script created `tofu-l2`,
+  checked its role and created its credential; the laptop wrote it to `kv/openstack/tofu-l2`
+  (version 1, fields `id` and `secret`), never displayed. A login with the credential got HTTP
+  201 as `tofu-l2` on the project `admin`, with the roles `admin`, `manager`, `member` and
+  `reader`; a second run of the script was refused. The Kolla session was cleaned, the admin's
+  token revoked.
