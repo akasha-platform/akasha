@@ -10,7 +10,6 @@ item here.
 |---|---|---|---|
 | A4 | barman-cloud (CloudNativePG) and K3s `etcd-s3` uploads to versitygw | Inferred compatibility | P4–P5 |
 | A6 | cert-manager Vault issuer against OpenBao | Not documented by cert-manager | P5 |
-| A7 | OpenTofu `openbao` key provider against OpenBao 2.7 (Transit keys for the L2 and L3 states, ADR-0032) | Documented against Vault 1.14 | P3 |
 | A8 | External Secrets Operator Vault provider against OpenBao (JWT auth) | Tested upstream only with old versions | P5 |
 | A9 | Free page reporting end to end (K3s VM → compute → host) | Inferred only | P1/P4 |
 | A10 | KSM A/B: profit, ksmd CPU, Galera/RabbitMQ/etcd latency with KSM on vs off | No published nested benchmark | P7 |

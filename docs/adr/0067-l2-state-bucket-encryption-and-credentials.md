@@ -146,3 +146,22 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
   key is denied. `~/akasha-private/l2.s3.tfbackend` (0600) exists and the laptop's restic
   repository holds it. `aws login` prints the account ID: every runbook now passes it through
   `sed`.
+* 2026-12-08 (step 3b-2a done, answers open question A7; runbook
+  [opentofu-l2.md](../runbooks/opentofu-l2.md)):
+  * The stack `openbao` added the mount `transit`, the keys `tofu-l2` and `tofu-l3` and the
+    policy `tofu-l2-state` (4 added; the next plan was empty). Read back: both keys
+    `aes256-gcm96`, not exportable, no plaintext backup, not deletable, version 1. The Vault
+    provider 5.13.0 creates and reads Transit keys on OpenBao 2.7.3 without error. The
+    encrypted state of `openbao` was copied off AWS.
+  * OpenTofu 1.13.9's `openbao` key provider works against OpenBao 2.7.3, with a throwaway
+    local state and a child token holding `tofu-l2-state` only: apply, then a plan with no
+    change (the state decrypts); the stored state holds only `encrypted_data`,
+    `encryption_version`, `lineage`, `meta` (alias `tofu-l2`) and `serial`, without the
+    resource's clear text; without a token the plan stops (`Unable to fetch encryption key
+    data`). The child token is refused `tofu-l3`, the KV mount and the key's rotation.
+  * **The key provider falls back to `VAULT_TOKEN`** when `BAO_TOKEN` is missing (a plan with
+    the admin's token in `VAULT_TOKEN` only succeeded). The L2 session therefore unsets
+    `VAULT_TOKEN` and keeps the admin's token in an unexported variable; the L2 stack never
+    runs in the session of the stack `openbao`, which exports it. CI's wrapper (step 3d) must
+    clear both variables as well.
+  * The test's encrypted state is kept on the laptop for the restore test (step 3b-2b).

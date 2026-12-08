@@ -16,7 +16,7 @@ children. No token is ever on a command line or on the screen.
 
 ```bash
 cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)" && set -o pipefail
-unset VAULT_TOKEN BAO_TOKEN          # OpenTofu must never see the admin's token
+unset VAULT_TOKEN BAO_TOKEN          # OpenTofu falls back to VAULT_TOKEN: never the admin's
 # The tunnel, in the background: OpenBao's plain loopback listener, reached through SSH only.
 ssh -f -N -o ExitOnForwardFailure=yes -o BatchMode=yes -L 127.0.0.1:8200:127.0.0.1:8200 debian@10.10.0.12
 export BAO_ADDR=http://127.0.0.1:8200
@@ -82,23 +82,27 @@ python3 -c 'import json,sys; s=json.load(open(sys.argv[1])); print(sorted(s), so
 grep -q a7-marker "$D/terraform.tfstate" || echo "ok: no clear text in the state"
 BAO_TOKEN=$L2_TOKEN t plan -input=false -detailed-exitcode >/dev/null; echo "plan, child token: exit=$?"  # 0
 t plan -input=false >/dev/null 2>&1; echo "plan, no token: exit=$?"                                     # 1
-BAO_TOKEN=$L2_TOKEN bao write -f transit/datakey/plaintext/tofu-l3 2>&1 \
-  | grep -qE 'permission denied|403' && echo "ok: tofu-l3 denied"
-BAO_TOKEN=$L2_TOKEN bao kv list kv/kolla/passwords 2>&1 | grep -qE 'permission denied|403' && echo "ok: KV denied"
-BAO_TOKEN=$L2_TOKEN bao write -f transit/keys/tofu-l2/rotate 2>&1 \
-  | grep -qE 'permission denied|403' && echo "ok: rotation denied"
+# Capture first: with pipefail, a refused `bao` would fail the whole pipe and hide the result.
+for c in "write -f transit/datakey/plaintext/tofu-l3" "kv list kv/kolla/passwords" \
+  "write -f transit/keys/tofu-l2/rotate"; do
+  out=$(BAO_TOKEN=$L2_TOKEN bao $c 2>&1)
+  grep -qE 'permission denied|403' <<<"$out" && echo "ok: denied ($c)" || echo "NOT DENIED ($c)"
+done
 ```
 
 Expected: `ok: init`, `ok: apply`, the state's fields and the alias `tofu-l2`, `ok: no clear
 text in the state`, exit 0 with the child token and 1 without a token, then three `denied`.
 
-Then, once, whether the key provider falls back to `VAULT_TOKEN` when `BAO_TOKEN` is missing
-(the OpenBao client may read both): with the admin's token in `VAULT_TOKEN` only, for one
-command.
+Then, once, whether the key provider falls back to `VAULT_TOKEN` when `BAO_TOKEN` is missing:
+with the admin's token in `VAULT_TOKEN` only, for one command.
 
 ```bash
 VAULT_TOKEN=$ADMIN t plan -input=false >/dev/null 2>&1; echo "plan, VAULT_TOKEN only: exit=$?"
 ```
 
-Exit 0 means the fallback exists, and an exported `VAULT_TOKEN` would give OpenTofu the admin's
-token: the session above unsets it for that reason. Exit 1 means only `BAO_TOKEN` is read.
+Measured on 2026-12-08: exit 0. **The key provider uses `VAULT_TOKEN` when `BAO_TOKEN` is
+missing**: in a shell where the admin's token is exported (the session of
+[openbao-pki.md](openbao-pki.md)), OpenTofu would hold the admin's token. Never run the L2
+stack in that session: open this one, which unsets `VAULT_TOKEN` first. If the tunnel of the
+other session is still open, close it (`pkill -f -- '-L 127.0.0.1:8200'`) or reuse it and skip
+the `ssh -f` line.

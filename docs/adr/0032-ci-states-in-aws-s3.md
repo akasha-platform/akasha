@@ -186,3 +186,5 @@ day: no blocker; its findings shaped the proposed design above.
   `akasha-ci-state` on `akasha-l0`), the Transit keys `tofu-l2` and `tofu-l3`, B13 (the Raft
   snapshots, with a restore test; no exportable key) and B14 (an off-AWS copy after every
   apply).
+* 2026-12-08: open question A7 is answered: the `openbao` key provider works against OpenBao
+  2.7.3, and it falls back to `VAULT_TOKEN` (ADR-0067 Updates).
