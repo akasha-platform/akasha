@@ -33,7 +33,7 @@ paper means rebuilding the state by import (ADR-0031).
 
 ```bash
 cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)"
-aws login --profile akasha-l0 --region eu-west-3       # when the session has expired
+aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # when the session has expired
 export AWS_PROFILE=akasha-l0 AWS_REGION=eu-west-3
 export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"   # key allowed on the lab VMs
 cd infra/opentofu/live/l0-host

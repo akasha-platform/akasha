@@ -306,7 +306,8 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
 2. ⏳ 3b: the state's bucket, its encryption with OpenBao Transit and the laptop's credentials
    ([ADR-0067](adr/0067-l2-state-bucket-encryption-and-credentials.md); answers B13 and B14),
    in three parts:
-   * 3b-1: the second bucket and the policy `akasha-ci-state` (runbook `aws-ci-state.md`);
+   * ✅ 3b-1 2026-12-08: the second bucket and the policy `akasha-ci-state` (runbook
+     `aws-ci-state.md`);
    * 3b-2: the Transit keys and the policy `tofu-l2-state` in the stack `openbao`, the test
      of the key provider (A7) and the restore test of a snapshot (B13);
    * 3b-3: the OpenStack user `tofu-l2` and its credential in OpenBao, the laptop's

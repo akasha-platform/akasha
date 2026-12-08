@@ -32,7 +32,7 @@ through `m` (step 2), which masks them.
 ## 2. Shell, as `akasha-admin`: sign in and set the private variables
 
 ```bash
-aws login --profile akasha-admin --region eu-west-3          # browser: akasha-admin + MFA
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # browser: akasha-admin + MFA
 export AWS_PROFILE=akasha-admin AWS_REGION=eu-west-3
 
 mkdir -p -m 700 ~/akasha-private; f=~/akasha-private/aws-l0-state.env
@@ -131,7 +131,7 @@ ls ~/.aws/login/cache 2>/dev/null                            # no akasha-admin s
 The owner works from one laptop; repeat this on any machine added later.
 
 ```bash
-aws login --profile akasha-l0 --region eu-west-3             # browser: akasha-l0 + MFA
+aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # browser: akasha-l0 + MFA
 ```
 
 Partial backend configuration for OpenTofu, private (`~/akasha-private/l0.s3.tfbackend`, mode
@@ -174,7 +174,7 @@ This destroys the L0 state and its history. Only after the owner confirms, and a
 that an off-AWS copy of the latest encrypted state exists. As `akasha-admin`, in bash:
 
 ```bash
-aws login --profile akasha-admin --region eu-west-3; export AWS_PROFILE=akasha-admin
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'; export AWS_PROFILE=akasha-admin
 . ~/akasha-private/aws-l0-state.env; w=$(umask 077; mktemp -d)
 for k in Versions DeleteMarkers; do                           # up to 1000 per call: repeat
   aws s3api list-object-versions --bucket "$BUCKET" --output json \

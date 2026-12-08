@@ -20,7 +20,7 @@ through `m` (step 1), which masks them.
 ## 1. As `akasha-admin`: sign in and set the private variables
 
 ```bash
-aws login --profile akasha-admin --region eu-west-3          # browser: akasha-admin + MFA
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # browser: akasha-admin + MFA
 export AWS_PROFILE=akasha-admin AWS_REGION=eu-west-3
 
 f=~/akasha-private/aws-ci-state.env
@@ -121,7 +121,7 @@ an L2 state exists**, they could overwrite a real lock. IAM changes take a few s
 spread: if a check fails right after step 3, wait and retry.
 
 ```bash
-aws login --profile akasha-l0 --region eu-west-3             # if the session has expired
+aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # if the session has expired
 export AWS_PROFILE=akasha-l0 AWS_REGION=eu-west-3; . ~/akasha-private/aws-ci-state.env
 m() { sed "s/$ACCOUNT/<account>/g; s/$BUCKET/<bucket>/g"; }
 aws sts get-caller-identity --query Arn --output text | m    # …:user/akasha-l0
@@ -163,7 +163,7 @@ checking that an off-AWS copy of the latest encrypted states exists (when any ex
 `akasha-admin`, in bash:
 
 ```bash
-aws login --profile akasha-admin --region eu-west-3; export AWS_PROFILE=akasha-admin
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'; export AWS_PROFILE=akasha-admin
 . ~/akasha-private/aws-ci-state.env; w=$(umask 077; mktemp -d)
 for k in Versions DeleteMarkers; do                           # up to 1000 per call: repeat
   aws s3api list-object-versions --bucket "$BUCKET" --output json \
