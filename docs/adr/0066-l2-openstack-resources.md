@@ -148,5 +148,8 @@ applies it (ADR-0032 Updates):
   * **The image** is uploaded from the laptop's cache, the file pinned and checked for L0
     (`images.json`, `scripts/fetch_image.py`), with the same SHA-512 precondition; it is
     shared with `k8s` and accepted for it by the admin.
+  * **`ext` is external, not shared**: external is enough for a router's gateway and
+    floating IPs in any project; shared would also let a project plug a VM straight into
+    `ext`, past its router and security groups, which nothing needs.
   * The stack is `infra/opentofu/live/l2-openstack-resources`, provider
     `terraform-provider-openstack/openstack` 3.5.1 (signed); runbook `opentofu-l2.md`.

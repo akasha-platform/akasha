@@ -1,11 +1,12 @@
 # Networks (ADR-0066, ADR-0054). `ext` is the lab's external network: flat on physnet1 (the
 # nodes' `ext` NIC, br-ext on insa), the lab's router as gateway, floating IPs from .100 to
-# .250, no DHCP; it belongs to the admin project. The project's network sits behind a router
-# with SNAT. Security groups belong to the VMs (L3, P4).
+# .250, no DHCP; it belongs to the admin project. External, not shared: every project may use
+# it for a router's gateway and floating IPs, none may plug a VM into it. The project's network
+# sits behind a router with SNAT. Security groups belong to the VMs (L3, P4).
 resource "openstack_networking_network_v2" "ext" {
   name     = "ext"
   external = true
-  shared   = true
+  shared   = false
 
   segments {
     network_type     = "flat"
