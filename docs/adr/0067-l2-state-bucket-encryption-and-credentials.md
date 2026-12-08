@@ -184,3 +184,19 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
   201 as `tofu-l2` on the project `admin`, with the roles `admin`, `manager`, `member` and
   `reader`; a second run of the script was refused. The Kolla session was cleaned, the admin's
   token revoked.
+* 2026-12-08 (step 3b-2b done, **B13 confirmed**; runbook [backups.md](../runbooks/backups.md),
+  "Restore OpenBao"): a run of `akasha-openbao-backup` by hand after the keys' creation sent
+  snapshot `e0854e17` through the usual path (AppRole, restic, S3). On the laptop it was
+  restored into a throwaway OpenBao 2.7.3 (loopback only), unsealed with two of the original
+  shares; the key `tofu-l2` came back (`aes256-gcm96`, version 1), and a child token with
+  `tofu-l2-state` decrypted the A7 test state (a plan with no change). The throwaway, its
+  files and the test state were then deleted. Found on the way, now in the runbook:
+  * after `raft snapshot restore -force`, the throwaway sealed itself but kept its own seal
+    settings (1 share) until its process was restarted; after a restart it asked for the
+    original's 2 of 3 shares;
+  * the audit device is stored with the data: once unsealed, the restored OpenBao refuses to
+    become active (HTTP 429, "failed to setup audit table") until it can write
+    `/srv/openbao/audit/audit.log`, and it creates a missing directory with the file's mode
+    0600, which it then cannot enter. On the laptop the throwaway therefore ran in a container
+    as the owner's user, with a directory of the temporary tree, `audit/` made beforehand with
+    mode 0700, mounted at `/srv/openbao`.
