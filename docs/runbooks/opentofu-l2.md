@@ -106,3 +106,97 @@ missing**: in a shell where the admin's token is exported (the session of
 stack in that session: open this one, which unsets `VAULT_TOKEN` first. If the tunnel of the
 other session is still open, close it (`pkill -f -- '-L 127.0.0.1:8200'`) or reuse it and skip
 the `ssh -f` line.
+
+## The laptop resolves the APIs' name (once per laptop, step 3b-3)
+
+Keystone's catalog gives the public endpoints as `https://api.akasha.internal:<port>`; the
+router's DNS does not answer the tailnet (ADR-0067). One line, marked as akasha's:
+
+```bash
+grep -qF '# akasha (ADR-0067)' /etc/hosts \
+  || echo '10.10.0.101 api.akasha.internal  # akasha (ADR-0067)' | sudo tee -a /etc/hosts >/dev/null
+getent hosts api.akasha.internal                     # 10.10.0.101     api.akasha.internal
+```
+
+Undo: `sudo sed -i '/# akasha (ADR-0067)$/d' /etc/hosts`.
+
+## The credential of `tofu-l2` (once, step 3b-3)
+
+OpenTofu reaches OpenStack as the user `tofu-l2` (role `admin` on the project `admin`) with its
+application credential, never with the Kolla `admin` password (ADR-0066, ADR-0067). The script
+`infra/scripts/tofu_l2_credential.py` creates both on the bastion, with the admin's
+`clouds.yaml` of a Kolla session, and prints one line of JSON that the laptop writes straight
+into OpenBao with the admin's token: the secret is never on a screen or a disk, and the Kolla
+`admin` password never leaves the bastion. The credential has no expiry (reviewed when CI takes
+over, step 3d).
+
+From the laptop, at the repository's root. First the Kolla session on the bastion (runbook
+[bastion.md](bastion.md), "Every Kolla run"):
+
+```bash
+mise exec -- uv run --locked --quiet python infra/opentofu/scripts/tofu_passphrase.py --service akasha-openbao --plain operator \
+  | ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.10 'sudo -iu akasha akasha-kolla-passwords read'
+```
+
+Then the OpenBao session above ("Every session", which gives `$ADMIN`). Before creating
+anything, check that OpenBao will take the secret: a credential whose secret is lost after its
+creation cannot be read again.
+
+```bash
+BAO_TOKEN="$ADMIN" bao token capabilities kv/data/openstack/tofu-l2      # includes create
+BAO_TOKEN="$ADMIN" bao kv metadata get kv/openstack/tofu-l2 2>&1 | head -1  # No value found at …
+```
+
+Then create, and write with `-cas=0` (only if the secret does not exist yet):
+
+```bash
+B='sudo -iu akasha env OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-internal mise exec -C /home/akasha/akasha -- uv run --project /home/akasha/akasha --locked --group openstack --quiet python -P -'
+ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.10 "$B" < infra/scripts/tofu_l2_credential.py \
+  | BAO_TOKEN="$ADMIN" bao kv put -cas=0 -format=json kv/openstack/tofu-l2 - \
+  | python3 -c 'import json,sys; print("kv version", json.load(sys.stdin)["data"]["version"])'
+# created user tofu-l2 (<id>) in the Default domain
+# assigned role admin on project admin
+# created application credential tofu-l2, without expiry
+# kv version 1
+```
+
+A failure after the user's creation deletes the user (`ERROR: …; deleting user tofu-l2`):
+stdout stays empty, `bao` refuses the empty input (`Failed to parse K=V data: EOF`), the last
+`python3` prints a `JSONDecodeError`, and nothing is written. If the credential was created but
+`bao` failed (the token expired, the tunnel closed), its secret is lost: delete the user (below)
+and run again.
+
+Checks: the secret's fields, a login to Keystone's public endpoint with the credential (HTTP
+201; the token, in a response header, is not printed), and a second run refused:
+
+```bash
+BAO_TOKEN="$ADMIN" bao kv get -format=json kv/openstack/tofu-l2 \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]; print(sorted(d["data"]), "version", d["metadata"]["version"])'
+r=$(umask 077; mktemp)
+BAO_TOKEN="$ADMIN" bao kv get -format=json kv/openstack/tofu-l2 \
+  | python3 -c 'import json,sys; d=json.load(sys.stdin)["data"]["data"]; print(json.dumps({"auth": {"identity": {"methods": ["application_credential"], "application_credential": {"id": d["id"], "secret": d["secret"]}}}}))' \
+  | curl -sS --cacert infra/pki/akasha-root-ca.crt -H 'Content-Type: application/json' --data-binary @- \
+      -o "$r" -w 'HTTP %{http_code}\n' https://api.akasha.internal:5000/v3/auth/tokens
+python3 -c 'import json,sys; t=json.load(open(sys.argv[1]))["token"]; print(t["user"]["name"], t["project"]["name"], sorted(r["name"] for r in t["roles"]), t.get("expires_at"))' "$r"
+rm -f "$r"
+ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.10 "$B" < infra/scripts/tofu_l2_credential.py; echo "second run: exit=$?"
+```
+
+Expected: `['id', 'secret'] version 1`, `HTTP 201`,
+`tofu-l2 admin ['admin', 'manager', 'member', 'reader']` (Keystone's bootstrap makes `admin`
+imply `manager`, `manager` imply `member`, `member` imply `reader`) and the token's expiry, then
+`STOP: user tofu-l2 exists; …` and `second run: exit=1`.
+
+End: `ssh -o BatchMode=yes -o LogLevel=error debian@10.10.0.10 'sudo -iu akasha akasha-kolla-passwords clean'`,
+then the end of the OpenBao session above.
+
+Replace the credential (lost or leaked), in a Kolla session: on the bastion, as `akasha`,
+
+```bash
+cd ~/akasha/infra/kolla
+OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-internal \
+  mise exec -- uv run --locked openstack user delete --domain Default tofu-l2   # its credentials go with it
+```
+
+then, from the laptop with the admin's token,
+`BAO_TOKEN="$ADMIN" bao kv metadata delete kv/openstack/tofu-l2`, and this section again.
