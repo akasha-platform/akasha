@@ -188,3 +188,9 @@ day: no blocker; its findings shaped the proposed design above.
   apply).
 * 2026-12-08: open question A7 is answered: the `openbao` key provider works against OpenBao
   2.7.3, and it falls back to `VAULT_TOKEN` (ADR-0067 Updates).
+* 2026-12-08: **"Where CI runs `tofu`" is replaced by [ADR-0068](0068-ci-pull-based-tofu-agent.md)**:
+  a pull-based agent on a dedicated runner VM polls GitHub's API and reports through a GitHub
+  App; nothing from CI enters the lab. The bastion wrapper, its SSH authentication (B12), the
+  CI tag on the tailnet (B15), GitHub OIDC to AWS and OpenBao, and the plan with an OpenStack
+  reader credential are dropped. The states, their bucket and their encryption stay as
+  decided here and in ADR-0067.
