@@ -313,8 +313,12 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
    * ✅ 3b-2b 2026-12-08: the restore test of a snapshot (B13);
    * ✅ 3b-3 2026-12-08: the OpenStack user `tofu-l2` and its credential in OpenBao, the
      laptop's `/etc/hosts` line.
-3. 3c: the stack `l2-openstack-resources`, Cinder's over-subscription ratio, the first apply and
-   its checks.
+3. ⏳ 3c: the stack `l2-openstack-resources`, Cinder's over-subscription ratio, the first apply
+   and its checks, in four parts (ADR-0066 Updates):
+   * 3c-1: the stack's code, its lock file and runbook, without an apply;
+   * 3c-2: Cinder's `max_over_subscription_ratio = 1.0` (`reconfigure -t cinder`);
+   * 3c-3: the first apply from the laptop, the off-AWS copy, the daily user's password;
+   * 3c-4: the Confirmation of ADR-0066, its test VM as `dhuy21`.
 4. 3d and later: CI applies L2 through the wrapper on the bastion (B12, B15, A25).
 
 ## P4 — L3 Kubernetes
