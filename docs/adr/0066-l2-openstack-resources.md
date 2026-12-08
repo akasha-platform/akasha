@@ -160,3 +160,15 @@ applies it (ADR-0032 Updates):
   too, for a changed uWSGI file (a drift since Kolla's bump, step 8a). A minute later the
   scheduler saw the pool with the ratio 1.0, thin, 114 GB free; both Cinder services up; the
   lab's health checks all passed.
+* 2026-12-08 (step 3c-3 done, the first apply from the laptop; runbook `opentofu-l2.md`):
+  * The plan held the 28 resources expected. The apply created 27 of them, then stopped while
+    waiting for the image: Glance's public endpoint answered HTTP 503 once (`glance_api` did
+    not restart, no OOM, ctl01 had about 1.7 GiB available; the cause is not established,
+    INFERRED a health check of HAProxy timing out while Glance hashed the upload).
+  * The image was `active` in Glance with the pinned size, and the SHA-512 that Glance
+    computed itself (`os_hash_value`) equalled the pinned one: `tofu untaint` kept it instead
+    of uploading it again. The next apply added the image's access for `k8s` and recorded the
+    provider's local `image_cache_path`; the following plan showed no change.
+  * The state object holds only `encrypted_data`, `encryption_version`, `lineage`, `meta`
+    (`tofu-l2`) and `serial`; two off-AWS copies were made and the laptop backed up with
+    restic. The owner set `dhuy21`'s password from the bastion.
