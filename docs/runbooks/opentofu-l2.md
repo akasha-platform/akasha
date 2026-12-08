@@ -238,6 +238,21 @@ BAO_TOKEN=$L2_TOKEN tofu apply l2.plan
 The plan file is encrypted too (`enforced`). The first apply uploads the image (342 MB) from
 the laptop through the tailnet.
 
+**An image upload that ends in an error** (on 2026-12-08, an HTTP 503 from Glance while
+OpenTofu waited for the image) leaves the image tainted, and the next plan replaces it. First
+check what Glance holds: when the image is `active` and the SHA-512 Glance computed matches the
+pin, keep it with `BAO_TOKEN=$L2_TOKEN tofu untaint openstack_images_image_v2.debian13`
+instead of uploading 342 MB again. With a token of `tofu-l2` in a variable, never printed:
+
+```bash
+TOK=$(python3 -c 'import json,os; print(json.dumps({"auth": {"identity": {"methods": ["application_credential"], "application_credential": {"id": os.environ["OS_APPLICATION_CREDENTIAL_ID"], "secret": os.environ["OS_APPLICATION_CREDENTIAL_SECRET"]}}}}))' \
+  | curl -sS --cacert ../../../pki/akasha-root-ca.crt -H 'Content-Type: application/json' --data-binary @- -D - -o /dev/null https://api.akasha.internal:5000/v3/auth/tokens \
+  | awk 'tolower($1)=="x-subject-token:" {print $2}' | tr -d '\r')
+printf 'X-Auth-Token: %s\n' "$TOK" | curl -sS --cacert ../../../pki/akasha-root-ca.crt -H @- https://api.akasha.internal:9292/v2/images/<image-id> \
+  | python3 -c 'import json,sys; i=json.load(sys.stdin); pin=json.load(open("../l0-host/images.json"))["debian13"]; print(i["status"], i["size"] == pin["size"], i.get("os_hash_value") == pin["sha512"])'
+unset TOK                                     # active True True: untaint
+```
+
 End of session: `unset OS_APPLICATION_CREDENTIAL_ID OS_APPLICATION_CREDENTIAL_SECRET`, then the
 end of the OpenBao session above.
 

@@ -317,7 +317,8 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
    and its checks, in four parts (ADR-0066 Updates):
    * 3c-1: the stack's code, its lock file and runbook, without an apply;
    * ✅ 3c-2 2026-12-08: Cinder's `max_over_subscription_ratio = 1.0` (`reconfigure -t cinder`);
-   * 3c-3: the first apply from the laptop, the off-AWS copy, the daily user's password;
+   * ✅ 3c-3 2026-12-08: the first apply from the laptop, the off-AWS copy, the daily user's
+     password;
    * 3c-4: the Confirmation of ADR-0066, its test VM as `dhuy21`.
 4. 3d and later: CI applies L2 through the wrapper on the bastion (B12, B15, A25).
 
