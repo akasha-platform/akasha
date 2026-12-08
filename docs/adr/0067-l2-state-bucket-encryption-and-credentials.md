@@ -200,3 +200,8 @@ Chosen by the owner on 2026-12-08 (the first option of each topic above). Done i
     0600, which it then cannot enter. On the laptop the throwaway therefore ran in a container
     as the owner's user, with a directory of the temporary tree, `audit/` made beforehand with
     mode 0700, mounted at `/srv/openbao`.
+* 2026-12-08 ([ADR-0068](0068-ci-pull-based-tofu-agent.md)): CI's plans of pull requests run
+  without any OpenStack credential (`-refresh=false`); experiment 3d-1 showed that a `reader`
+  user can neither read L2's identity objects nor plan it correctly, so no read-only
+  `tofu-l2` exists. The runner VM's agent uses `tofu-l2`'s credential for the plans and
+  applies of `main` only.

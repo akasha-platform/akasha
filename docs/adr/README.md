@@ -74,3 +74,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0065](0065-openstack-node-firewall.md) | Host firewall of the OpenStack nodes: the cluster trusts itself, the rest is filtered | accepted |
 | [0066](0066-l2-openstack-resources.md) | L2: the OpenStack resources the Kubernetes cluster runs in | accepted |
 | [0067](0067-l2-state-bucket-encryption-and-credentials.md) | The L2 and L3 states: bucket, Transit encryption, and the credentials of the hand-applied L2 | accepted |
+| [0068](0068-ci-pull-based-tofu-agent.md) | CI runs OpenTofu through a pull-based agent on a runner VM | accepted |

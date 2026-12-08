@@ -48,3 +48,7 @@ public repositories": a fork PR can rewrite `runs-on`.
   ([ADR-0032](0032-ci-states-in-aws-s3.md)). L1 is merged into L0, which only the owner
   applies. How CI runs Ansible and Kolla through the bastion is decided when CI reaches them
   (P2–P3).
+* 2026-12-08: the infrastructure part is replaced by [ADR-0068](0068-ci-pull-based-tofu-agent.md):
+  no GitHub-hosted runner joins the tailnet and no bastion wrapper exists; an agent on a runner
+  VM in the lab polls GitHub's API, runs OpenTofu for L2 and L3, and reports through a GitHub
+  App. GitHub Actions keeps the static checks.

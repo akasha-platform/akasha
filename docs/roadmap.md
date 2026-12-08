@@ -321,7 +321,18 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
      password;
    * ✅ 3c-4: the Confirmation of ADR-0066, its test VM as `dhuy21`; Horizon's domain
      drop-down.
-4. 3d and later: CI applies L2 through the wrapper on the bastion (B12, B15, A25).
+4. ⏳ 3d: CI applies L2 through a pull-based agent on a runner VM
+   ([ADR-0068](adr/0068-ci-pull-based-tofu-agent.md), replacing the bastion wrapper of
+   ADR-0032), in steps each planned and validated on its own:
+   * ✅ 3d-1 2026-12-08: experiment, a `reader` credential cannot plan L2; a plan without
+     refresh needs no OpenStack credential;
+   * ✅ 3d-2 2026-12-08: ADR-0068;
+   * 3d-3: insa's memory gate and the VM `runner` (L0 stack), its firewall and openings;
+   * 3d-4: the runner's identities: AWS (state), OpenBao (AppRole), the GitHub App and its key
+     in Transit;
+   * 3d-5: the agent: polling, sandbox, provider mirror, plans of pull requests as checks;
+   * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
+   * 3d-7: the Confirmation of ADR-0068 and the runner's memory (A25).
 
 ## P4 — L3 Kubernetes
 
