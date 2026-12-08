@@ -12,6 +12,7 @@ tunnel to OpenBao's loopback listener on `core`. The state lives in the L0 bucke
 | Extensions the root gives the intermediate | `infra/pki/intermediate-ca.ext` | no |
 | Partial backend configuration | `~/akasha-private/openbao.s3.tfbackend` | private (bucket name) |
 | The intermediate's key | inside OpenBao only (`type = "internal"`) | yes, never exported |
+| Transit keys `tofu-l2`, `tofu-l3` of the L2/L3 states (`transit.tf`, ADR-0067) | inside OpenBao only (not exportable) | yes, never exported |
 
 ## Once: AWS policy, backend configuration, passphrase
 

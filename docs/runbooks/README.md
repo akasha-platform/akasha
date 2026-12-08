@@ -53,6 +53,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   safely, overlay MTU, NetworkManager taking a bridge
 * [aws-l0-state.md](aws-l0-state.md) — AWS bucket and IAM users for the L0 OpenTofu state:
   administrator user, bucket, least-privilege user, read-back, checks, roll back
+* [opentofu-l2.md](opentofu-l2.md) — OpenTofu L2: the session with a child token for the Transit
+  key `tofu-l2`, the key provider's test (A7)
 * [aws-ci-state.md](aws-ci-state.md) — AWS bucket for the L2 and L3 OpenTofu states: bucket,
   policy `akasha-ci-state` on `akasha-l0`, read-back, checks, partial backend, roll back
 * [backups.md](backups.md) — off-site backups: bucket and IAM user, restic password, session,
