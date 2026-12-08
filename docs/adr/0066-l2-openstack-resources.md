@@ -153,3 +153,10 @@ applies it (ADR-0032 Updates):
     `ext`, past its router and security groups, which nothing needs.
   * The stack is `infra/opentofu/live/l2-openstack-resources`, provider
     `terraform-provider-openstack/openstack` 3.5.1 (signed); runbook `opentofu-l2.md`.
+* 2026-12-08 (step 3c-2 done, B19 applied; PR #168): before, the pool `os-ctl01@lvm-1#lvm-1`
+  was thin, 114 GB, `max_over_subscription_ratio` 20.0, nothing provisioned, no volume.
+  `reconfigure -t cinder` (failed=0) rendered `max_over_subscription_ratio = 1.0` into
+  `cinder-volume`'s `cinder.conf` only and restarted `cinder_volume`; `cinder_api` restarted
+  too, for a changed uWSGI file (a drift since Kolla's bump, step 8a). A minute later the
+  scheduler saw the pool with the ratio 1.0, thin, 114 GB free; both Cinder services up; the
+  lab's health checks all passed.
