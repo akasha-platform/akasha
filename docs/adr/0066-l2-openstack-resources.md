@@ -172,3 +172,19 @@ applies it (ADR-0032 Updates):
   * The state object holds only `encrypted_data`, `encryption_version`, `lineage`, `meta`
     (`tofu-l2`) and `serial`; two off-AWS copies were made and the laptop backed up with
     restic. The owner set `dhuy21`'s password from the bastion.
+* 2026-12-08 (step 3c-4, the Confirmation; the CLI part as `dhuy21`, from the bastion with its
+  password, no admin credential):
+  * `dhuy21` logs in to `k8s` and sees only that project, the three `k3s.*` flavors, the
+    Debian image, the networks `ext` and `k8s-net`; the project's quotas read 6 instances, 12
+    vCPUs, 10 240 MiB, 10 volumes, 100 GiB, 2 networks, 1 router.
+  * A `k3s.server` VM from the Debian image on `k8s-net` (`192.168.10.4`) became ACTIVE, got a
+    floating IP of `ext` (`10.20.0.160`) and answered SSH from the bastion about 10 s later,
+    through a security group open to the bastion only: Debian 13, 2 vCPUs, 1 974 MiB, a 20 GB
+    root disk; through the router's SNAT it resolved `deb.debian.org` and fetched it over HTTPS
+    (200). A 101 GiB volume was refused (`VolumeSizeExceedsAvailableQuota`, quota 100G). All of
+    it was deleted (0 servers, floating IPs, volumes left).
+  * **Horizon could not log `dhuy21` in**: Kolla's `horizon_keystone_multidomain` is false by
+    default, so Horizon's login has no domain field and uses `Default` (missed in step 3a). The
+    owner chose to turn multi-domain on with a drop-down of `Default` and `akasha`
+    (`globals.d/30-services.yml`, `reconfigure -t horizon`, ADR-0061 Updates); the Horizon part
+    of the Confirmation follows it.

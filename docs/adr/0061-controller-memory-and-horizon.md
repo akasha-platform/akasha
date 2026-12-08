@@ -147,3 +147,7 @@ In step 8:
   (`horizon_wsgi_processes`, `horizon_wsgi_threads`), `ansible/roles/service-uwsgi-config`,
   `ansible/group_vars/all/horizon.yml`.
 * Related: ADR-0027, ADR-0030, ADR-0043, ADR-0054, ADR-0055, ADR-0057; open questions A1, B1.
+* 2026-12-08 ([ADR-0066](0066-l2-openstack-resources.md) Updates): Horizon's login gets a
+  domain drop-down (`horizon_keystone_multidomain: true`, choices `Default` and `akasha`), so
+  that the owner's daily user of the domain `akasha` can log in; the admin chooses `Default`,
+  the first choice.
