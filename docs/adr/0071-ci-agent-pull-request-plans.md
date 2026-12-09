@@ -115,3 +115,36 @@ check run shows a summary, not the plan; a stopped agent alerts on Discord.
 ## More Information
 
 Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
+
+## Updates
+
+* 2026-12-09 (P3 step 3d-5, before any code; owner's choice): **pull-request plans follow the
+  production model**, replacing "no OpenStack credential, `-refresh=false`" above and in
+  ADR-0068. Preparing step 3d-5b showed its cost: the L2 code would need copied role IDs and a
+  switch for pull requests, any lookup in the code would break, and no drift would show on a
+  pull request. Atlantis, Spacelift and HCP Terraform plan pull requests with real credentials
+  and protect them by who may trigger a run, short-lived per-run credentials and an apply on
+  `main` only (HashiCorp: the plan permission equals the write permission; AWS-style read-only
+  plan roles cannot be had on OpenStack, experiment 3d-1).
+  * **Plans are full** (`tofu plan` with refresh, still `-lock=false` for pull requests); the
+    L2 code keeps its data sources.
+  * **Triggers**: the owner's pull requests from this repository plan on each new head commit;
+    Renovate's plan only after the owner comments `/plan` on them; forks never.
+  * **Credentials per job**: the agent reads `tofu-l2`'s application credential (through a
+    `tofu-main` token it creates for itself), gets a Keystone token with it, and gives the job
+    only that token (`OS_TOKEN`, which the OpenStack provider 3.5.1 accepts), the `tofu-pr`
+    token for the state and the `runner-pr` AWS session; it revokes the Keystone token when
+    the job ends. The job never holds the application credential.
+  * **Keystone tokens are short and revocable**: Kolla-Ansible 2026.1 sets
+    `fernet_token_expiry: 86400` and `revoke_by_id = false` (VERIFIED in its
+    `group_vars/all/keystone.yml` and `keystone.conf.j2`), so a token leaked from a job would
+    last a day and could not be revoked. The owner chose both: tokens of one hour (Keystone's
+    own default) and revocation by ID (step 3d-5b, a change of L1 with its own plan).
+  * **The job's network** also reaches the OpenStack API VIP, on the APIs' ports only (not
+    Horizon, not noVNC); the nodes' firewall opens them to the runner (step 3d-5b).
+  * The job sets `HOME` itself: the L2 image's path uses `pathexpand("~")`.
+  * Residual risk: a pull request of the owner's account, if taken over, runs code holding an
+    admin token for at most an hour, from the lab; the same trade-off the platforms make.
+  * The steps become: 3d-5b Keystone tokens and the firewall opening; 3d-5c `tofu` and the
+    provider mirror; 3d-5d the agent's code and tests; 3d-5e deployment and the Confirmation
+    (a pull request's job holds no application credential and its token is revoked after it).
