@@ -84,6 +84,17 @@ repos:
         pass_filenames: false
         always_run: true
 
+      - id: agent-tests
+        name: CI agent's unit tests (Python 3.13, the runner's)
+        # The agent runs on the runner's system Python (Debian 13: 3.13), standard library only;
+        # uv fetches a checked CPython 3.13 for the tests, outside the project's 3.14 environment.
+        entry: >-
+          mise exec -- uv run --no-project --python 3.13 python -W error -W ignore::ResourceWarning
+          -m unittest discover -s infra/agent/tests -t infra/agent
+        language: system
+        files: ^infra/agent/
+        pass_filenames: false
+
       - id: tofu-fmt
         name: tofu fmt
         entry: mise exec -- tofu fmt -check -diff

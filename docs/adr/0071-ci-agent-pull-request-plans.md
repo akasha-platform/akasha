@@ -187,3 +187,16 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   configuration of L2 (root-only). The role's check, `tofu init -backend=false
   -lockfile=readonly` of the L2 stack as a dynamic user with no network at all, succeeded; a
   second run changed nothing.
+* 2026-12-09 (P3 step 3d-5d, the agent's code, `infra/agent/`): details fixed by the code.
+  * Renovate's approval is the owner's comment `/plan <sha>`, at least 7 hex digits of the pull
+    request's head commit, never edited: a new commit needs a new `/plan`, and no clock is
+    trusted.
+  * The job's secrets reach it through systemd's `LoadCredential` (files only the job's user
+    reads), never through the unit's environment, which any local user can read.
+  * The job reaches the runner's resolver stub (`127.0.0.53`, systemd-resolved, which forwards
+    to the router) instead of `10.10.0.1`: the DNS residual risk above is unchanged.
+  * The L2 stack's encryption takes OpenBao's address from `BAO_ADDR` (the laptop's tunnel or
+    the runner's `https://core.akasha.internal:8200`): `address` is removed from
+    `encryption.tf` (OpenTofu 1.13.9 reads `BAO_ADDR` when it is not set, `config.go`).
+  * A check run left "in progress" by a crash for more than 30 minutes is closed as timed out,
+    and the commit is planned again.
