@@ -102,7 +102,8 @@
 - name: Check the timer and that the check got a ping, not a /fail
   ansible.builtin.assert:
     that:
-      - host_memory_alert_run.stdout is match('^<6>MemAvailable [0-9]+ MiB .*: ping sent$')
+      # Quoted: the pattern's ": " would make YAML read a mapping instead of a string.
+      - "host_memory_alert_run.stdout is match('^<6>MemAvailable [0-9]+ MiB .*: ping sent$')"
       - "'timer=active enabled' in host_memory_alert_state.stdout_lines"
       - "'result=success' in host_memory_alert_state.stdout_lines"
     fail_msg: >-
