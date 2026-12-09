@@ -192,7 +192,8 @@ with "restart it by hand"), restart OpenBao and unseal it, run the role once mor
 ## Reach OpenBao over TLS
 
 `https://core.akasha.internal:8200` (or `https://10.10.0.12:8200`), TLS 1.3 only. The firewall
-of `core` accepts port 8200 from the bastion only (`host_vars/core.yml`). Not from the tailnet:
+of `core` accepts port 8200 from the bastion and the runner only (`host_vars/core.yml`,
+ADR-0070). Not from the tailnet:
 `10.255.255.1` is also every process of `insa`, and anyone reaching the userpass login can lock
 the admin out with wrong passwords (ADR-0047). The laptop uses SSH to `core` (loopback) or
 checks through the bastion, which trusts the root (role `lab_trust`):
@@ -308,7 +309,7 @@ grep "openbao_${v}_linux_amd64.deb$" checksums.txt               # the new SHA-2
 The same commit-confirmed loading as the router's (runbook `router.md`, "Firewall and
 forwarding"). Input accepts:
 * SSH from the bastion (`10.10.0.10`) and the tailnet (`10.255.255.1`) only;
-* OpenBao's TLS port 8200 from the bastion only (ADR-0047);
+* OpenBao's TLS port 8200 from the bastion and the runner only (ADR-0047, ADR-0070);
 * ping from `br-mgmt` and the tailnet;
 * nothing else.
 

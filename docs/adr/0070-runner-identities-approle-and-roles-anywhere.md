@@ -136,3 +136,37 @@ Chosen by the owner on 2026-12-09.
 Related: ADR-0046, ADR-0047, ADR-0049, ADR-0066, ADR-0067, ADR-0068, ADR-0069. Research of
 2026-12-09: the sources above, the OpenBao v2.7.3 source (AppRole, cert, token, audit), and
 the AWS SDK for Go v2's process credentials provider.
+
+## Updates
+
+* 2026-12-09 (P3 step 3d-4b, independent review of the code): limits of the design, kept:
+  * a job token cannot be cut short: it has no `default` policy, so it cannot revoke itself,
+    and the agent has no `revoke-accessor`; only revoking the agent's token (every job with
+    it) ends it before its TTL;
+  * the job tokens die with the agent's token, at its 24-hour maximum: the agent must log in
+    again before a `tofu-main` job when less than an hour is left (step 3d-5), or an apply
+    stops halfway with its lock in S3;
+  * the address binding trusts source addresses on `br-mgmt`: root on another VM there could
+    take `10.10.0.13` and use a leaked token (open question B23);
+  * OpenBao's lockout also covers AppRole, by role ID: whoever knows the role ID and reaches
+    port 8200 (the bastion, the runner) can lock the agent out for 15 minutes with wrong
+    secret IDs (a denial of service only).
+* 2026-12-09 (P3 step 3d-4b done, runbook [runner.md](../runbooks/runner.md)):
+  * the `openbao` stack added the policies `runner-agent` and `tofu-l2-openstack-read`, the
+    token roles `tofu-pr` and `tofu-main` and the AppRole `runner` (5 added; the next plan was
+    empty); `core`'s port 8200 accepts `10.10.0.13`: the runner reaches `sys/health` over TLS
+    (200), os-ctl01 still cannot connect, the bastion still can;
+  * the secret ID went to the runner wrapped and was unwrapped there; it is the role's only
+    secret ID;
+  * `akasha-runner-approle check` passed its 17 checks: the agent's token (policies `default`
+    and `runner-agent`, 1 hour, bound to `10.10.0.13`); `tofu-pr` (900 s, `tofu-l2-state`
+    only, decrypts with `tofu-l2`, cannot read the OpenStack credential) and `tofu-main` (3600
+    s, reads it, cannot use `tofu-l3` nor Kolla's passwords), both without `default` and not
+    renewable; the agent itself cannot decrypt, read the credential or create other tokens;
+    both job tokens die with the agent's token;
+  * read from the laptop by accessor: both job tokens bound to `10.10.0.13`, not renewable,
+    not orphans; revoking the agent's token removed them. Their `explicit_max_ttl` reads 0: the
+    role's maximum caps the TTL at creation and is not stored on the token (OpenBao
+    `token_store.go`);
+  * a second secret ID of the role, used from another address (the laptop through the
+    tunnel), was refused ("unauthorized by CIDR restrictions on the role"), then destroyed.

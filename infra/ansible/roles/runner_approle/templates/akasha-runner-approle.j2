@@ -1,0 +1,188 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""The CI agent's AppRole on the runner (ADR-0070, runbook runner.md).
+
+install [--replace]
+    Reads two lines on stdin: the AppRole's role ID, then a wrapping token that holds a new
+    secret ID (created on the laptop with a short wrap TTL). Unwraps it, logs in once to prove
+    the pair works from here, revokes that token, and writes the role ID, the secret ID and its
+    accessor to a root-only directory. Refuses to replace an existing secret ID without
+    --replace; then prints the old accessor, which the owner destroys.
+
+check [--keep]
+    Logs in with the stored pair and checks the identity: the agent's token (policies, TTL,
+    bound address), what the agent and each job token may and may not do, and that revoking
+    the agent's token revokes the job tokens. One PASS or FAIL line per check; exits 1 on any
+    FAIL. With --keep, prints the tokens' accessors and leaves the tokens alive instead, so that
+    the owner can read them from the laptop (bao token lookup -accessor) and revoke the agent's.
+
+No token, secret ID or wrapping token is ever printed; accessors are (they are not
+credentials). OpenBao's address is trusted through the lab's root CA in the system store.
+"""
+import json
+import os
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ADDRESS = "{{ runner_approle_address }}"
+DIRECTORY = "{{ runner_approle_dir }}"
+CONTEXT = ssl.create_default_context()
+
+
+def call(method, path, token=None, body=None):
+    """Return (HTTP status, decoded JSON or {}). Never raises on an HTTP error status."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["X-Vault-Token"] = token
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(f"{ADDRESS}/v1/{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=15, context=CONTEXT) as response:
+            raw = response.read()
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            return error.code, json.loads(raw) if raw else {}
+        except ValueError:
+            return error.code, {}
+    except urllib.error.URLError as error:
+        sys.exit(f"cannot reach OpenBao at {ADDRESS}: {error.reason}")
+
+
+def errors(body):
+    return "; ".join(body.get("errors", [])) or "no detail"
+
+
+def login(role_id, secret_id, accessor=None):
+    status, body = call("POST", "auth/approle/login", body={"role_id": role_id, "secret_id": secret_id})
+    if status != 200:
+        stray = f"; nothing stored: destroy secret ID accessor {accessor} (runbook runner.md)" if accessor else ""
+        sys.exit(f"login refused: HTTP {status}: {errors(body)}{stray}")
+    return body["auth"]
+
+
+def path(name):
+    return os.path.join(DIRECTORY, name)
+
+
+def write_private(name, value):
+    temporary = path(f".{name}.tmp")
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="ascii") as file:
+        file.write(f"{value}\n")
+    os.replace(temporary, path(name))
+
+
+def read_private(name):
+    with open(path(name), encoding="ascii") as file:
+        return file.read().strip()
+
+
+def install(replace):
+    old_accessor = None
+    if os.path.exists(path("secret-id")):
+        if not replace:
+            sys.exit("STOP: a secret ID is stored already; use --replace to rotate it")
+        old_accessor = read_private("secret-id-accessor") if os.path.exists(path("secret-id-accessor")) else "unknown"
+    lines = sys.stdin.read().split()
+    if len(lines) != 2:
+        sys.exit("expected two lines on stdin: the role ID, then the wrapping token")
+    role_id, wrapping_token = lines
+    status, body = call("POST", "sys/wrapping/unwrap", token=wrapping_token)
+    if status != 200:
+        sys.exit(f"unwrap refused: HTTP {status}: {errors(body)} (used or expired: create a new one)")
+    secret_id, accessor = body["data"]["secret_id"], body["data"]["secret_id_accessor"]
+    print(f"unwrapped; secret ID accessor: {accessor}")
+    auth = login(role_id, secret_id, accessor)
+    call("POST", "auth/token/revoke-self", token=auth["client_token"])
+    write_private("role-id", role_id)
+    write_private("secret-id", secret_id)
+    write_private("secret-id-accessor", accessor)
+    print(f"stored; login from here works, policies {sorted(auth['policies'])}")
+    if old_accessor:
+        print(f"old secret ID accessor, to destroy: {old_accessor}")
+
+
+def check(keep):
+    failures = 0
+
+    def verdict(ok, text):
+        nonlocal failures
+        failures += 0 if ok else 1
+        print(f"{'PASS' if ok else 'FAIL'} {text}")
+
+    auth = login(read_private("role-id"), read_private("secret-id"))
+    agent = auth["client_token"]
+    status, me = call("GET", "auth/token/lookup-self", token=agent)
+    data = me.get("data", {})
+    verdict(sorted(data.get("policies", [])) == ["default", "runner-agent"], f"agent policies: {data.get('policies')}")
+    verdict(0 < data.get("ttl", 0) <= 3600, f"agent token TTL: {data.get('ttl')} s (at most 3600)")
+    verdict(data.get("bound_cidrs") == ["10.10.0.13"], f"agent token bound to: {data.get('bound_cidrs')}")
+
+    jobs, accessors = {}, {}
+    for role, maximum, policies in (
+        ("tofu-pr", 900, ["tofu-l2-state"]),
+        ("tofu-main", 3600, ["tofu-l2-openstack-read", "tofu-l2-state"]),
+    ):
+        status, body = call("POST", f"auth/token/create/{role}", token=agent, body={})
+        child = body.get("auth") or {}
+        jobs[role] = child.get("client_token")
+        accessors[role] = child.get("accessor")
+        verdict(status == 200 and sorted(child.get("policies", [])) == policies,
+                f"{role}: created, policies {child.get('policies')} (expected {policies}, no default)")
+        verdict(0 < child.get("lease_duration", 0) <= maximum and child.get("renewable") is False,
+                f"{role}: {child.get('lease_duration')} s, renewable {child.get('renewable')} (at most {maximum}, not renewable)")
+
+    if None in jobs.values():  # without a job token, the checks below would pass on 403
+        call("POST", "auth/token/revoke-self", token=agent)
+        print(f"== {failures} check(s) failed; stopped before the permission checks")
+        return 1
+
+    # A bad ciphertext on an allowed path fails inside Transit (400, or 500 for an internal
+    # error); a path outside the token's policies is refused before (403).
+    decrypt = {"ciphertext": "vault:v1:AAAA"}
+    status, _ = call("POST", "transit/decrypt/tofu-l2", token=jobs["tofu-pr"], body=decrypt)
+    verdict(status in (400, 500), f"tofu-pr may decrypt with tofu-l2: HTTP {status} (400 or 500 = allowed, bad input)")
+    status, _ = call("GET", "kv/data/openstack/tofu-l2", token=jobs["tofu-pr"])
+    verdict(status == 403, f"tofu-pr cannot read tofu-l2's OpenStack credential: HTTP {status}")
+    status, _ = call("POST", "transit/decrypt/tofu-l3", token=jobs["tofu-main"], body=decrypt)
+    verdict(status == 403, f"tofu-main cannot use tofu-l3: HTTP {status}")
+    status, _ = call("GET", "kv/data/openstack/tofu-l2", token=jobs["tofu-main"])
+    verdict(status == 200, f"tofu-main can read tofu-l2's OpenStack credential: HTTP {status} (not printed)")
+    status, _ = call("GET", "kv/data/kolla/passwords/database_password", token=jobs["tofu-main"])
+    verdict(status == 403, f"tofu-main cannot read Kolla's passwords: HTTP {status}")
+    status, _ = call("GET", "kv/data/openstack/tofu-l2", token=agent)
+    verdict(status == 403, f"the agent itself cannot read the credential: HTTP {status}")
+    status, _ = call("POST", "transit/decrypt/tofu-l2", token=agent, body=decrypt)
+    verdict(status == 403, f"the agent itself cannot decrypt: HTTP {status}")
+    status, _ = call("POST", "auth/token/create", token=agent, body={})
+    verdict(status == 403, f"the agent cannot create tokens outside the two roles: HTTP {status}")
+
+    if keep:
+        print(f"kept: agent token accessor {auth['accessor']}")
+        for role in jobs:
+            print(f"kept: {role} token accessor {accessors[role]}")
+    else:
+        call("POST", "auth/token/revoke-self", token=agent)
+        time.sleep(1)
+        for role, token in jobs.items():
+            status, _ = call("POST", "transit/decrypt/tofu-l2", token=token, body=decrypt)
+            verdict(status == 403, f"{role} token revoked with the agent's: HTTP {status}")
+
+    print("== all checks passed" if failures == 0 else f"== {failures} check(s) failed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    command = sys.argv[1:2]
+    if command == ["install"]:
+        install("--replace" in sys.argv[2:])
+    elif command == ["check"]:
+        sys.exit(check("--keep" in sys.argv[2:]))
+    else:
+        sys.exit(__doc__)
