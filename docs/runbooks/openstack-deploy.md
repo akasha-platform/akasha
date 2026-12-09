@@ -464,7 +464,8 @@ memcached.
 The nodes' firewall (ADR-0065), role `os_node_firewall` (tag `firewall`), loaded commit
 confirmed by `nft_commit` in its table scope: only `table inet akasha` is replaced, Docker's
 tables stay. The three nodes accept everything from one another (management addresses, Geneve on
-`tun`); the bastion and the tailnet get SSH and the API ports on the VIPs; the home node's
+`tun`); the bastion and the tailnet get SSH and the API ports on the VIPs; the runner gets the six
+APIs' ports on the public VIP only (ADR-0071); the home node's
 Prometheus gets each node's exporters; the rest is dropped, a few lines per minute logged as
 `akasha drop input:`. ProxySQL (3306) no longer answers the bastion: section 4 checks it from
 `os-ctl01`.

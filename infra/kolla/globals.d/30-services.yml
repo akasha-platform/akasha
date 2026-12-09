@@ -4,9 +4,12 @@
 # 10-network.yml) stay on by default; ProxySQL and HAProxy follow MariaDB and the VIPs.
 
 # Keystone tokens of one hour, Keystone's own default (Kolla's is a day): a token given to a CI
-# job lives at most an hour (ADR-0071 Updates). Kolla derives the fernet keys' rotation (49 h)
-# and the number of active keys (3) from it and the expired-token window (2 days, unchanged).
+# job lives at most an hour (ADR-0071 Updates). The fernet keys' rotation stays Kolla's current
+# 72 h: derived from the new expiry it would be 49 h, which Kolla's cron generator (pinned
+# commit) schedules as 48 h, 48 h, 72 h and so rotates keys a little too early for the expired-
+# token window (2 days, unchanged). With 72 h the crontab is unchanged and 3 keys stay active.
 fernet_token_expiry: 3600
+fernet_key_rotation_interval: 259200
 
 # Off: memory on an 8 GB controller (ADR-0030); decided again after step 6's measurement.
 enable_heat: false
