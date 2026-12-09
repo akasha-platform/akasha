@@ -327,7 +327,12 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
    * ✅ 3d-1 2026-12-08: experiment, a `reader` credential cannot plan L2; a plan without
      refresh needs no OpenStack credential;
    * ✅ 3d-2 2026-12-08: ADR-0068;
-   * 3d-3: insa's memory gate and the VM `runner` (L0 stack), its firewall and openings;
+   * 3d-3: the VM `runner` and insa's memory
+     ([ADR-0069](adr/0069-runner-memory-and-insa-minimum.md)):
+     * ✅ 3d-3a 2026-12-09: ADR-0069, a 512 MiB runner and a minimum of 1.5 GiB;
+     * 3d-3b: the alert on insa's memory (timer, PSI, healthchecks);
+     * 3d-3c: the gate measured again, the VM `runner` (L0 stack), its playbook and the OOM
+       order; its openings come in 3d-4 (OpenBao) and 3d-6 (OpenStack APIs);
    * 3d-4: the runner's identities: AWS (state), OpenBao (AppRole), the GitHub App and its key
      in Transit;
    * 3d-5: the agent: polling, sandbox, provider mirror, plans of pull requests as checks;

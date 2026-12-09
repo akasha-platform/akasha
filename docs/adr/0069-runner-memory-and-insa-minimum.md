@@ -1,0 +1,109 @@
+---
+status: accepted
+date: 2026-12-09
+decision-makers: dhuy21
+---
+
+# insa's memory minimum becomes 1.5 GiB for a 512 MiB runner, with an alert on insa's memory
+
+## Context and Problem Statement
+
+ADR-0068 puts the CI agent on a dedicated VM `runner` of 1 GiB, created "once insa's memory
+allows it" (ADR-0030). Since 2026-12-04 at least 2 GiB of `insa` must stay free (ADR-0061); by
+plan 2093 MiB stay free. Where does the runner fit, and how large is it?
+
+Measured on 2026-12-08 and 2026-12-09 (read-only):
+* `insa`: MemTotal 31 839 MiB, MemAvailable 11 731 MiB. The QEMU processes' RSS: router 602,
+  `core` 709, bastion 765, os-ctl01 9 294, os-cmp01 3 169, os-cmp02 3 301 MiB. If the two
+  computes grow to their allocation (4 613 and 4 481 MiB more), **2 634 MiB stay free** (worst
+  case, one sample).
+* On the bastion, `tofu providers schema` with the OpenStack provider 3.5.1 loads the whole
+  provider: **75 MiB** peak RSS for `tofu` and the provider together, no swap-in. A real plan
+  also holds the state, the graph and the API responses: 100–200 MiB for L2 (INFERRED).
+* A small VM costs about 100 MiB more than its allocation: QEMU's overhead was 103 MiB for the
+  512 MiB router at ADR-0030's gate, and the router and `core` still show about 90 MiB. A
+  512 MiB runner would take about 610 MiB, leaving about **2 020 MiB**: below 2 GiB
+  (ESTIMATED). A 1 GiB runner would leave about 1 510 MiB.
+* The owner confirmed on 2026-12-09 that nobody uses `insa`'s desktop. The minimum's main
+  purpose (ADR-0030) was to absorb a desktop session, updates and `/tmp` on top of the
+  measured idle use.
+* Nothing alerts on `insa`'s memory today: the home node's rules watch only os-ctl01's
+  `MemAvailable` (`ControllerMemoryLow`), and `insa` runs no exporter, since akasha opens no
+  listening service there (ADR-0027). ADR-0016 had planned PSI alerts for the host.
+
+## Decision Drivers
+
+* The runner stays apart from the bastion and its Kolla and Ansible keys (ADR-0068).
+* A minimum the owner sets, checked by measurement before a VM is added (ADR-0030).
+* A thinner margin needs a signal: the owner must know when `insa` runs short.
+* akasha's VMs give way before the school's processes, and the cheapest VM goes first
+  (ADR-0043).
+
+## Considered Options
+
+* A 384 MiB runner with swap inside the guest; the minimum stays 2 GiB (about 2 150 MiB free).
+* A 512 MiB runner and a minimum of 1.5 GiB (about 2 020 MiB free, about 490 above it).
+* A 1 GiB runner and a minimum of 1 GiB (about 1 510 MiB free).
+* A 512 MiB runner and a smaller bastion (768 → 640 MiB): Kolla-Ansible's peaks there were
+  never measured.
+* The agent on the bastion: no memory, but next to the Kolla and Ansible keys.
+* A VPS: the state's credentials and the lab's credentials outside the lab, for no memory
+  problem the lab cannot solve.
+
+## Decision Outcome
+
+Chosen by the owner on 2026-12-09: **a 512 MiB runner and a minimum of 1.5 GiB**.
+
+* **The minimum** of ADR-0030 becomes **1.5 GiB** (1 536 MiB), checked the same way: by
+  measurement, each VM counted at its allocation plus its measured overhead.
+* **The runner**: 512 MiB, 1 vCPU on the E-cores, 20 GiB disk, on `br-mgmt` only at
+  `10.10.0.13`, with a 512 MiB swap file inside the guest. Each `tofu` job runs with a memory
+  limit (`MemoryMax`, ADR-0068's sandbox).
+* **An alert on insa's memory comes first.** Before the runner is created, a timer `akasha-*`
+  on `insa` reads `MemAvailable` and the memory pressure (PSI) and reports to healthchecks.io
+  (ADR-0064's path to Discord): a failure ping when memory falls below the minimum or the
+  pressure stays high, a success ping otherwise, so that a stopped timer alerts too. It opens
+  no port. Its thresholds and code are planned in their own step.
+* **The OOM order** (ADR-0043): the runner first, as the cheapest VM to lose.
+
+  | VM | runner | os-cmp02 | os-cmp01 | os-ctl01 | bastion | core | router |
+  |---|---|---|---|---|---|---|---|
+  | `oom_score_adj` | **1000** | **855** | **710** | **540** | 500 | 400 | 300 |
+
+  Each step must exceed the weight, at full allocation and in thousandths of RAM plus swap
+  (about 55.7 GiB), of the VM that should die later: about 137 for a compute and about 164
+  for os-ctl01 at 9 216 MiB (INFERRED from ADR-0043's 146 at 8 192 MiB). The steps are 145,
+  145, 170 and 40.
+* **The runner's firewall openings** come with the steps that use them: OpenBao on `core` with
+  the runner's identity (step 3d-4), the OpenStack API VIPs with the plans and applies of
+  `main` (step 3d-6). The router already lets `br-mgmt` reach the Internet.
+
+### Consequences
+
+* Good, because the runner keeps ADR-0068's isolation, and the measured peak of `tofu` with the
+  provider fits a 512 MiB guest several times.
+* Good, because `insa`'s memory gets an alert, which ADR-0016 had planned and nobody had built.
+* Good, because an OOM on `insa` kills the runner first: a job is rerun, a compute's
+  instances are not.
+* Bad, because a school session on `insa`'s desktop now has about 1.5 GiB less room before the
+  host swaps; the alert tells, it does not prevent.
+* Bad, because the figures are one sample: the gate is measured again before the runner is
+  created.
+* Bad, because a runner killed during an apply may leave the state's lock in S3
+  (`tofu force-unlock`) and a partly applied plan, which the next plan shows.
+* Bad, because the OOM steps are close to the weights (8 thousandths, about 450 MiB, above a
+  compute's): resizing a VM means checking them again.
+
+### Confirmation
+
+* Before the runner is created: the alert reports a success, then a failure when its
+  threshold is raised above `MemAvailable` for a test; the gate measured again leaves at least
+  1 536 MiB with the runner counted at 512 MiB plus 103 MiB of overhead. Otherwise the step
+  stops.
+* After: each QEMU process has its value, and their `oom_score` falls from the runner to
+  os-cmp02, os-cmp01, os-ctl01, the bastion, `core` and the router; the runner's RSS and
+  `insa`'s `MemAvailable` are measured with all VMs running (open question A25).
+
+## More Information
+
+Related: ADR-0016, ADR-0027, ADR-0030, ADR-0043, ADR-0061, ADR-0064, ADR-0068.
