@@ -43,3 +43,6 @@
     # Needs the private file too: -e "@$HOME/akasha-private/runner_aws.yml" (runbook aws-runner.md).
     - role: runner_aws
       tags: [aws]
+    # The App's key is imported into OpenBao by the owner (runbook github-app.md).
+    - role: runner_github
+      tags: [github]

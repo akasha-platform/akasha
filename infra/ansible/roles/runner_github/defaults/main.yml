@@ -1,0 +1,11 @@
+---
+# The CI agent's identity on GitHub (ADR-0068, ADR-0070): a check that the GitHub App's JWT,
+# signed by OpenBao Transit with the App's key, gets a narrow installation token for the
+# repository, and that the key cannot leave OpenBao. The App's IDs are in host_vars/runner.yml.
+
+runner_github_api: https://api.github.com
+# The Transit key holding the App's private key (imported by the owner, runbook github-app.md).
+runner_github_transit_key: github-app
+# OpenBao and the AppRole's files (role runner_approle).
+runner_github_openbao_address: https://core.akasha.internal:8200
+runner_github_approle_dir: /etc/akasha/runner-approle

@@ -189,3 +189,11 @@ ADR-0067.
   [ADR-0070](0070-runner-identities-approle-and-roles-anywhere.md): an OpenBao AppRole bound to
   the runner's address, with job tokens from two token roles (`tofu-pr`, `tofu-main`), and IAM
   Roles Anywhere with the lab's intermediate CA for the state's bucket.
+* 2026-12-09 (P3 step 3d-4d): the GitHub App is `akasha-ci-agent` (App ID 6134469), owned by
+  the organisation, installable on it only, installed on `akasha` only (installation
+  190882048), with metadata, contents and pull requests read, checks and issues write, no
+  event and its webhook off (read back through GitHub's API). Its private key is imported into
+  `transit/keys/github-app` (RSA 2048, not exportable, no plaintext backup, not deletable);
+  the agent's policy may only sign with it; the downloaded `.pem` is destroyed once the
+  runner's check passes (owner's choice: a lost key is replaced on GitHub, not restored).
+  Runbook [github-app.md](../runbooks/github-app.md).
