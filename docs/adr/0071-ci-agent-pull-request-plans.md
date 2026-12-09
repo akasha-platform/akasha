@@ -188,9 +188,10 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   -lockfile=readonly` of the L2 stack as a dynamic user with no network at all, succeeded; a
   second run changed nothing.
 * 2026-12-09 (P3 step 3d-5d, the agent's code, `infra/agent/`): details fixed by the code.
-  * Renovate's approval is the owner's comment `/plan <sha>`, at least 7 hex digits of the pull
-    request's head commit, never edited: a new commit needs a new `/plan`, and no clock is
-    trusted.
+  * Renovate's approval is the owner's comment `/plan <sha>`: the full 40 hex digits of the pull
+    request's head commit and nothing else, never edited, not posted through an app: a new commit
+    needs a new `/plan`, and no clock is trusted. A prefix is refused, as anyone can push a
+    commit whose short hash collides with the one the owner read.
   * The job's secrets reach it through systemd's `LoadCredential` (files only the job's user
     reads), never through the unit's environment, which any local user can read.
   * The job reaches the runner's resolver stub (`127.0.0.53`, systemd-resolved, which forwards
@@ -198,5 +199,69 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   * The L2 stack's encryption takes OpenBao's address from `BAO_ADDR` (the laptop's tunnel or
     the runner's `https://core.akasha.internal:8200`): `address` is removed from
     `encryption.tf` (OpenTofu 1.13.9 reads `BAO_ADDR` when it is not set, `config.go`).
-  * A check run left "in progress" by a crash for more than 30 minutes is closed as timed out,
-    and the commit is planned again.
+  * There is one agent and one job at a time: a check run still "in progress" was left by a
+    stop. At start the agent stops every `akasha-job-*` unit and deletes the jobs' secrets, work
+    and state directories; the run is closed as "Interrupted" when its commit is looked at, and
+    the commit is planned again.
+  * An independent review of the code (before deployment) found one blocker and eight should-fix
+    points; all are fixed in the same pull request, with unit tests:
+    * blocker: the job wrote its outputs in a directory the agent (root) then read; a pull
+      request's code could replace `plan.json` by a symbolic link to a root-only file (the
+      AppRole's secret ID) and have it published in the check run. The agent now opens outputs
+      with `O_NOFOLLOW`, regular files only, size-capped, and keeps plans by copying regular
+      files only; the step that failed is reported only as `init` or `plan`;
+    * a pull request may change provider versions in the lock file, never add a provider: the
+      agent's `tofu providers mirror` would otherwise fetch any provider a pull request names;
+    * the token that reads tofu-l2's application credential is a `tofu-main` child of one use
+      and 60 seconds; the CI's backend configuration (root-only on the runner) reaches the job
+      as a credential file, like the secrets;
+    * the job's `RuntimeMaxSec` must not exceed 780 seconds, so that it ends before its 900-second
+      credentials; the job cannot see the agent's private directories (`InaccessiblePaths`);
+    * one pull request's error never stops the others; an agent error (OpenBao, AWS, GitHub)
+      gives a failed check run "Agent error", retried after ten minutes;
+    * the agent refuses to start on Python older than 3.13.4 (the `tarfile` data filter's fixes).
+  * Accepted: the role and profile ARNs of Roles Anywhere appear in the runner's process list
+    while `aws_signing_helper` runs; they are identifiers, not secrets, and the signing key stays
+    in a root-only file.
+  * `runner_tofu`'s check runs `tofu init` under the job's hardening properties but its
+    credentials, state directory, allow-list and time limit, so that a property that breaks tofu
+    shows at that step and not at the first plan; and a unit denying every address must fail to
+    reach OpenBao with `EPERM`: `IPAddressDeny` fails open without the kernel's cgroup eBPF
+    (`systemd.resource-control(5)`).
+  * A second independent review, of the fixed code, found should-fix points, all fixed with
+    unit tests:
+    * the lock file is parsed strictly: every provider block must be in the form `tofu` writes,
+      at `registry.opentofu.org`, and the word "provider" may appear nowhere else (an indented
+      block, a comment before it, an identifier label are refused); the agent mirrors from its
+      own `versions.tf` generated from those providers, not the pull request's, and refuses a
+      mirror that gained a provider. This rule protects the agent's root process, which fetches
+      providers outside the sandbox; inside the job, a pull request's code can run programs
+      anyway (providers, the encryption's `external` key provider): the sandbox is the boundary;
+    * the Keystone token is revoked as soon as the job ends, before anything is published;
+    * a failed check run "Agent error" carries no detail (an error's text can hold the ARNs,
+      hence the AWS account ID): the details stay in the journal;
+    * a malformed `plan.json` (not an object, nested too deep) is the plan's failure, not an
+      agent error that would plan the commit again every ten minutes;
+    * caps: the tarball (50 MiB downloaded, 200 MiB and 20,000 files unpacked), the job
+      (`TasksMax=512`, `LimitFSIZE=256M`), the plans kept (the known outputs only, without
+      `plan.json` and its values in clear); an output with more than one hard link is refused;
+    * the job cannot see `/run/dbus`; HTTP redirects are followed over HTTPS only, and the
+      `Authorization` header never leaves its host; the journal's lines cannot be split by a
+      file name of the pull request.
+  * Accepted: the job's `tofu-pr` OpenBao token is not revoked after the job (a token without
+    `default` cannot revoke itself, ADR-0070); it is bound to the runner's address and lasts 15
+    minutes. A job may fill the runner's disk within its 13 minutes: no disk quota is set per
+    unit; `LimitFSIZE` caps each file.
+  * Accepted by the owner, from the second review:
+    * the owner's pull requests are planned by their author only, not by the authors of their
+      commits: Renovate's app can write to every branch but `main` (ADR-0024), so a compromised
+      Renovate could push a commit to one of the owner's branches and have it planned without
+      `/plan`. Atlantis, HCP Terraform and Spacelift likewise trust whoever can push; checking
+      that every commit is signed by the owner, or a ruleset keeping Renovate to `renovate/**`,
+      can be added later (step 3d-6 handles the rulesets);
+    * a job allowed to plan can still send data out: to any S3 bucket of the region (the
+      allow-list holds S3's ranges, not one bucket) and through the resource addresses of the
+      public check run. The boundary is the policy: only the owner's code, or Renovate's after
+      the owner read it and wrote `/plan`; the sandbox is a second layer. An egress proxy that
+      allows the bucket's host name only is the stricter practice, not taken for the runner's
+      512 MiB.

@@ -46,7 +46,7 @@ class Decide(unittest.TestCase):
         self.assertEqual(decide(pull(author=RENOVATE)), (False, policy.WAITING))
 
     def test_renovate_with_owner_plan(self):
-        for body in (f"/plan {SHA}", f"/plan {SHA[:7]}", f"  /plan {SHA[:12]}\n"):
+        for body in (f"/plan {SHA}", f"  /plan {SHA}\n"):
             self.assertTrue(decide(pull(author=RENOVATE), comments=[comment(body)])[0], body)
 
     def test_renovate_plan_refused(self):
@@ -54,8 +54,10 @@ class Decide(unittest.TestCase):
             "another user's": comment(f"/plan {SHA}", author=OTHER),
             "Renovate's own": comment(f"/plan {SHA}", author=RENOVATE),
             "edited": comment(f"/plan {SHA}", edited=True),
-            "older commit": comment("/plan fedcba9"),
-            "too short": comment(f"/plan {SHA[:6]}"),
+            "older commit": comment("/plan " + "f" * 40),
+            "short prefix": comment(f"/plan {SHA[:7]}"),
+            "longer than the SHA": comment(f"/plan {SHA}0"),
+            "through an app": {**comment(f"/plan {SHA}"), "performed_via_github_app": {"id": 1}},
             "no sha": comment("/plan"),
             "text around": comment(f"please /plan {SHA}"),
             "upper case": comment(f"/plan {SHA.upper()}"),

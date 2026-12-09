@@ -1,8 +1,10 @@
 import base64
+import io
 import json
 import unittest
+import urllib.request
 
-from akasha_agent import aws, github
+from akasha_agent import aws, github, web
 
 
 def part(segment):
@@ -37,6 +39,24 @@ class S3Ranges(unittest.TestCase):
     def test_none_is_an_error(self):
         with self.assertRaises(aws.AwsError):
             aws.s3_ranges("eu-west-3", {"prefixes": []})
+
+
+class Web(unittest.TestCase):
+    def follow(self, url):
+        req = urllib.request.Request("https://api.github.com/repos/o/r/tarball/x",
+                                     headers={"Authorization": "Bearer secret"})
+        return web.Redirects().redirect_request(req, None, 302, "Found", {}, url)
+
+    def test_authorization_stays_on_its_host(self):
+        self.assertEqual(self.follow("https://api.github.com/other").get_header("Authorization"), "Bearer secret")
+        self.assertIsNone(self.follow("https://codeload.github.com/o/r/tar.gz/x").get_header("Authorization"))
+        self.assertIsNone(self.follow("http://api.github.com/other"))  # never to plain HTTP
+
+    def test_answer_size(self):
+        self.assertEqual(web._read(io.BytesIO(b"1234"), 4, "GET", "https://x/?token=t"), b"1234")
+        with self.assertRaises(web.NetworkError) as raised:
+            web._read(io.BytesIO(b"12345"), 4, "GET", "https://x/?token=t")
+        self.assertNotIn("token", str(raised.exception))
 
 
 if __name__ == "__main__":

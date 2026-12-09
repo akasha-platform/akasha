@@ -23,7 +23,15 @@ class OpenBao:
 
     def _call(self, method, path, token=None, body=None):
         headers = {"X-Vault-Token": token} if token else {}
-        response = web.request(method, f"{self.address}/v1/{path}", headers, body)
+        return web.request(method, f"{self.address}/v1/{path}", headers, body)
+
+    def _as_agent(self, method, path, body=None):
+        """A call with the agent's token; on 403 (a token revoked or expired early) the agent
+        logs in again once."""
+        response = self._call(method, path, self.token(), body)
+        if response.status == 403:
+            self._token = None
+            response = self._call(method, path, self.token(), body)
         return response
 
     def _read(self, name):
@@ -42,9 +50,16 @@ class OpenBao:
             self._expires = time.time() + auth["lease_duration"]
         return self._token
 
-    def child_token(self, role):
-        """A job token from a token role (tofu-pr, tofu-main): (token, accessor)."""
-        response = self._call("POST", f"auth/token/create/{role}", self.token(), {})
+    def child_token(self, role, uses=None, ttl=None):
+        """A token from a token role (tofu-pr, tofu-main): (token, accessor). `uses` and `ttl`
+        narrow it further: the agent's own read of the OpenStack credential takes a token of
+        one use and a minute, since a job token cannot revoke itself (ADR-0070)."""
+        body = {}
+        if uses is not None:
+            body["num_uses"] = uses
+        if ttl is not None:
+            body["ttl"] = ttl
+        response = self._as_agent("POST", f"auth/token/create/{role}", body)
         if response.status != 200:
             raise OpenBaoError(f"token role {role} refused: HTTP {response.status}")
         auth = response.json()["auth"]
@@ -58,7 +73,7 @@ class OpenBao:
 
     def sign(self, key, data):
         """RSASSA-PKCS1-v1_5 over SHA-256 (RS256) with a Transit key; the raw signature."""
-        response = self._call("POST", f"transit/sign/{key}", self.token(), {
+        response = self._as_agent("POST", f"transit/sign/{key}", {
             "input": base64.b64encode(data).decode(),
             "hash_algorithm": "sha2-256",
             "signature_algorithm": "pkcs1v15",

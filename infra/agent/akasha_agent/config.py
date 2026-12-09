@@ -3,6 +3,8 @@
 import json
 from dataclasses import dataclass
 
+JOB_CREDENTIALS_SECONDS = 900  # the tofu-pr token role's maximum and the pull-request AWS session
+
 
 @dataclass(frozen=True)
 class Stack:
@@ -37,6 +39,7 @@ class Config:
     work_dir: str
     plans_dir: str
     sandbox_allow: tuple  # addresses a job may reach besides S3's ranges
+    sandbox_hidden: tuple  # root-only paths the job's unit may not even see
     s3_region: str
     memory_max: str
     runtime_max_sec: int
@@ -53,4 +56,10 @@ def load(path):
         raw = json.load(file)
     raw["stacks"] = tuple(Stack(**stack) for stack in raw["stacks"])
     raw["sandbox_allow"] = tuple(raw["sandbox_allow"])
-    return Config(**raw)
+    raw["sandbox_hidden"] = tuple(raw["sandbox_hidden"])
+    cfg = Config(**raw)
+    # The job's state token and AWS session last 900 s from before the job starts: the job must
+    # end well within them (tofu show decrypts the plan at the very end).
+    if not 0 < cfg.runtime_max_sec <= JOB_CREDENTIALS_SECONDS - 120:
+        raise ValueError(f"runtime_max_sec must be at most {JOB_CREDENTIALS_SECONDS - 120}")
+    return cfg

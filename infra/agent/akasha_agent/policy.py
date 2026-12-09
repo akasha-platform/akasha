@@ -2,15 +2,16 @@
 
 * The pull request comes from this repository, never from a fork.
 * The owner's pull requests plan by themselves.
-* Renovate's plan only after the owner's comment `/plan <sha>`, never edited, whose SHA (at
-  least 7 hex digits) is a prefix of the pull request's head: a new commit needs a new `/plan`.
+* Renovate's plan only after the owner's own comment `/plan <sha>` with the head commit's full
+  SHA (a short prefix could be matched by a crafted commit), never edited, not posted through an
+  app acting for the owner: a new commit needs a new `/plan`.
 * Anyone else's never.
 * The pull request changes a file of the stack.
 """
 
 import re
 
-PLAN_COMMENT = re.compile(r"/plan ([0-9a-f]{7,40})")
+PLAN_COMMENT = re.compile(r"/plan ([0-9a-f]{40})")
 WAITING = "Renovate's pull request waits for the owner's /plan <sha>"
 
 
@@ -26,15 +27,17 @@ def touches(files, stack_path):
 
 
 def plan_approved(comments, head_sha, owner_id):
-    """True when the owner commented `/plan <prefix of head_sha>` and never edited it."""
+    """True when the owner commented `/plan <head_sha>` and never edited it."""
     for comment in comments:
         user = comment.get("user") or {}
         if user.get("id") != owner_id:
             continue
         if comment.get("created_at") != comment.get("updated_at"):
             continue  # edited: an approval must be read as it was written
+        if comment.get("performed_via_github_app"):
+            continue  # written by an app the owner authorised, not by the owner
         match = PLAN_COMMENT.fullmatch((comment.get("body") or "").strip())
-        if match and head_sha.startswith(match.group(1)):
+        if match and match.group(1) == head_sha:
             return True
     return False
 

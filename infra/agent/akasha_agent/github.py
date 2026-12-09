@@ -13,6 +13,7 @@ API_VERSION = "2022-11-28"
 # What the agent's cycle needs: read pull requests, their files and comments, download a
 # commit, write check runs. Issues read covers the conversation's comments.
 PERMISSIONS = {"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read", "checks": "write"}
+TARBALL_LIMIT = 50 * 1024 * 1024  # the repository's tarball is under 1 MiB (2026-12)
 
 
 class GitHubError(Exception):
@@ -62,12 +63,16 @@ class GitHub:
             self._token_expires = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00")).timestamp()
         return self._token
 
-    def _call(self, method, path, body=None, conditional=False):
+    def _call(self, method, path, body=None, conditional=False, limit=10 * 1024 * 1024):
         url = path if path.startswith("https://") else f"{self.api}{path}"
         headers = self._headers(self.token())
         if conditional and url in self._etags:
             headers["If-None-Match"] = self._etags[url][0]
-        response = web.request(method, url, headers, body)
+        response = web.request(method, url, headers, body, limit=limit)
+        if response.status == 401:  # the installation token was revoked or expired early
+            self._token = None
+            headers.update(self._headers(self.token()))
+            response = web.request(method, url, headers, body, limit=limit)
         if conditional and response.status == 304:
             return self._etags[url][1]
         if response.status >= 400:
@@ -117,7 +122,7 @@ class GitHub:
                    {"status": "completed", "conclusion": conclusion, "output": output})
 
     def tarball(self, sha):
-        data = self._call("GET", f"/repos/{self.repository}/tarball/{sha}")
+        data = self._call("GET", f"/repos/{self.repository}/tarball/{sha}", limit=TARBALL_LIMIT)
         if not isinstance(data, bytes):
             raise GitHubError("the tarball is not an archive")
         return data
