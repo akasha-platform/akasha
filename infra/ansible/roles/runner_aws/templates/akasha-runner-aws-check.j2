@@ -5,10 +5,10 @@
 akasha-runner-aws-check
     With the current certificate, gets temporary credentials from both profiles through AWS's
     credential helper and tries what each may and may not do in the bucket (curl's SigV4
-    signing, credentials passed on stdin, never on a command line or printed). Writes are
-    tested with conditions that make S3 answer before writing (If-Match on a wrong ETag), except
-    the lock of main's profile, which is taken (If-None-Match: *) and released: never run this
-    while a plan or an apply of L2 runs. Also checks that OpenBao refuses another name and a
+    signing, credentials passed on stdin, never on a command line or printed). The pull-request
+    profile's writes are tried with a wrong If-Match (S3 refuses before writing); main's profile
+    never writes a state: it takes the L2 lock (If-None-Match: *) and releases it, so never run
+    this while a plan or an apply of L2 runs. Also checks that OpenBao refuses another name and a
     chosen expiry, and that AWS refuses a self-signed certificate with the right name.
 
 akasha-runner-aws-check foreign
@@ -70,18 +70,29 @@ def lifetime(creds):
 
 
 def s3(creds, method, key="", query="", headers=(), body=None):
-    """HTTP status of one S3 request, signed by curl; the credentials go through stdin."""
+    """HTTP status of one S3 request, signed by curl.
+
+    The credentials go through stdin (curl's config); the other headers are plain arguments
+    (`-H`), so that a quote inside one (If-Match: "...") reaches S3 as written. On 2026-12-09 a
+    header written into the config with unescaped quotes was dropped by curl, and a test PUT
+    overwrote the L2 state (restored from its previous version, ADR-0070 Updates): a PUT on a
+    state object is refused here unless it carries a condition.
+    """
+    if method == "PUT" and key in (STATE, STATE.replace("l2/", "l3/")) and not any(
+            header.startswith(("If-Match:", "If-None-Match:")) for header in headers):
+        raise RuntimeError(f"refusing an unconditional PUT on {key}")
     url = f"https://{CONFIG['bucket']}.s3.{REGION}.amazonaws.com/{key}{query}"
-    lines = [f'url = "{url}"', f'request = "{method}"', f'aws-sigv4 = "aws:amz:{REGION}:s3"',
-             f'user = "{creds["AccessKeyId"]}:{creds["SecretAccessKey"]}"',
-             f'header = "x-amz-security-token: {creds["SessionToken"]}"']
-    lines += [f'header = "{header}"' for header in headers]
+    config = [f'url = "{url}"', f'request = "{method}"', f'aws-sigv4 = "aws:amz:{REGION}:s3"',
+              f'user = "{creds["AccessKeyId"]}:{creds["SecretAccessKey"]}"',
+              f'header = "x-amz-security-token: {creds["SessionToken"]}"']
     if method == "PUT":
-        lines.append(f"data-binary = {json.dumps(body or 'akasha-runner-aws-check')}")
+        config.append(f"data-binary = {json.dumps(body or 'akasha-runner-aws-check')}")
     if method == "HEAD":
-        lines.append("head")
-    result = subprocess.run(["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "-K", "-"],
-                            input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
+        config.append("head")
+    arguments = ["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "-K", "-"]
+    for header in headers:
+        arguments += ["-H", header]
+    result = subprocess.run(arguments, input="\n".join(config) + "\n", capture_output=True, text=True, timeout=60)
     return int(result.stdout or 0)
 
 
@@ -113,11 +124,9 @@ def profiles():
         verdict(s3(creds, "GET", query=f"?list-type=2&prefix={STATE.split('/')[0]}/") == 200, f"{name}: may list the states")
         verdict(s3(creds, "HEAD", STATE) == 200, f"{name}: may read {STATE}")
         verdict(s3(creds, "PUT", "akasha-runner-aws-check") == 403, f"{name}: cannot write another key")
-        # A wrong If-Match makes S3 answer 412 when the write is allowed, 403 when it is not:
-        # nothing is written either way.
-        status = s3(creds, "PUT", STATE, headers=wrong_etag)
+        # main's right to write the states is read in its IAM policy (runbook), never tried on a
+        # real state. The lock is tried: taken only if absent (If-None-Match), then released.
         if writes:
-            verdict(status == 412, f"{name}: may write {STATE}: HTTP {status} (412 = allowed, nothing written)")
             status = s3(creds, "PUT", LOCK, headers=("If-None-Match: *",), body=lock)
             verdict(status == 200, f"{name}: may take the L2 lock: HTTP {status} (412 = a lock exists: a run is on, stop)")
             if status == 200:
@@ -125,6 +134,9 @@ def profiles():
                 verdict(status == 204, f"{name}: may release the L2 lock: HTTP {status}"
                         + ("" if status == 204 else " (release it: tofu force-unlock akasha-runner-aws-check)"))
         else:
+            # A wrong If-Match: S3 answers 403 when the write is denied, 412 (nothing written)
+            # if it were allowed.
+            status = s3(creds, "PUT", STATE, headers=wrong_etag)
             verdict(status == 403, f"{name}: cannot write {STATE}: HTTP {status}")
             status = s3(creds, "PUT", LOCK, headers=("If-None-Match: *",), body=lock)
             verdict(status == 403, f"{name}: cannot take the L2 lock: HTTP {status}")

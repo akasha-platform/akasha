@@ -194,6 +194,17 @@ the AWS SDK for Go v2's process credentials provider.
     parameter of the request, not of the role): the intermediate has no name constraints, the
     root does (ADR-0044). The certificate lasts a day, is renewed every 6 hours and retried
     every 5 minutes after a failure.
+  * **Incident during the first check (2026-12-09 11:14 UTC): a test overwrote the L2
+    state.** The check meant to prove main's write right with a PUT that S3 refuses before
+    writing (`If-Match` on a wrong ETag). The header went through curl's configuration with
+    unescaped quotes; curl dropped it (reproduced locally: the server received no `If-Match`),
+    and the PUT replaced `l2/terraform.tfstate` with a 23-byte test string. No `tofu` ran
+    meanwhile, and the next run would have failed to decrypt it (fail-closed). The state was
+    restored as `akasha-admin` by copying its previous version (29 409 bytes, 2026-12-08
+    10:37 UTC) over it; its SHA-256 matches the off-AWS copy of that time. The bucket's
+    versioning (ADR-0067) made it a copy, not a rebuild. The check now passes headers as `-H`
+    arguments, refuses any unconditional PUT on a state, and never writes a state: main's
+    write right is read in its IAM policy instead.
   * Roles Anywhere asks for no client-use extension: a server certificate of the lab's CA
     reaches the trust anchor too, and the trust policy's name condition is the barrier. The
     check sends AWS such a certificate (five minutes, issued by the admin) and expects a

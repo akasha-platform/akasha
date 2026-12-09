@@ -111,6 +111,9 @@ printf '%s\n%s\n' "$PR" "$MAIN" | m
 m < ~/akasha-private/runner_aws.yml; ls -l ~/akasha-private/runner_aws.yml | cut -d' ' -f1   # -rw-------
 aws rolesanywhere list-trust-anchors --query 'trustAnchors[].[name,enabled]' --output text   # akasha-lab-intermediate True
 aws rolesanywhere list-profiles --query 'profiles[].[name,enabled,durationSeconds]' --output text
+for r in akasha-runner-state akasha-runner-state-pr; do               # main may write; pr may only read
+  printf '%s: ' "$r"; aws iam get-role-policy --role-name "$r" --policy-name "$r" --query 'PolicyDocument.Statement[].Action' --output json | tr -d ' \n'; echo
+done
 rm -rf "$w"; aws logout --profile akasha-admin; unset AWS_PROFILE TA ROLE ROLE_PR PR MAIN
 ```
 
