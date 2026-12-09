@@ -1,0 +1,21 @@
+---
+# OpenTofu and the provider mirror on the runner (ADR-0068, ADR-0071): the CI jobs run `tofu`
+# with providers from a local mirror only, never downloaded during a job.
+
+# The same pin as the laptop's toolchain (mise.toml, mise.lock: linux-x64 checksum).
+runner_tofu_version: 1.13.9
+runner_tofu_sha256: b34b327cc1ef07178207b6f2cd1f5276537d3e5b7be316500f6dac50d4c0a857
+runner_tofu_release: https://github.com/opentofu/opentofu/releases/download/v{{ runner_tofu_version }}
+runner_tofu_url: "{{ runner_tofu_release }}/tofu_{{ runner_tofu_version }}_linux_amd64.tar.gz"
+
+# The mirror: readable by the jobs' dynamic users, written by root (Ansible from main's lock
+# files; the agent for a pull request's locked versions, ADR-0071 Updates).
+runner_tofu_mirror: /var/lib/akasha-agent/providers
+# The stacks whose lock files fill the mirror, under infra/opentofu/live/ of this repository.
+runner_tofu_stacks: [l2-openstack-resources]
+# The CLI configuration of the jobs: the mirror only, no direct installation.
+runner_tofu_cli_config: /etc/akasha/tofurc
+# Root-only: the CI's backend configurations (the bucket's name is private).
+runner_tofu_agent_dir: /etc/akasha/runner-agent
+# Where the role's check works (an offline `tofu init` in a sandbox like a job's).
+runner_tofu_check_dir: /var/lib/akasha-agent/check

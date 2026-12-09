@@ -1,0 +1,162 @@
+---
+# OpenTofu and the provider mirror on the runner (ADR-0071).
+
+- name: Download OpenTofu, checked against its pinned SHA-256
+  ansible.builtin.get_url:
+    url: "{{ runner_tofu_url }}"
+    dest: /var/cache/tofu_{{ runner_tofu_version }}_linux_amd64.tar.gz
+    checksum: "sha256:{{ runner_tofu_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+# A dry run of a first install downloads nothing: there is no archive to unpack yet.
+- name: Look for the downloaded archive
+  ansible.builtin.stat:
+    path: /var/cache/tofu_{{ runner_tofu_version }}_linux_amd64.tar.gz
+  register: runner_tofu_archive
+
+- name: Install the tofu binary
+  when: runner_tofu_archive.stat.exists
+  ansible.builtin.unarchive:
+    src: /var/cache/tofu_{{ runner_tofu_version }}_linux_amd64.tar.gz
+    dest: /usr/local/bin
+    remote_src: true
+    include: [tofu]
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create the mirror, the check directory and the root-only agent directory
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ runner_tofu_mirror }}", mode: "0755"}
+    - {path: "{{ runner_tofu_check_dir }}", mode: "0755"}
+    - {path: "{{ runner_tofu_agent_dir }}", mode: "0700"}
+
+- name: Write the jobs' CLI configuration (the mirror only)
+  ansible.builtin.template:
+    src: tofurc.j2
+    dest: "{{ runner_tofu_cli_config }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Private (the bucket's name): never shown in Ansible's output or diff.
+- name: Write the CI's backend configurations
+  ansible.builtin.template:
+    src: backend.tfbackend.j2
+    dest: "{{ runner_tofu_agent_dir }}/{{ item.name }}.s3.tfbackend"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - {name: l2-openstack-resources, key: l2/terraform.tfstate}
+  no_log: true
+  diff: false
+
+# Each stack's lock file (main's, from this checkout) goes next to its versions.tf in the check
+# directory: the mirror and the check both read them there.
+- name: Copy each stack's versions.tf and lock file
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../opentofu/live/{{ item.0 }}/{{ item.1 }}"
+    dest: "{{ runner_tofu_check_dir }}/{{ item.0 }}/"
+    owner: root
+    group: root
+    mode: "0644"
+    directory_mode: "0755"
+  loop: "{{ runner_tofu_stacks | product(['versions.tf', '.terraform.lock.hcl']) | list }}"
+
+# The packages the lock files select, as `tofu providers mirror` names them in a packed
+# filesystem mirror: <host>/<namespace>/<type>/terraform-provider-<type>_<version>_linux_amd64.zip.
+- name: List the packages the lock files select
+  ansible.builtin.set_fact:
+    runner_tofu_packages: >-
+      {{ runner_tofu_packages | default([]) + [{'stack': item, 'zips': zips}] }}
+  vars:
+    lock: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../opentofu/live/' ~ item ~ '/.terraform.lock.hcl') }}"
+    found: >-
+      {{ lock | regex_findall(runner_tofu_lock_pattern) }}
+    runner_tofu_lock_pattern: >-
+      provider "registry\.opentofu\.org/([^/"]+)/([^"]+)" \{\s*\n\s*version\s*=\s*"([^"]+)"
+    zips: >-
+      {{ found | map('join', '/') | map('regex_replace', '^([^/]+)/([^/]+)/(.+)$',
+         runner_tofu_mirror ~ '/registry.opentofu.org/\1/\2/terraform-provider-\2_\3_linux_amd64.zip') | list }}
+  loop: "{{ runner_tofu_stacks }}"
+
+- name: Look for the packages in the mirror
+  ansible.builtin.stat:
+    path: "{{ item.1 }}"
+  loop: "{{ runner_tofu_packages | subelements('zips') }}"
+  register: runner_tofu_present
+
+# Downloads only the versions the lock file selects, checking the registry's checksums and
+# signatures before a package becomes visible in the mirror (OpenTofu 1.13 providers_mirror.go).
+- name: Fill the mirror from the stacks' lock files
+  ansible.builtin.command:
+    cmd: /usr/local/bin/tofu providers mirror -platform=linux_amd64 {{ runner_tofu_mirror }}
+    chdir: "{{ runner_tofu_check_dir }}/{{ item }}"
+  environment:
+    HOME: /root
+  loop: "{{ runner_tofu_stacks }}"
+  when: >-
+    runner_tofu_present.results | selectattr('item.0.stack', 'equalto', item)
+    | rejectattr('stat.exists') | list | length > 0
+  changed_when: true
+
+- name: Make the mirror readable by the jobs
+  ansible.builtin.file:
+    path: "{{ runner_tofu_mirror }}"
+    state: directory
+    recurse: true
+    owner: root
+    group: root
+    mode: u=rwX,go=rX
+
+# --- Checks ----------------------------------------------------------------------------------
+
+# Offline, as a job runs: a dynamic user, no network at all, the mirror only, the lock file read
+# only. Success proves the mirror holds every locked package and that they match the hashes.
+- name: Initialise each stack offline in a sandbox
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - --wait
+      - --pipe
+      - --quiet
+      - --collect
+      - --property=DynamicUser=yes
+      - --property=PrivateTmp=yes
+      - --property=IPAddressDeny=any
+      - --property=ProtectSystem=strict
+      - --property=WorkingDirectory={{ runner_tofu_check_dir }}/{{ item }}
+      - --setenv=HOME=/tmp
+      - --setenv=TF_DATA_DIR=/tmp/tofu
+      - --setenv=TF_CLI_CONFIG_FILE={{ runner_tofu_cli_config }}
+      - /usr/local/bin/tofu
+      - init
+      - -backend=false
+      - -input=false
+      - -lockfile=readonly
+      - -no-color
+  loop: "{{ runner_tofu_stacks }}"
+  register: runner_tofu_init
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check that every stack initialised from the mirror
+  ansible.builtin.assert:
+    that:
+      - item.rc == 0
+      - "'OpenTofu has been successfully initialized' in item.stdout"
+    fail_msg: "{{ item.item }}: {{ item.stdout_lines[-5:] }} {{ item.stderr_lines[-5:] }}"
+    quiet: true
+  loop: "{{ runner_tofu_init.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: not ansible_check_mode

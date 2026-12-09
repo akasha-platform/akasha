@@ -1,8 +1,8 @@
 ---
 # Runner (ADR-0068, ADR-0069, ADR-0070): VM base, router client, swap file, host firewall (SSH
 # from the bastion and the tailnet only, nothing else in), the lab's root CA in the trust store,
-# the helper of the CI agent's AppRole, its AWS access (IAM Roles Anywhere). The CI agent comes
-# in later steps (P3 step 3d).
+# the helper of the CI agent's AppRole, its AWS access (IAM Roles Anywhere), the GitHub App's
+# check, OpenTofu and its provider mirror. The CI agent comes in later steps (P3 step 3d).
 # No -K: the VM's default user has passwordless sudo (ADR-0035). Always dry-run first; vm_base
 # needs the private file:
 #   uv run ansible-playbook playbooks/runner.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
@@ -46,3 +46,6 @@
     # The App's key is imported into OpenBao by the owner (runbook github-app.md).
     - role: runner_github
       tags: [github]
+    # Needs runner_aws.yml too (the bucket's name, for the CI's backend configuration).
+    - role: runner_tofu
+      tags: [tofu]
