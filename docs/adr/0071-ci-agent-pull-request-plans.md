@@ -171,3 +171,13 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
     os-ctl01 the rendered `keystone.conf` holds `expiration = 3600`, `allow_expired_window =
     172800`, `max_active_keys = 3`; the fernet crontab (Sunday and Wednesday, 00:00) and the
     three keys are unchanged (same names, same SHA-256). `lab-health.sh` passed.
+* 2026-12-09 (P3 step 3d-5c, owner's choices): **the provider mirror** is filled by Ansible from
+  the lock files of `main`; before planning a pull request whose lock file selects a version the
+  mirror lacks (a provider upgrade by Renovate or the owner), the agent adds it with `tofu
+  providers mirror` from that lock file, outside the job's sandbox, and only for a pull request
+  allowed to plan (the owner's, or Renovate's after `/plan`): OpenTofu 1.13.9 checks the
+  registry's checksums and signature before a package becomes visible in the mirror
+  (`internal/command/providers_mirror.go`), and `tofu init` checks it again against the lock
+  file (`internal/providercache/installer.go`). **The CI's backend configuration** skips the
+  STS credential check, the account-ID lookup and the EC2 metadata, so that a job reaches S3
+  only: STS has no published address range of its own.

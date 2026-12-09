@@ -115,3 +115,25 @@ BAO_TOKEN="$VAULT_TOKEN" bao lease revoke -sync -prefix auth/approle/login
 The second command revokes the tokens of every AppRole, `core-backup` included (its next daily
 run logs in again), and waits until it is done (`-sync`; without it the revocation is only
 queued). The job tokens die with the agent's.
+
+## OpenTofu and the provider mirror
+
+Role `runner_tofu` (tag `tofu`, ADR-0071): OpenTofu 1.13.9 (the laptop's pin, checksum from
+`mise.lock`) in `/usr/local/bin/tofu`; a filesystem mirror in `/var/lib/akasha-agent/providers`,
+filled with `tofu providers mirror` from the lock files of `main` (each package's checksums and
+signature are checked before it becomes visible); the jobs' CLI configuration
+`/etc/akasha/tofurc` (the mirror only, no direct download); the CI's backend configurations in
+`/etc/akasha/runner-agent/` (root-only: the bucket's name; no STS, account-ID or EC2-metadata
+call, since the jobs reach S3 only). The run ends with an offline `tofu init` of each stack in a
+sandbox like a job's (dynamic user, no network): it must succeed.
+
+```bash
+cd infra/ansible
+uv run --locked ansible-playbook playbooks/runner.yml --tags tofu --check --diff -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/runner_aws.yml"
+uv run --locked ansible-playbook playbooks/runner.yml --tags tofu -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/runner_aws.yml"   # again: changed=0
+cd ../..
+```
+
+A version that is not in the mirror makes `tofu init` fail ("no available releases match"):
+after a merge that changes a lock file, run the role again. For a pull request's own locked
+versions, the agent fills the mirror before the plan (ADR-0071 Updates).

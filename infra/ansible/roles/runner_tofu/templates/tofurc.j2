@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+# The CI jobs' OpenTofu CLI configuration (ADR-0071): providers come only from the runner's
+# mirror, filled from verified lock files; no `direct` block, so nothing is downloaded during a
+# job. `tofu init` still checks each package against the stack's lock file.
+provider_installation {
+  filesystem_mirror {
+    path    = "{{ runner_tofu_mirror }}"
+    include = ["registry.opentofu.org/*/*"]
+  }
+}

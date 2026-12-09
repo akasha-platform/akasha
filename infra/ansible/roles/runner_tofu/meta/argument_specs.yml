@@ -1,0 +1,42 @@
+---
+argument_specs:
+  main:
+    short_description: OpenTofu and the provider mirror on the runner (ADR-0071)
+    description:
+      - Installs OpenTofu (pinned by checksum), fills a filesystem mirror from main's lock
+        files with `tofu providers mirror` (checksums and signatures checked), writes the jobs'
+        CLI configuration (mirror only) and the CI's backend configurations, and checks an
+        offline `tofu init` in a sandbox like a job's.
+    options:
+      runner_aws_bucket:
+        type: str
+        required: true
+        description: Name of the state's bucket (private, from runner_aws.yml).
+      runner_tofu_version:
+        type: str
+        description: OpenTofu's version.
+      runner_tofu_sha256:
+        type: str
+        description: SHA-256 of that version's linux_amd64 archive (as in mise.lock).
+      runner_tofu_release:
+        type: str
+        description: Base URL of the version's release on GitHub.
+      runner_tofu_url:
+        type: str
+        description: Download URL of the archive.
+      runner_tofu_mirror:
+        type: str
+        description: Directory of the provider mirror.
+      runner_tofu_stacks:
+        type: list
+        elements: str
+        description: Stacks under infra/opentofu/live/ whose lock files fill the mirror.
+      runner_tofu_cli_config:
+        type: str
+        description: Path of the jobs' OpenTofu CLI configuration.
+      runner_tofu_agent_dir:
+        type: str
+        description: Root-only directory of the CI's backend configurations.
+      runner_tofu_check_dir:
+        type: str
+        description: Directory of the role's offline init check.

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+# The CI's partial backend configuration of {{ item.name }} (ADR-0067, ADR-0071). The job's
+# sandbox reaches S3 only: no STS call to validate the credentials, no account-ID lookup, no
+# EC2 metadata (wrong credentials fail at the first read of the state instead).
+bucket                      = "{{ runner_aws_bucket }}"
+key                         = "{{ item.key }}"
+region                      = "eu-west-3"
+use_lockfile                = true
+skip_credentials_validation = true
+skip_requesting_account_id  = true
+skip_metadata_api_check     = true
