@@ -184,7 +184,16 @@ the AWS SDK for Go v2's process credentials provider.
   * **The AWS pieces are created by a runbook of `aws` commands** as `akasha-admin`
     ([aws-runner.md](../runbooks/aws-runner.md)), as the bucket and its policy were; their
     ARNs live in a private file.
-  * The PKI role `aws-runner` copies no name into the SAN (`exclude_cn_from_sans`): the
-    intermediate has no name constraints, the root does (ADR-0044), and the name stays outside
-    `akasha.internal` so that the role `server` cannot issue it. The certificate lasts a day
-    and is renewed every 6 hours.
+  * The PKI role `aws-runner` issues the name `akasha-runner-aws` only, outside
+    `akasha.internal` so that the role `server` cannot issue it, with `not_after_bound =
+    forbid`: with OpenBao's default, a caller may choose its certificate's expiry and bypass
+    `max_ttl` (an independent review found it in `cert_util.go`), which would have broken "AWS
+    access ends within a day". Each renewal asks for no SAN (`exclude_cn_from_sans`, a
+    parameter of the request, not of the role): the intermediate has no name constraints, the
+    root does (ADR-0044). The certificate lasts a day, is renewed every 6 hours and retried
+    every 5 minutes after a failure.
+  * Roles Anywhere asks for no client-use extension: a server certificate of the lab's CA
+    reaches the trust anchor too, and the trust policy's name condition is the barrier. The
+    check sends AWS such a certificate (five minutes, issued by the admin) and expects a
+    refusal. The `server` role, like `aws-runner` before this fix, lets its caller choose an
+    expiry; only the admin can use it.

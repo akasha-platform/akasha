@@ -2,18 +2,23 @@
 # {{ ansible_managed }}
 """Renew the runner's client certificate for IAM Roles Anywhere (ADR-0070, runbook aws-runner.md).
 
-Generates a new EC P-256 key and a CSR for CN=akasha-runner-aws in the root-only directory,
-logs in to OpenBao with the AppRole `runner`, has the CSR signed by the PKI role `aws-runner`
-(one day), revokes its token, and replaces the key and the certificate. The key never leaves
-the runner. Run by akasha-runner-aws-cert.timer; prints the new certificate's serial and expiry,
-never a key or a token. Exits 1 on any failure, keeping the previous pair.
+Generates a new EC P-256 key and a CSR for CN=akasha-runner-aws in a new directory
+`pair-<time>` of the root-only directory, logs in to OpenBao with the AppRole `runner`, has the
+CSR signed by the PKI role `aws-runner` (one day, no SAN), revokes its token, then points the
+symlink `current` at the new pair in one rename, so that a reader never sees a key and a
+certificate that do not match. The two newest pairs are kept. The key never leaves the runner.
+Run by akasha-runner-aws-cert.service; prints the new certificate's serial and expiry, never a
+key or a token. Exits 1 on any failure, keeping the previous pair.
 """
 import datetime
+import glob
 import json
 import os
+import shutil
 import ssl
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -49,12 +54,12 @@ def read(path):
         return file.read().strip()
 
 
-def main():
-    os.umask(0o077)
-    key_tmp, csr_tmp, cert_tmp = (os.path.join(DIRECTORY, name) for name in (".key.tmp", ".csr.tmp", ".cert.tmp"))
+def sign(pair):
+    """Write key.pem and cert.pem into the directory `pair`; return the signing response's data."""
+    key, csr = os.path.join(pair, "key.pem"), os.path.join(pair, "csr.pem")
     subprocess.run(
         ["openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
-         "-keyout", key_tmp, "-subj", f"/CN={COMMON_NAME}", "-out", csr_tmp],
+         "-keyout", key, "-subj", f"/CN={COMMON_NAME}", "-out", csr],
         check=True, capture_output=True,
     )
     status, body = call("POST", "auth/approle/login",
@@ -64,18 +69,35 @@ def main():
     token = body["auth"]["client_token"]
     try:
         status, body = call("POST", "pki/sign/aws-runner", token=token,
-                            body={"csr": read(csr_tmp), "common_name": COMMON_NAME})
+                            body={"csr": read(csr), "common_name": COMMON_NAME, "exclude_cn_from_sans": True})
     finally:
         call("POST", "auth/token/revoke-self", token=token)
     if status != 200:
         sys.exit(f"signing refused: HTTP {status}: {'; '.join(body.get('errors', []))}")
-    with open(cert_tmp, "w", encoding="ascii") as file:
+    with open(os.path.join(pair, "cert.pem"), "w", encoding="ascii") as file:
         file.write(body["data"]["certificate"] + "\n")
-    os.replace(key_tmp, os.path.join(DIRECTORY, "key.pem"))
-    os.replace(cert_tmp, os.path.join(DIRECTORY, "cert.pem"))
-    os.remove(csr_tmp)
-    expiry = datetime.datetime.fromtimestamp(body["data"]["expiration"], datetime.timezone.utc)
-    print(f"certificate {body['data']['serial_number']} for CN={COMMON_NAME}, valid until {expiry:%Y-%m-%d %H:%M} UTC")
+    os.remove(csr)
+    return body["data"]
+
+
+def main():
+    os.umask(0o077)
+    pair = os.path.join(DIRECTORY, f"pair-{int(time.time())}")
+    os.mkdir(pair)
+    try:
+        data = sign(pair)
+    except BaseException:
+        shutil.rmtree(pair)
+        raise
+    link = os.path.join(DIRECTORY, ".current.tmp")
+    if os.path.lexists(link):
+        os.remove(link)
+    os.symlink(os.path.basename(pair), link)
+    os.replace(link, os.path.join(DIRECTORY, "current"))
+    for old in sorted(glob.glob(os.path.join(DIRECTORY, "pair-*")))[:-2]:
+        shutil.rmtree(old)
+    expiry = datetime.datetime.fromtimestamp(data["expiration"], datetime.timezone.utc)
+    print(f"certificate {data['serial_number']} for CN={COMMON_NAME}, valid until {expiry:%Y-%m-%d %H:%M} UTC")
 
 
 if __name__ == "__main__":

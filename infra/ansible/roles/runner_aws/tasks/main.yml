@@ -86,12 +86,13 @@
 - name: Read the timer, the last renewal and the certificate
   ansible.builtin.shell: |
     set -o pipefail
-    t=akasha-runner-aws-cert.timer c={{ runner_aws_dir }}/cert.pem
+    t=akasha-runner-aws-cert.timer c={{ runner_aws_dir }}/current/cert.pem
     echo "timer=$(systemctl is-active $t) $(systemctl is-enabled $t)"
     echo "result=$(systemctl show -P Result akasha-runner-aws-cert.service)"
     openssl x509 -in "$c" -noout -subject -nameopt RFC2253
     echo "valid=$(openssl x509 -in "$c" -noout -checkend 3600 >/dev/null && echo yes || echo no)"
-    echo "key=$(stat -c '%a %U' {{ runner_aws_dir }}/key.pem)"
+    echo "san=$(openssl x509 -in "$c" -noout -text | grep -c 'Subject Alternative Name')"
+    echo "key=$(stat -c '%a %U' {{ runner_aws_dir }}/current/key.pem)"
   args:
     executable: /bin/bash
   register: runner_aws_state
@@ -106,6 +107,7 @@
       - "'result=success' in runner_aws_state.stdout_lines"
       - "'subject=CN=akasha-runner-aws' in runner_aws_state.stdout_lines"
       - "'valid=yes' in runner_aws_state.stdout_lines"
+      - "'san=0' in runner_aws_state.stdout_lines"
       - "'key=600 root' in runner_aws_state.stdout_lines"
     fail_msg: "{{ runner_aws_state.stdout_lines }} (journalctl -u akasha-runner-aws-cert)"
     quiet: true

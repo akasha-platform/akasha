@@ -38,10 +38,12 @@ resource "vault_policy" "runner_agent" {
 }
 
 # The runner's client certificate for IAM Roles Anywhere (ADR-0070): the single name
-# `akasha-runner-aws`, outside akasha.internal so that the role `server` cannot issue it, and
-# without SAN, so that the certificate stays within the root's name constraints (ADR-0044) for
-# a verifier that builds the chain to the root. Client use only, EC P-256, one day at most,
-# not stored (AWS checks no CRL; the certificate expires instead). Signed from the runner's CSR.
+# `akasha-runner-aws`, outside akasha.internal so that the role `server` cannot issue it. Client
+# use only, EC P-256, one day at most, not stored (AWS checks no CRL; the certificate expires
+# instead). Signed from the runner's CSR. `not_after_bound = forbid`: a caller cannot choose
+# its own expiry (the default `permit` would let it bypass max_ttl and get a certificate for
+# years). The renewal asks for no SAN (`exclude_cn_from_sans`, a parameter of each request, not
+# of the role), so that the certificate stays within the root's name constraints (ADR-0044).
 resource "vault_generic_endpoint" "role_aws_runner" {
   path                 = "${vault_mount.pki.path}/roles/aws-runner"
   ignore_absent_fields = true
@@ -54,7 +56,6 @@ resource "vault_generic_endpoint" "role_aws_runner" {
     allow_localhost             = false
     allow_any_name              = false
     enforce_hostnames           = true
-    exclude_cn_from_sans        = true
     allow_ip_sans               = false
     allowed_uri_sans            = []
     use_csr_common_name         = true
@@ -68,6 +69,7 @@ resource "vault_generic_endpoint" "role_aws_runner" {
     ttl                         = 86400 # one day
     max_ttl                     = 86400
     no_store                    = true
+    not_after_bound             = "forbid"
   })
 }
 

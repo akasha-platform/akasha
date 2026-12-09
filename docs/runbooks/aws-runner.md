@@ -117,20 +117,35 @@ cd infra/ansible
 uv run --locked ansible-playbook playbooks/runner.yml --tags aws --check --diff -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/runner_aws.yml"
 uv run --locked ansible-playbook playbooks/runner.yml --tags aws -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/runner_aws.yml"
 cd ../..
-ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-aws-check'   # ... == all checks passed
+ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-aws-check' 2>&1 \
+  | sed -E 's/[0-9]{12}/<account>/g'                       # ... == all checks passed
 ```
 
 The role installs `aws_signing_helper` (pinned by AWS's published SHA-256), the timer
-`akasha-runner-aws-cert.timer` and runs one renewal. The check takes and releases the L2 lock:
-never run it while an L2 plan or apply runs.
+`akasha-runner-aws-cert.timer` and runs one renewal; the key and the certificate are in
+`/etc/akasha/runner-aws/current/` (a symlink to the newest `pair-<time>`). The check takes and
+releases the L2 lock (as OpenTofu writes it, ID `akasha-runner-aws-check`): never run it while an
+L2 plan or apply runs. If it stops in between, release the lock from the laptop's L2 session
+(runbook [opentofu-l2.md](opentofu-l2.md)): `tofu force-unlock akasha-runner-aws-check`.
+
+**A certificate of the lab's CA with another name is refused.** In the OpenBao session of
+runbook [openbao-pki.md](openbao-pki.md) (tunnel and admin token), a five-minute server
+certificate goes to the runner's check through a pipe:
+
+```bash
+BAO_TOKEN="$VAULT_TOKEN" bao write -format=json pki/issue/server common_name=aws-test.akasha.internal ttl=5m \
+  | ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-aws-check foreign' 2>&1 \
+  | sed -E 's/[0-9]{12}/<account>/g'                       # PASS AWS refuses a certificate of the lab's CA with another name
+```
 
 ## Check and failure modes
 
-* `ssh -o LogLevel=error debian@10.10.0.13 'systemctl list-timers akasha-runner-aws-cert.timer --no-pager; sudo openssl x509 -in /etc/akasha/runner-aws/cert.pem -noout -enddate'`:
+* `ssh -o LogLevel=error debian@10.10.0.13 'systemctl list-timers akasha-runner-aws-cert.timer --no-pager; sudo openssl x509 -in /etc/akasha/runner-aws/current/cert.pem -noout -enddate'`:
   the next renewal within 6 hours, an expiry within a day.
 * **Renewal fails** (`journalctl -u akasha-runner-aws-cert`): OpenBao sealed or unreachable, or
-  the AppRole's secret ID gone. The previous certificate stays until it expires (a day): fix
-  the cause, then `sudo systemctl start akasha-runner-aws-cert`.
+  the AppRole's secret ID gone. The service tries again every 5 minutes; the previous
+  certificate stays until it expires (a day). Fix the cause; `sudo systemctl start
+  akasha-runner-aws-cert` renews at once.
 * **Cut AWS access at once** (a compromised runner), as `akasha-admin`:
   `aws rolesanywhere disable-profile --profile-id <id>` for both profiles, or
   `aws rolesanywhere disable-trust-anchor --trust-anchor-id <id>`. Sessions already issued
@@ -139,7 +154,25 @@ never run it while an L2 plan or apply runs.
 
 ## Roll back
 
-As `akasha-admin`, after the owner confirms: delete both profiles, the trust anchor, the role's
-inline policy and the role; on the runner, remove `/etc/akasha/runner-aws`, the helper, the
-scripts and the timer; then remove the path `pki/sign/aws-runner` and the role `aws-runner`
-from the `openbao` stack.
+After the owner confirms. First the runner (the timer would otherwise keep asking OpenBao):
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.13 'sudo systemctl disable --now akasha-runner-aws-cert.timer \
+  && sudo rm -rf /etc/akasha/runner-aws /etc/systemd/system/akasha-runner-aws-cert.timer \
+     /etc/systemd/system/akasha-runner-aws-cert.service /usr/local/sbin/akasha-runner-aws-cert \
+     /usr/local/sbin/akasha-runner-aws-check /usr/local/bin/aws_signing_helper && sudo systemctl daemon-reload'
+```
+
+Then AWS, as `akasha-admin` (step 1's session; the IDs are the ARNs' last part):
+
+```bash
+for p in $(aws rolesanywhere list-profiles --query "profiles[?starts_with(name,'akasha-runner-')].profileId" --output text); do
+  aws rolesanywhere delete-profile --profile-id "$p"; done
+aws rolesanywhere delete-trust-anchor --trust-anchor-id "$(aws rolesanywhere list-trust-anchors \
+  --query "trustAnchors[?name=='akasha-lab-intermediate'].trustAnchorId" --output text)"
+aws iam delete-role-policy --role-name akasha-runner-state --policy-name akasha-runner-state
+aws iam delete-role --role-name akasha-runner-state
+```
+
+Last, remove the role `aws-runner` and its path in `runner-agent` from the `openbao` stack and
+apply.
