@@ -51,7 +51,7 @@ Proxmox layer, so Kubernetes VMs run at nesting level 2 ([ADR-0005](../adr/0005-
 | router | Edge router/firewall (nftables, no NAT), DNS (Unbound), NTP (chrony, UTC over NTP); Debian 13 ([ADR-0028](../adr/0028-lab-edge-router-debian.md), [ADR-0029](../adr/0029-lab-time-source.md), [ADR-0036](../adr/0036-router-time-over-ntp.md)) | 1 → E-core | 0.5 GB | 8 G |
 | bastion | Runs OpenTofu/Ansible/Kolla from the laptop's sessions | 1 → E-cores | 0.75 GiB (768 MiB) + 1 GiB guest swap | 20 G |
 | core | OpenBao (secrets, PKI, SSH CA, JWT auth) + versitygw (in-lab S3) | 1 → E-cores | 0.6 GiB (614 MiB) | 20 G + 30 G data |
-| runner | CI agent: polls GitHub, runs `tofu` for L2/L3 in a sandbox ([ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md), [ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md)); planned, P3 step 3d | 1 → E-cores | 0.5 GiB (512 MiB) + 512 MiB guest swap | 20 G |
+| runner | CI agent: polls GitHub, runs `tofu` for L2/L3 in a sandbox ([ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md), [ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md)); the agent comes in P3 step 3d | 1 → E-cores | 0.5 GiB (512 MiB) + 512 MiB guest swap | 20 G |
 | os-ctl01 | OpenStack control plane, API VIP (HAProxy/keepalived), Cinder LVM, OVN gateway | 4 → P-cores | 8 GiB; 9 GiB from P2 step 8 ([ADR-0061](../adr/0061-controller-memory-and-horizon.md)) | 60 G + 120 G raw LV |
 | os-cmp01 | Nova compute + OVN gateway chassis (AZ a) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
 | os-cmp02 | Nova compute + OVN gateway chassis (AZ b) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |

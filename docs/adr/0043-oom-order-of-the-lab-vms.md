@@ -135,3 +135,7 @@ Results:
   9 216 MiB (ADR-0061) weighs about 164 thousandths, not 146 (INFERRED); the step above it
   becomes 170. The runner gets its value in the role's table before the VM is created, since
   the script exits 1 for a domain it does not know.
+* 2026-12-09 (P3 step 3d-3c): applied with wider steps than announced above, after an
+  independent review (ADR-0069 Updates): runner 1000, os-cmp02 820, os-cmp01 640, os-ctl01 440,
+  bastion 400, `core` 350, router 300. The order holds while `insa`'s RAM plus swap stays above
+  about 45.6 GiB.
