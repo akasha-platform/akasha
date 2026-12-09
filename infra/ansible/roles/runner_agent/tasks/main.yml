@@ -1,0 +1,213 @@
+---
+# The CI agent on the runner (ADR-0071): its code from main, its configuration, its service,
+# and the Confirmation's checks that need no pull request (runbook ci-agent.md).
+
+- name: Check the private input of the CI agent
+  ansible.builtin.import_tasks: check.yml
+
+# What runs is what was reviewed: the controller's checkout is main, as on GitHub, and the
+# agent's files are unmodified.
+- name: Read the controller's checkout
+  ansible.builtin.shell: |
+    set -o pipefail
+    top=$(git -C "{{ playbook_dir }}" rev-parse --show-toplevel)
+    echo "branch=$(git -C "$top" branch --show-current)"
+    echo "head=$(git -C "$top" rev-parse HEAD)"
+    echo "origin=$(git -C "$top" ls-remote origin refs/heads/main | cut -f1)"
+    echo "changes=$(git -C "$top" status --porcelain -- infra/agent | wc -l)"
+  args:
+    executable: /bin/bash
+  register: runner_agent_checkout
+  delegate_to: localhost
+  become: false
+  run_once: true
+  changed_when: false
+  check_mode: false
+
+- name: Check that the controller deploys main as on GitHub
+  vars:
+    runner_agent_git: "{{ dict(runner_agent_checkout.stdout_lines | map('split', '=', 1)) }}"
+  ansible.builtin.assert:
+    that:
+      - runner_agent_git.branch == 'main'
+      - runner_agent_git.head == runner_agent_git.origin
+      - runner_agent_git.changes == '0'
+    fail_msg: "Deploy from main, pulled and unmodified under infra/agent: {{ runner_agent_checkout.stdout_lines }}"
+    quiet: true
+
+- name: Read the runner's Python
+  ansible.builtin.command: /usr/bin/python3 -c 'import sys; print(sys.version_info >= (3, 13, 4))'
+  register: runner_agent_python
+  changed_when: false
+  check_mode: false
+
+# The agent refuses older ones too (tarfile's data filter fixes, CVE-2025-4517).
+- name: Check that the runner's Python is 3.13.4 or later
+  ansible.builtin.assert:
+    that:
+      - runner_agent_python.stdout == 'True'
+    fail_msg: The runner's /usr/bin/python3 is older than 3.13.4.
+    quiet: true
+
+# The service's ReadWritePaths must exist before it starts. /var/lib/akasha-job and
+# /var/lib/private/akasha-job are the parents of the jobs' state directories (DynamicUser).
+- name: Create the agent's directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ runner_agent_lib }}", mode: "0755"}
+    - {path: "{{ runner_agent_lib }}/akasha_agent", mode: "0755"}
+    - {path: "{{ runner_agent_state_dir }}", mode: "0755"}
+    - {path: "{{ runner_agent_state_dir }}/work", mode: "0755"}
+    - {path: "{{ runner_agent_state_dir }}/plans", mode: "0700"}
+    - {path: "{{ runner_agent_config_dir }}", mode: "0700"}
+    - {path: /var/lib/akasha-job, mode: "0755"}
+    - {path: /var/lib/private, mode: "0700"}
+    - {path: /var/lib/private/akasha-job, mode: "0755"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Install the agent's code
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ runner_agent_lib }}/akasha_agent/"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ lookup('ansible.builtin.fileglob', role_path ~ '/../../../agent/akasha_agent/*.py', wantlist=True) }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  notify: Restart the CI agent
+
+- name: Record the deployed commit
+  ansible.builtin.copy:
+    content: "{{ dict(runner_agent_checkout.stdout_lines | map('split', '=', 1)).head }}\n"
+    dest: "{{ runner_agent_lib }}/COMMIT"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the agent's configuration
+  ansible.builtin.template:
+    src: agent.json.j2
+    dest: "{{ runner_agent_config_dir }}/agent.json"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart the CI agent
+
+- name: Write the heartbeat's ping URL
+  ansible.builtin.copy:
+    content: "{{ runner_agent_healthchecks_url }}\n"
+    dest: "{{ runner_agent_config_dir }}/healthchecks-url"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+
+- name: Install the sandbox's probe
+  ansible.builtin.template:
+    src: akasha-agent-probe.j2
+    dest: /usr/local/sbin/akasha-agent-probe
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/python3 -m py_compile %s
+
+- name: Install the service
+  ansible.builtin.template:
+    src: akasha-agent.service.j2
+    dest: /etc/systemd/system/akasha-agent.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the CI agent
+
+# A dry run never writes the unit: systemd only knows it once a real run installed it.
+- name: Look for the installed service
+  ansible.builtin.stat:
+    path: /etc/systemd/system/akasha-agent.service
+  register: runner_agent_unit
+
+- name: Enable and start the agent
+  ansible.builtin.systemd_service:
+    name: akasha-agent.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode or runner_agent_unit.stat.exists
+
+- name: Apply a new version now
+  ansible.builtin.meta: flush_handlers
+
+# --- Checks ----------------------------------------------------------------------------------
+
+# A unit built by the agent's job.command(), with dummy credentials: where a pull request's code
+# can go and what it can read (ADR-0071 Confirmation).
+- name: Probe a job's sandbox
+  ansible.builtin.command: /usr/local/sbin/akasha-agent-probe
+  register: runner_agent_probe
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check the job's sandbox
+  vars:
+    runner_agent_seen: "{{ dict(runner_agent_probe.stdout_lines | select('search', '=') | map('split', '=', 1)) }}"
+    runner_agent_credentials:
+      [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, BAO_TOKEN, OS_TOKEN, backend]
+  ansible.builtin.assert:
+    that:
+      - runner_agent_seen.user == 'dynamic'
+      - runner_agent_seen.openbao == 'open'
+      - runner_agent_seen.keystone == 'open'
+      - runner_agent_seen.github == 'denied'
+      - runner_agent_seen.internet == 'denied'
+      - runner_agent_seen['router-dns-tcp'] == 'denied'
+      - runner_agent_seen['core-ssh'] in ['timeout', 'refused']
+      - runner_agent_seen.horizon in ['timeout', 'refused']
+      - runner_agent_seen['/etc/akasha/runner-approle'] == 'denied'
+      - runner_agent_seen['/etc/akasha/runner-aws'] == 'denied'
+      - runner_agent_seen['/etc/akasha/runner-agent'] == 'denied'
+      - runner_agent_seen['/var/lib/akasha-agent/plans'] == 'denied'
+      - runner_agent_seen['/run/akasha-agent'] in ['denied', 'missing']
+      - runner_agent_seen['/run/dbus'] in ['denied', 'missing']
+      - runner_agent_seen.credentials.split(',') == runner_agent_credentials
+      - runner_agent_seen.state == 'writable'
+    fail_msg: "{{ runner_agent_probe.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode
+
+# Two cycles (poll 60 s): the agent lists the pull requests and pings healthchecks.io.
+- name: Let the agent run two cycles
+  ansible.builtin.pause:
+    seconds: 130
+  when: not ansible_check_mode
+
+- name: Read the agent's state and journal
+  ansible.builtin.shell: |
+    set -o pipefail
+    echo "state=$(systemctl is-active akasha-agent) $(systemctl is-enabled akasha-agent)"
+    echo "restarts=$(systemctl show -P NRestarts akasha-agent)"
+    since=$(systemctl show -P ActiveEnterTimestamp akasha-agent)
+    echo "errors=$(journalctl -u akasha-agent --since "$since" -o cat | grep -cE 'failed|Error|Traceback' || true)"
+    journalctl -u akasha-agent --since "$since" -o cat | tail -n 15
+  args:
+    executable: /bin/bash
+  register: runner_agent_state
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Check that the agent runs without error
+  ansible.builtin.assert:
+    that:
+      - "'state=active enabled' in runner_agent_state.stdout_lines"
+      - "'restarts=0' in runner_agent_state.stdout_lines"
+      - "'errors=0' in runner_agent_state.stdout_lines"
+    fail_msg: "{{ runner_agent_state.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode

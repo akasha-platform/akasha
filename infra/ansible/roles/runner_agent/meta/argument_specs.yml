@@ -1,0 +1,84 @@
+---
+argument_specs:
+  main:
+    short_description: The CI agent on the runner, plans of pull requests (ADR-0071)
+    description:
+      - Copies the agent's code from the controller's checkout of main (refused otherwise),
+        writes its configuration and heartbeat URL, installs and starts akasha-agent.service,
+        then probes a job's sandbox with the agent's own job.command() and checks two cycles.
+    options:
+      runner_agent_healthchecks_url:
+        type: str
+        description: Ping URL of the healthchecks.io check akasha-runner-agent (private).
+      runner_agent_lib:
+        type: str
+        description: Directory of the agent's package (akasha_agent) and of the deployed commit.
+      runner_agent_config_dir:
+        type: str
+        description: Root-only directory of agent.json, the ping URL and the CI backends.
+      runner_agent_state_dir:
+        type: str
+        description: The mirror, the jobs' work directories and the kept plans.
+      runner_agent_memory_max:
+        type: str
+        description: MemoryMax of the agent's service.
+      runner_agent_owner_id:
+        type: int
+        description: The owner's numeric GitHub ID.
+      runner_agent_renovate_id:
+        type: int
+        description: Renovate's numeric GitHub ID.
+      runner_agent_stacks:
+        type: list
+        elements: dict
+        description: The stacks planned (name, path in the repository, CI backend file).
+      runner_agent_github_api:
+        type: str
+        description: GitHub's REST API.
+      runner_agent_github_key:
+        type: str
+        description: The Transit key holding the GitHub App's private key.
+      runner_agent_openbao_address:
+        type: str
+        description: OpenBao's TLS address.
+      runner_agent_approle_dir:
+        type: str
+        description: Directory of the AppRole's role ID and secret ID (role runner_approle).
+      runner_agent_openstack_credential:
+        type: str
+        description: KV v2 data path of tofu-l2's application credential.
+      runner_agent_keystone_url:
+        type: str
+        description: Keystone's public v3 endpoint.
+      runner_agent_aws_dir:
+        type: str
+        description: Directory of the AWS configuration, key and certificate (role runner_aws).
+      runner_agent_tofu:
+        type: str
+        description: The tofu binary (role runner_tofu).
+      runner_agent_tofu_cli_config:
+        type: str
+        description: The jobs' CLI configuration, mirror only (role runner_tofu).
+      runner_agent_mirror:
+        type: str
+        description: The provider mirror (role runner_tofu).
+      runner_agent_sandbox_allow:
+        type: list
+        elements: str
+        description: Addresses a job may reach besides S3's ranges of the region.
+      runner_agent_sandbox_hidden:
+        type: list
+        elements: str
+        description: Root-only paths a job's unit may not even see.
+      runner_agent_s3_region:
+        type: str
+        description: Region of the state's bucket.
+      runner_agent_job_memory_max:
+        type: str
+        description: MemoryMax of a job.
+      runner_agent_job_runtime_max_sec:
+        type: int
+        description: RuntimeMaxSec of a job, at most 780.
+      runner_agent_poll_seconds:
+        type: int
+        description: Seconds between two cycles.

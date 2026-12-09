@@ -1,0 +1,11 @@
+---
+# The private input, checked before any role of the play changes the runner.
+
+- name: Check the private input of the CI agent
+  ansible.builtin.assert:
+    that:
+      - runner_agent_healthchecks_url is defined
+      - runner_agent_healthchecks_url is match('^https://hc-ping\.com/[0-9a-f-]{36}$')
+    fail_msg: >-
+      Pass the private file: -e "@$HOME/akasha-private/runner_agent.yml" (runbook ci-agent.md).
+    quiet: true

@@ -356,7 +356,8 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        nodes' firewall opens the APIs' ports to the runner;
      * ✅ 3d-5c 2026-12-09: `tofu` and the provider mirror on the runner, the jobs' CLI and
        backend configurations;
-     * 3d-5d: the agent's code and tests;
+     * ✅ 3d-5d 2026-12-09: the agent's code and 41 unit tests, two independent reviews (fixes and
+       accepted risks in ADR-0071 Updates);
      * 3d-5e: deployment on the runner and the Confirmation of ADR-0071;
    * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
    * 3d-7: the Confirmation of ADR-0068 and the runner's memory (A25).

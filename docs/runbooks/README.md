@@ -90,6 +90,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   pinned version), host firewall
 * [github-app.md](github-app.md) — the CI agent's GitHub App: its settings, the key's import into
   Transit and destruction, the runner's check, replace the key, cut the App off
+* [ci-agent.md](ci-agent.md) — the CI agent's plans of pull requests: check runs and their
+  meaning, `/plan`, the alert, the check and private file, install, probe, plans kept, turn it off
 * [runner.md](runner.md) — the CI agent's VM: its AppRole, send or rotate the secret ID, check,
   refusal from another address, revoke everything
 * [router.md](router.md) — edge router DNS (Unbound), time (chrony), firewall and forwarding:

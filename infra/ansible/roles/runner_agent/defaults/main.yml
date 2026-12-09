@@ -1,0 +1,50 @@
+---
+# The CI agent on the runner (ADR-0071): plans of pull requests, reported as check runs.
+
+# Private input, never committed: pass -e "@$HOME/akasha-private/runner_agent.yml" (runbook
+# ci-agent.md). The ping URL of the healthchecks.io check akasha-runner-agent.
+# runner_agent_healthchecks_url:
+
+# The agent's code (infra/agent/akasha_agent), copied from the controller's checkout of main.
+runner_agent_lib: /usr/local/lib/akasha-agent
+runner_agent_config_dir: /etc/akasha/runner-agent
+runner_agent_state_dir: /var/lib/akasha-agent
+# The service's own limit: a plan's JSON is read whole (at most 10 MiB, job.MAX_JSON).
+runner_agent_memory_max: 160M
+
+# Who gets plans (ADR-0071): the owner's pull requests by themselves, Renovate's after the
+# owner's `/plan <sha>`. Numeric GitHub IDs, public.
+runner_agent_owner_id: 180307214
+runner_agent_renovate_id: 29139614
+# The stacks planned, each with its CI backend configuration (role runner_tofu).
+runner_agent_stacks:
+  - name: l2
+    path: infra/opentofu/live/l2-openstack-resources
+    backend: /etc/akasha/runner-agent/l2-openstack-resources.s3.tfbackend
+
+runner_agent_github_api: https://api.github.com
+runner_agent_github_key: github-app
+runner_agent_openbao_address: https://core.akasha.internal:8200
+runner_agent_approle_dir: /etc/akasha/runner-approle
+# KV v2 data path of tofu-l2's application credential (runbook opentofu-l2.md).
+runner_agent_openstack_credential: kv/data/openstack/tofu-l2
+runner_agent_keystone_url: https://api.akasha.internal:5000/v3
+runner_agent_aws_dir: /etc/akasha/runner-aws
+runner_agent_tofu: /usr/local/bin/tofu
+runner_agent_tofu_cli_config: /etc/akasha/tofurc
+runner_agent_mirror: /var/lib/akasha-agent/providers
+
+# A job's sandbox: the resolver stub, OpenBao on core, the API VIP (with S3's ranges of the
+# region, added by the agent); the agent's private paths hidden from it.
+runner_agent_sandbox_allow: [127.0.0.53/32, 10.10.0.12/32, 10.10.0.101/32]
+runner_agent_sandbox_hidden:
+  - /etc/akasha/runner-approle
+  - /etc/akasha/runner-aws
+  - /etc/akasha/runner-agent
+  - /run/akasha-agent
+  - /var/lib/akasha-agent/plans
+runner_agent_s3_region: eu-west-3
+runner_agent_job_memory_max: 300M
+# At most 780 s: a job ends before its 900-second credentials (config.py).
+runner_agent_job_runtime_max_sec: 780
+runner_agent_poll_seconds: 60

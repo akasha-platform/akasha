@@ -2,7 +2,7 @@
 # Runner (ADR-0068, ADR-0069, ADR-0070): VM base, router client, swap file, host firewall (SSH
 # from the bastion and the tailnet only, nothing else in), the lab's root CA in the trust store,
 # the helper of the CI agent's AppRole, its AWS access (IAM Roles Anywhere), the GitHub App's
-# check, OpenTofu and its provider mirror. The CI agent comes in later steps (P3 step 3d).
+# check, OpenTofu and its provider mirror, the CI agent (ADR-0071).
 # No -K: the VM's default user has passwordless sudo (ADR-0035). Always dry-run first; vm_base
 # needs the private file:
 #   uv run ansible-playbook playbooks/runner.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
@@ -26,6 +26,11 @@
         name: runner_aws
         tasks_from: check
       tags: [aws]
+    - name: Check the private input of the CI agent
+      ansible.builtin.import_role:
+        name: runner_agent
+        tasks_from: check
+      tags: [agent]
   roles:
     - role: vm_base
       tags: [base]
@@ -49,3 +54,7 @@
     # Needs runner_aws.yml too (the bucket's name, for the CI's backend configuration).
     - role: runner_tofu
       tags: [tofu]
+    # Needs its private file: -e "@$HOME/akasha-private/runner_agent.yml" (runbook ci-agent.md);
+    # deploys only from main as on GitHub.
+    - role: runner_agent
+      tags: [agent]

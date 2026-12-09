@@ -265,3 +265,18 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
       the owner read it and wrote `/plan`; the sandbox is a second layer. An egress proxy that
       allows the bucket's host name only is the stricter practice, not taken for the runner's
       512 MiB.
+* 2026-12-09 (P3 step 3d-5e, owner's choices): **deployment** by the role `runner_agent`
+  (runbook [ci-agent.md](../runbooks/ci-agent.md)). Ansible copies the agent's code from the
+  laptop's checkout and refuses unless it is `main`, equal to GitHub's and unmodified under
+  `infra/agent`: what runs is what was reviewed (teams with a build pipeline deploy a versioned
+  artifact instead). The deployed commit is kept in `/usr/local/lib/akasha-agent/COMMIT`.
+  * **The heartbeat's grace is 25 minutes** (period 5): a job (13 minutes at most) after a
+    provider download (10 at most) leaves up to about 23 minutes without a ping; a stalled agent
+    is noticed within about 30 minutes, not 15.
+  * The service is hardened (`ProtectSystem=strict`, writable paths created before it starts,
+    `MemoryMax=160M`); a plan's JSON is read up to 10 MiB, not 50, for the runner's 512 MiB.
+  * The Confirmation: a probe unit built by the agent's own `job.command()` shows what a job
+    reaches and reads (the role's check, repeatable); a pull request of the owner that touches
+    L2 gets one plan, not a second after a restart; a stopped agent alerts on Discord (stopped
+    for real). Forks and other authors: the unit tests and the journal's reasons for the open
+    pull requests (the owner's choice: no second GitHub account involved).
