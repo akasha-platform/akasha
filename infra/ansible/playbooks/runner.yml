@@ -1,7 +1,7 @@
 ---
-# Runner (ADR-0068, ADR-0069): VM base, router client, swap file, host firewall (SSH from the
-# bastion and the tailnet only, nothing else in), the lab's root CA in the trust store. The CI
-# agent comes in later steps (P3 step 3d).
+# Runner (ADR-0068, ADR-0069, ADR-0070): VM base, router client, swap file, host firewall (SSH
+# from the bastion and the tailnet only, nothing else in), the lab's root CA in the trust store,
+# the helper of the CI agent's AppRole. The CI agent comes in later steps (P3 step 3d).
 # No -K: the VM's default user has passwordless sudo (ADR-0035). Always dry-run first; vm_base
 # needs the private file:
 #   uv run ansible-playbook playbooks/runner.yml --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
@@ -31,3 +31,6 @@
       tags: [firewall]
     - role: lab_trust
       tags: [trust]
+    # The secret ID is sent afterwards by the owner, wrapped (runbook runner.md).
+    - role: runner_approle
+      tags: [approle]

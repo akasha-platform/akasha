@@ -1,0 +1,9 @@
+---
+# The CI agent's AppRole on the runner (ADR-0070): a helper that unwraps the secret ID sent
+# from the laptop, keeps it root-only, and checks the identity and its job tokens.
+
+# OpenBao's TLS listener (core, ADR-0047), trusted through the lab's root CA (role lab_trust).
+runner_approle_address: https://core.akasha.internal:8200
+# Root-only: the jobs' sandboxes (DynamicUser) cannot read it.
+runner_approle_dir: /etc/akasha/runner-approle
+runner_approle_role: runner

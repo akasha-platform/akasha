@@ -86,6 +86,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   to healthchecks.io, restart,
   admin login, its TLS certificate, reach it over TLS, audit log, initialisation, bump the
   pinned version), host firewall
+* [runner.md](runner.md) — the CI agent's VM: its AppRole, send or rotate the secret ID, check,
+  refusal from another address, revoke everything
 * [router.md](router.md) — edge router DNS (Unbound), time (chrony), firewall and forwarding:
   run, check, DNS not answering, add a name, lost time sources, commit-confirmed loading,
   locked out, fake-client test, roll back

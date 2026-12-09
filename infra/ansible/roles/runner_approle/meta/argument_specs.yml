@@ -1,0 +1,17 @@
+---
+argument_specs:
+  main:
+    short_description: The CI agent's AppRole on the runner (ADR-0070)
+    description:
+      - Installs akasha-runner-approle, which unwraps the secret ID sent from the laptop into a
+        root-only directory and checks the AppRole and its two token roles.
+    options:
+      runner_approle_address:
+        type: str
+        description: OpenBao's TLS address, trusted through the lab's root CA.
+      runner_approle_dir:
+        type: str
+        description: Root-only directory of the role ID, the secret ID and its accessor.
+      runner_approle_role:
+        type: str
+        description: Name of the AppRole.

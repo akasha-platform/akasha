@@ -1,0 +1,20 @@
+---
+# The CI agent's AppRole on the runner (ADR-0070). The secret ID itself is never handled by
+# Ansible: the owner pipes it, wrapped, into the helper (runbook runner.md).
+
+- name: Create the root-only directory of the AppRole
+  ansible.builtin.file:
+    path: "{{ runner_approle_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install the helper
+  ansible.builtin.template:
+    src: akasha-runner-approle.j2
+    dest: /usr/local/sbin/akasha-runner-approle
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/python3 -m py_compile %s

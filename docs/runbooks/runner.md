@@ -1,0 +1,95 @@
+# The runner (CI agent's VM)
+
+Design: [ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md),
+[ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md),
+[ADR-0070](../adr/0070-runner-identities-approle-and-roles-anywhere.md). The VM `runner`
+(`10.10.0.13`, 512 MiB) is created by the L0 stack and configured by
+`infra/ansible/playbooks/runner.yml` (the same base as the other lab VMs, plus the helper of
+its AppRole, tag `approle`). Commands run on the laptop unless stated otherwise.
+
+## The AppRole `runner`
+
+The agent logs in to OpenBao (`core.akasha.internal:8200`, TLS) with the AppRole `runner`. Its
+secret ID and every token work from `10.10.0.13` only. The agent's token (policy
+`runner-agent`) can only create its jobs' tokens through two token roles:
+
+| Token role | Policies | At most | For |
+|---|---|---|---|
+| `tofu-pr` | `tofu-l2-state` | 15 minutes | plans of pull requests |
+| `tofu-main` | `tofu-l2-state`, `tofu-l2-openstack-read` | 1 hour | plans, applies and drift plans of `main` |
+
+Job tokens have no `default` policy, cannot be renewed, and die with the agent's token. On the
+runner, `/etc/akasha/runner-approle/` (root, 0700) holds `role-id`, `secret-id` and
+`secret-id-accessor`.
+
+### The OpenBao session on the laptop
+
+The session of runbook [openbao-pki.md](openbao-pki.md) ("Every session"): the tunnel to
+`core`'s loopback and the admin's token in `VAULT_TOKEN`. Then:
+
+```bash
+export BAO_ADDR=http://127.0.0.1:8200
+BAO_TOKEN="$VAULT_TOKEN" bao read -field=token_policies auth/approle/role/runner   # [runner-agent]
+```
+
+### Send the secret ID (once, and to rotate it)
+
+The secret ID is created wrapped (5 minutes, one unwrap) and goes through a pipe to the runner,
+which unwraps it, logs in once from its own address and stores it. Nothing is printed but the
+accessors.
+
+```bash
+RID=$(BAO_TOKEN="$VAULT_TOKEN" bao read -field=role_id auth/approle/role/runner/role-id)
+W=$(BAO_TOKEN="$VAULT_TOKEN" bao write -wrap-ttl=5m -field=wrapping_token auth/approle/role/runner/secret-id \
+  metadata="{\"bootstrap\":\"$(date -u +%F)\"}")
+printf '%s\n%s\n' "$RID" "$W" | ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-approle install'
+unset W
+# unwrapped and stored; login from here works, policies ['default', 'runner-agent']
+# secret ID accessor: <accessor>
+```
+
+"unwrap refused" means the wrapping token was used or expired: if nobody else used it, create
+a new one; if it was used by someone else, the secret ID inside it is known to them: destroy it
+(below, by its accessor, from `bao list auth/approle/role/runner/secret-id`).
+
+**Rotate:** the same, with `install --replace`. The output names the old accessor; destroy it:
+
+```bash
+BAO_TOKEN="$VAULT_TOKEN" bao write auth/approle/role/runner/secret-id-accessor/destroy secret_id_accessor=<old accessor>
+BAO_TOKEN="$VAULT_TOKEN" bao list auth/approle/role/runner/secret-id    # one accessor left
+```
+
+### Check
+
+On the runner, with the stored secret ID: the agent's token, both job tokens, what each may and
+may not do, and that the job tokens die with the agent's token.
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-approle check'   # ... == all checks passed
+```
+
+From another address, a secret ID of the role is refused. A throwaway secret ID, used through
+the tunnel (OpenBao sees `127.0.0.1`), then destroyed:
+
+```bash
+T=$(BAO_TOKEN="$VAULT_TOKEN" bao write -format=json -f auth/approle/role/runner/secret-id)
+ACC=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["secret_id_accessor"])' <<<"$T")
+python3 -c 'import json, sys; t = json.load(sys.stdin); print(json.dumps({"role_id": sys.argv[1], "secret_id": t["data"]["secret_id"]}))' "$RID" <<<"$T" \
+  | bao write auth/approle/login - 2>&1 | grep -oiE 'source address[^,"]*|cidr[^,"]*' | head -1   # refused: source address ... unauthorized
+BAO_TOKEN="$VAULT_TOKEN" bao write auth/approle/role/runner/secret-id-accessor/destroy secret_id_accessor="$ACC" && echo "test secret ID destroyed"
+unset T ACC RID
+```
+
+### Revoke everything at once
+
+A runner that may be compromised: destroy every secret ID of the role, then revoke the tokens
+already issued (the job tokens die with them).
+
+```bash
+for a in $(BAO_TOKEN="$VAULT_TOKEN" bao list -format=json auth/approle/role/runner/secret-id | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin)))'); do
+  BAO_TOKEN="$VAULT_TOKEN" bao write auth/approle/role/runner/secret-id-accessor/destroy secret_id_accessor="$a"; done
+BAO_TOKEN="$VAULT_TOKEN" bao lease revoke -prefix auth/approle/login
+```
+
+The second command revokes the tokens of every AppRole, `core-backup` included; its next daily
+run logs in again.
