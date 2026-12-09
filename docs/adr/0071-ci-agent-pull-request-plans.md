@@ -181,3 +181,9 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   file (`internal/providercache/installer.go`). **The CI's backend configuration** skips the
   STS credential check, the account-ID lookup and the EC2 metadata, so that a job reaches S3
   only: STS has no published address range of its own.
+* 2026-12-09 (P3 step 3d-5c done, runbook [runner.md](../runbooks/runner.md)): the runner has
+  OpenTofu 1.13.9, a mirror holding `terraform-provider-openstack_3.5.1_linux_amd64.zip` from
+  `main`'s lock file, the jobs' CLI configuration (mirror only) and the CI's backend
+  configuration of L2 (root-only). The role's check, `tofu init -backend=false
+  -lockfile=readonly` of the L2 stack as a dynamic user with no network at all, succeeded; a
+  second run changed nothing.

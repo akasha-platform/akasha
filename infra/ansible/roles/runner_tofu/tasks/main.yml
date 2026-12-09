@@ -10,7 +10,14 @@
     group: root
     mode: "0644"
 
+# A dry run of a first install downloads nothing: there is no archive to unpack yet.
+- name: Look for the downloaded archive
+  ansible.builtin.stat:
+    path: /var/cache/tofu_{{ runner_tofu_version }}_linux_amd64.tar.gz
+  register: runner_tofu_archive
+
 - name: Install the tofu binary
+  when: runner_tofu_archive.stat.exists
   ansible.builtin.unarchive:
     src: /var/cache/tofu_{{ runner_tofu_version }}_linux_amd64.tar.gz
     dest: /usr/local/bin
