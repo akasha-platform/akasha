@@ -170,3 +170,56 @@ the AWS SDK for Go v2's process credentials provider.
     `token_store.go`);
   * a second secret ID of the role, used from another address (the laptop through the
     tunnel), was refused ("unauthorized by CIDR restrictions on the role"), then destroyed.
+* 2026-12-09 (P3 step 3d-4c, decided by the owner before the code): three precisions on AWS.
+  * **Only the agent holds the certificate's key.** Above, the runner ran
+    `aws_signing_helper` as OpenTofu's `credential_process`: OpenTofu runs inside the job, and
+    a pull request's code could then read the key and get AWS sessions from anywhere for a day
+    (Roles Anywhere does not bind a certificate to an address). Instead, the agent exchanges
+    the certificate for temporary credentials before each job and passes them to it, as it
+    does with the OpenBao job token.
+  * **Two profiles, each with its own role** (AWS refuses a role in two profiles: "Provided
+    role ARNs should be unique across all Profiles", seen at the first try):
+    `akasha-runner-pr`, 15 minutes, role `akasha-runner-state-pr`, which may only list the
+    bucket and read the two states (a pull request's plan runs with `-lock=false`);
+    `akasha-runner-main`, 1 hour, role `akasha-runner-state`, which may read and write the
+    states and their locks. Both roles have the same trust policy.
+  * **The AWS pieces are created by a runbook of `aws` commands** as `akasha-admin`
+    ([aws-runner.md](../runbooks/aws-runner.md)), as the bucket and its policy were; their
+    ARNs live in a private file.
+  * The PKI role `aws-runner` issues the name `akasha-runner-aws` only, outside
+    `akasha.internal` so that the role `server` cannot issue it, with `not_after_bound =
+    forbid`: with OpenBao's default, a caller may choose its certificate's expiry and bypass
+    `max_ttl` (an independent review found it in `cert_util.go`), which would have broken "AWS
+    access ends within a day". Each renewal asks for no SAN (`exclude_cn_from_sans`, a
+    parameter of the request, not of the role): the intermediate has no name constraints, the
+    root does (ADR-0044). The certificate lasts a day, is renewed every 6 hours and retried
+    every 5 minutes after a failure.
+  * **Incident during the first check (2026-12-09 11:14 UTC): a test overwrote the L2
+    state.** The check meant to prove main's write right with a PUT that S3 refuses before
+    writing (`If-Match` on a wrong ETag). The header went through curl's configuration with
+    unescaped quotes; curl dropped it (reproduced locally: the server received no `If-Match`),
+    and the PUT replaced `l2/terraform.tfstate` with a 23-byte test string. No `tofu` ran
+    meanwhile, and the next run would have failed to decrypt it (fail-closed). The state was
+    restored as `akasha-admin` by copying its previous version (29 409 bytes, 2026-12-08
+    10:37 UTC) over it; its SHA-256 matches the off-AWS copy of that time. The bucket's
+    versioning (ADR-0067) made it a copy, not a rebuild. The check now passes headers as `-H`
+    arguments, refuses any unconditional PUT on a state, and never writes a state: main's
+    write right is read in its IAM policy instead.
+  * **Step 3d-4c done** (runbook [aws-runner.md](../runbooks/aws-runner.md)): the `openbao`
+    stack added the PKI role `aws-runner` (read back: the single name, `not_after_bound
+    forbid`, client only, one day, EC P-256, not stored) and the path in `runner-agent`; AWS
+    holds the trust anchor `akasha-lab-intermediate`, the roles and the two profiles; the
+    runner renewed its first certificate (no SAN, key 600 root) and the timer runs every 6
+    hours. `akasha-runner-aws-check` passed its 19 checks: both sessions obtained (899 and
+    3599 s), both list and read the L2 state; the pull-request profile cannot write the state,
+    take or release the lock, and a one-hour request is cut to 15 minutes; main takes and
+    releases the lock and cannot write another key; AWS refuses a self-signed certificate
+    named `akasha-runner-aws` ("Untrusted certificate") and a five-minute server certificate
+    of the lab's CA (`aws-test.akasha.internal`, "Unable to assume role"); OpenBao refuses
+    another name and a chosen expiry (400). An expired certificate was not tried: OpenBao
+    issues none, and a self-signed one is refused earlier.
+  * Roles Anywhere asks for no client-use extension: a server certificate of the lab's CA
+    reaches the trust anchor too, and the trust policy's name condition is the barrier. The
+    check sends AWS such a certificate (five minutes, issued by the admin) and expects a
+    refusal. The `server` role, like `aws-runner` before this fix, lets its caller choose an
+    expiry; only the admin can use it.

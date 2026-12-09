@@ -1,0 +1,104 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""Renew the runner's client certificate for IAM Roles Anywhere (ADR-0070, runbook aws-runner.md).
+
+Generates a new EC P-256 key and a CSR for CN=akasha-runner-aws in a new directory
+`pair-<time>` of the root-only directory, logs in to OpenBao with the AppRole `runner`, has the
+CSR signed by the PKI role `aws-runner` (one day, no SAN), revokes its token, then points the
+symlink `current` at the new pair in one rename, so that a reader never sees a key and a
+certificate that do not match. The two newest pairs are kept. The key never leaves the runner.
+Run by akasha-runner-aws-cert.service; prints the new certificate's serial and expiry, never a
+key or a token. Exits 1 on any failure, keeping the previous pair.
+"""
+import datetime
+import glob
+import json
+import os
+import shutil
+import ssl
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ADDRESS = "{{ runner_aws_openbao_address }}"
+APPROLE = "{{ runner_aws_approle_dir }}"
+DIRECTORY = "{{ runner_aws_dir }}"
+COMMON_NAME = "akasha-runner-aws"
+CONTEXT = ssl.create_default_context()
+
+
+def call(method, path, token=None, body=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["X-Vault-Token"] = token
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(f"{ADDRESS}/v1/{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=15, context=CONTEXT) as response:
+            raw = response.read()
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            return error.code, json.loads(raw) if raw else {}
+        except ValueError:
+            return error.code, {}
+    except urllib.error.URLError as error:
+        sys.exit(f"cannot reach OpenBao at {ADDRESS}: {error.reason}")
+
+
+def read(path):
+    with open(path, encoding="ascii") as file:
+        return file.read().strip()
+
+
+def sign(pair):
+    """Write key.pem and cert.pem into the directory `pair`; return the signing response's data."""
+    key, csr = os.path.join(pair, "key.pem"), os.path.join(pair, "csr.pem")
+    subprocess.run(
+        ["openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+         "-keyout", key, "-subj", f"/CN={COMMON_NAME}", "-out", csr],
+        check=True, capture_output=True,
+    )
+    status, body = call("POST", "auth/approle/login",
+                        body={"role_id": read(f"{APPROLE}/role-id"), "secret_id": read(f"{APPROLE}/secret-id")})
+    if status != 200:
+        sys.exit(f"AppRole login refused: HTTP {status}: {'; '.join(body.get('errors', []))}")
+    token = body["auth"]["client_token"]
+    try:
+        status, body = call("POST", "pki/sign/aws-runner", token=token,
+                            body={"csr": read(csr), "common_name": COMMON_NAME, "exclude_cn_from_sans": True})
+    finally:
+        call("POST", "auth/token/revoke-self", token=token)
+    if status != 200:
+        sys.exit(f"signing refused: HTTP {status}: {'; '.join(body.get('errors', []))}")
+    with open(os.path.join(pair, "cert.pem"), "w", encoding="ascii") as file:
+        file.write(body["data"]["certificate"] + "\n")
+    os.remove(csr)
+    return body["data"]
+
+
+def main():
+    os.umask(0o077)
+    pair = os.path.join(DIRECTORY, f"pair-{int(time.time())}")
+    os.mkdir(pair)
+    try:
+        data = sign(pair)
+    except BaseException:
+        shutil.rmtree(pair)
+        raise
+    link = os.path.join(DIRECTORY, ".current.tmp")
+    if os.path.lexists(link):
+        os.remove(link)
+    os.symlink(os.path.basename(pair), link)
+    os.replace(link, os.path.join(DIRECTORY, "current"))
+    for old in sorted(glob.glob(os.path.join(DIRECTORY, "pair-*")))[:-2]:
+        shutil.rmtree(old)
+    expiry = datetime.datetime.fromtimestamp(data["expiration"], datetime.timezone.utc)
+    print(f"certificate {data['serial_number']} for CN={COMMON_NAME}, valid until {expiry:%Y-%m-%d %H:%M} UTC")
+
+
+if __name__ == "__main__":
+    main()

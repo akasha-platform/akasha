@@ -1,0 +1,55 @@
+---
+argument_specs:
+  main:
+    short_description: The runner's access to the state's bucket through IAM Roles Anywhere (ADR-0070)
+    description:
+      - Installs AWS's credential helper (pinned by checksum), a root-only configuration, a
+        timer that renews the runner's client certificate from OpenBao, and a check of what
+        the two profiles may do in the bucket.
+    options:
+      runner_aws_trust_anchor_arn:
+        type: str
+        description: ARN of the trust anchor holding the lab's intermediate CA (private).
+      runner_aws_role_pr_arn:
+        type: str
+        description: ARN of the read-only IAM role of pull-request plans (private).
+      runner_aws_role_main_arn:
+        type: str
+        description: ARN of the read-write IAM role of main (private).
+      runner_aws_profile_pr_arn:
+        type: str
+        description: ARN of the read-only profile for pull-request plans (private).
+      runner_aws_profile_main_arn:
+        type: str
+        description: ARN of the read-write profile for main (private).
+      runner_aws_bucket:
+        type: str
+        description: Name of the state's bucket (private).
+      runner_aws_helper_version:
+        type: str
+        description: Version of aws_signing_helper.
+      runner_aws_helper_sha256:
+        type: str
+        description: SHA-256 of that version's Linux x86_64 binary, as AWS publishes it.
+      runner_aws_helper_url:
+        type: str
+        description: Download URL of the binary.
+      runner_aws_region:
+        type: str
+        description: AWS region of the bucket and of Roles Anywhere.
+      runner_aws_state_keys:
+        type: list
+        elements: str
+        description: Object keys of the L2 and L3 states.
+      runner_aws_dir:
+        type: str
+        description: Root-only directory of the key, the certificate and the configuration.
+      runner_aws_renew_interval:
+        type: str
+        description: Time between two renewals (systemd time span).
+      runner_aws_openbao_address:
+        type: str
+        description: OpenBao's TLS address.
+      runner_aws_approle_dir:
+        type: str
+        description: Directory of the AppRole's role ID and secret ID (role runner_approle).

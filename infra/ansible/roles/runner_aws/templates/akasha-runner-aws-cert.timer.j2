@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: renew the runner's AWS certificate every {{ runner_aws_renew_interval }} (ADR-0070)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/aws-runner.md
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec={{ runner_aws_renew_interval }}
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

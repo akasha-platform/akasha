@@ -20,16 +20,57 @@ resource "vault_policy" "tofu_l2_openstack_read" {
 resource "vault_policy" "runner_agent" {
   name   = "runner-agent"
   policy = <<-EOT
-    # The CI agent on the runner (ADR-0070): only creating its jobs' tokens through the two
-    # token roles. The Transit signing key of the GitHub App (step 3d-4d) and the AWS
-    # certificate (step 3d-4c) are added with their steps.
+    # The CI agent on the runner (ADR-0070): creating its jobs' tokens through the two token
+    # roles, and having its AWS certificate signed from a CSR (its key never leaves the
+    # runner). The Transit signing key of the GitHub App is added with step 3d-4d.
     path "auth/token/create/${vault_token_auth_backend_role.tofu_pr.role_name}" {
       capabilities = ["update"]
     }
     path "auth/token/create/${vault_token_auth_backend_role.tofu_main.role_name}" {
       capabilities = ["update"]
     }
+    path "${vault_mount.pki.path}/sign/aws-runner" {
+      capabilities = ["update"]
+    }
   EOT
+
+  depends_on = [vault_generic_endpoint.role_aws_runner]
+}
+
+# The runner's client certificate for IAM Roles Anywhere (ADR-0070): the single name
+# `akasha-runner-aws`, outside akasha.internal so that the role `server` cannot issue it. Client
+# use only, EC P-256, one day at most, not stored (AWS checks no CRL; the certificate expires
+# instead). Signed from the runner's CSR. `not_after_bound = forbid`: a caller cannot choose
+# its own expiry (the default `permit` would let it bypass max_ttl and get a certificate for
+# years). The renewal asks for no SAN (`exclude_cn_from_sans`, a parameter of each request, not
+# of the role), so that the certificate stays within the root's name constraints (ADR-0044).
+resource "vault_generic_endpoint" "role_aws_runner" {
+  path                 = "${vault_mount.pki.path}/roles/aws-runner"
+  ignore_absent_fields = true
+  data_json = jsonencode({
+    allowed_domains             = ["akasha-runner-aws"]
+    allow_bare_domains          = true
+    allow_subdomains            = false
+    allow_glob_domains          = false
+    allow_wildcard_certificates = false
+    allow_localhost             = false
+    allow_any_name              = false
+    enforce_hostnames           = true
+    allow_ip_sans               = false
+    allowed_uri_sans            = []
+    use_csr_common_name         = true
+    use_csr_sans                = false
+    require_cn                  = true
+    server_flag                 = false
+    client_flag                 = true
+    key_type                    = "ec"
+    key_bits                    = 256
+    key_usage                   = ["DigitalSignature"]
+    ttl                         = 86400 # one day
+    max_ttl                     = 86400
+    no_store                    = true
+    not_after_bound             = "forbid"
+  })
 }
 
 # A pull request's plan (ADR-0068): decrypt the L2 state, nothing else, 15 minutes at most.
