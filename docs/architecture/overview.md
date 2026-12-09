@@ -55,7 +55,7 @@ Proxmox layer, so Kubernetes VMs run at nesting level 2 ([ADR-0005](../adr/0005-
 | os-ctl01 | OpenStack control plane, API VIP (HAProxy/keepalived), Cinder LVM, OVN gateway | 4 → P-cores | 8 GiB; 9 GiB from P2 step 8 ([ADR-0061](../adr/0061-controller-memory-and-horizon.md)) | 60 G + 120 G raw LV |
 | os-cmp01 | Nova compute + OVN gateway chassis (AZ a) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
 | os-cmp02 | Nova compute + OVN gateway chassis (AZ b) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
-| host | Debian (school desktop), libvirt, QEMU overhead of 6 VMs, Tailscale | E-cores | 3 GiB planned (1.73 measured idle) | — |
+| host | Debian (school desktop), libvirt, QEMU overhead of 7 VMs, Tailscale | E-cores | 3 GiB planned (1.73 measured idle) | — |
 
 **RAM budget** ([ADR-0030](../adr/0030-ram-budget.md)): VMs 25.05 GiB + host's own use
 3 GiB (planned) leave 3.04 GiB of the host's 31.09 GiB free, the owner's minimum being

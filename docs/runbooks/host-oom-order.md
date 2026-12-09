@@ -7,12 +7,12 @@ Design: [ADR-0043](../adr/0043-oom-order-of-the-lab-vms.md). Managed by the Ansi
 after that. The script sets the `oom_score_adj` of the QEMU process of each domain in
 `machine-akasha.slice`. Values from most to least expendable:
 
-| VM | os-cmp02 | os-cmp01 | os-ctl01 | bastion | core | router |
-|---|---|---|---|---|---|---|
-| `oom_score_adj` | 1000 | 800 | 600 | 500 | 400 | 300 |
+| VM | runner | os-cmp02 | os-cmp01 | os-ctl01 | bastion | core | router |
+|---|---|---|---|---|---|---|---|
+| `oom_score_adj` | 1000 | 820 | 640 | 440 | 400 | 350 | 300 |
 
-When `insa` runs out of memory, the kernel kills os-cmp02's QEMU first: the VM stops as if
-unplugged. The desktop's user processes have 200 (systemd), so they are killed after all of
+When `insa` runs out of memory, the kernel kills the runner's QEMU first, then os-cmp02's: the
+VM stops as if unplugged (ADR-0069). The desktop's user processes have 200 (systemd), so they are killed after all of
 akasha's VMs, unless one of them holds more than about 5.6 GiB.
 
 ## Run the role
@@ -29,7 +29,7 @@ the timer's last result.
 ## Check
 
 ```bash
-for n in router bastion core os-ctl01 os-cmp01 os-cmp02; do p=$(pgrep -f "guest=$n,"); echo "$n adj=$(cat /proc/$p/oom_score_adj) score=$(cat /proc/$p/oom_score)"; done
+for n in router bastion core os-ctl01 os-cmp01 os-cmp02 runner; do p=$(pgrep -f "guest=$n,"); echo "$n adj=$(cat /proc/$p/oom_score_adj) score=$(cat /proc/$p/oom_score)"; done
 systemctl is-active akasha-oom-order.timer; systemctl show -P Result akasha-oom-order.service
 journalctl -u akasha-oom-order --since -1h       # one line per change, warnings; no Started/Finished
 ```

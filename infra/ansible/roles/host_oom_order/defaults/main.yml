@@ -1,16 +1,20 @@
 ---
 # OOM order of akasha's VMs on the L0 host (ADR-0043). The kernel kills the process with the
 # highest badness: its RSS + swap + page tables in thousandths of RAM + swap, plus
-# oom_score_adj. A VM holding all its memory weighs at most about 146 (os-ctl01) on insa, so
-# each step below is larger than that and the order holds whatever each VM holds. The lowest
-# value stays above the 200 that systemd gives the desktop's user processes: akasha's VMs go
-# before the school's processes (ADR-0027).
+# oom_score_adj. A VM holding all its memory weighs at most about 139 (a compute) and 164
+# (os-ctl01 at 9 216 MiB) with insa's RAM + swap of about 55.7 GiB; each step is larger than the
+# weight of the VM after it, so the order holds whatever each VM holds. The steps of 180 and 200
+# keep it while RAM + swap stays above about 45.6 GiB: the school's swap may shrink by about
+# 10 GiB (ADR-0069). The runner, the cheapest VM to lose, goes first. The lowest value stays
+# above the 200 that systemd gives the desktop's user processes: akasha's VMs go before the
+# school's processes (ADR-0027).
 host_oom_order_adj:
-  os-cmp02: 1000
-  os-cmp01: 800
-  os-ctl01: 600
-  bastion: 500
-  core: 400
+  runner: 1000
+  os-cmp02: 820
+  os-cmp01: 640
+  os-ctl01: 440
+  bastion: 400
+  core: 350
   router: 300
 
 # libvirt's cgroup partition of the lab's VMs (/machine/akasha, ADR-0033).

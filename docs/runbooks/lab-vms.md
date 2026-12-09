@@ -41,7 +41,7 @@ uv run ansible-playbook playbooks/router.yml --diff -e "@$HOME/akasha-private/la
   `chronyd -Q`; the running chronyd never uses ptp_kvm (ADR-0029 Updates).
 
 After a host reboot, start the VMs in this order: router, then core, then bastion, then the
-OpenStack nodes (ADR-0028). The router comes first because the others need it to resolve names,
+OpenStack nodes (ADR-0028), then the runner (`infra/scripts/lab-start.sh`). The router comes first because the others need it to resolve names,
 keep time and reach the Internet.
 
 The OpenStack nodes (`playbooks/openstack-nodes.yml`, ADR-0041) get `vm_base`, `lab_client` and

@@ -49,23 +49,23 @@ EOF
 h=$(
   on insa <<'EOF'
 export LC_ALL=C
-for d in router core bastion os-ctl01 os-cmp01 os-cmp02 linux2024; do
+for d in router core bastion os-ctl01 os-cmp01 os-cmp02 runner linux2024; do
   echo "$d=$(virsh -c qemu:///system domstate "$d" 2>&1 | head -1 | tr ' ' _)"
 done
 echo "avail=$(awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo)"
 a=""
-for n in router core bastion os-ctl01 os-cmp01 os-cmp02; do
+for n in router core bastion os-ctl01 os-cmp01 os-cmp02 runner; do
   a="$a $(cat "/proc/$(pgrep -f "[g]uest=$n,")/oom_score_adj" 2>/dev/null)"
 done
 echo "oom=$(echo $a)"
 EOF
 )
 up=0
-for d in router core bastion os-ctl01 os-cmp01 os-cmp02; do [ "$(v "$d" "$h")" = running ] && up=$((up + 1)); done
-t "insa: lab domains running" "$up of 6" eq "$up" 6
+for d in router core bastion os-ctl01 os-cmp01 os-cmp02 runner; do [ "$(v "$d" "$h")" = running ] && up=$((up + 1)); done
+t "insa: lab domains running" "$up of 7" eq "$up" 7
 t "insa: linux2024 off" "$(v linux2024 "$h")" eq "$(v linux2024 "$h")" shut_off
-t "insa: memory available" "$(v avail "$h") MiB, floor 2048 (ADR-0061)" ge "$(v avail "$h")" 2048
-t "insa: OOM order" "$(v oom "$h") for router to os-cmp02 (runbook host-oom-order.md)" eq "$(v oom "$h")" "300 400 500 600 800 1000"
+t "insa: memory available" "$(v avail "$h") MiB, floor 1536 (ADR-0069)" ge "$(v avail "$h")" 1536
+t "insa: OOM order" "$(v oom "$h") for router to runner (runbook host-oom-order.md)" eq "$(v oom "$h")" "300 350 400 440 640 820 1000"
 
 # --- router
 r=$(on debian@10.10.0.1 <<<"$COMMON
@@ -92,9 +92,14 @@ EOF
 )
 t "bastion: system" "$(v system "$b")" eq "$(v system "$b")" running
 t "core: OpenBao unsealed" "sealed=$(v sealed "$b") (runbook core.md, \"Unseal\")" eq "$(v sealed "$b")" False
+
 for e in 5000:keystone 8774:nova 9696:neutron 9292:glance 8776:cinder 8780:placement 9876:octavia 443:horizon; do
   t "api: ${e#*:}" "HTTP $(v "api${e%%:*}" "$b")" http "$(v "api${e%%:*}" "$b")"
 done
+
+# --- runner (ADR-0068, ADR-0069)
+u=$(on debian@10.10.0.13 <<<"$COMMON")
+t "runner: system" "$(v system "$u")" eq "$(v system "$u")" running
 
 # --- os-ctl01
 k=$(
