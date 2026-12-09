@@ -176,3 +176,12 @@ repositories since 2026-12-02), and GitHub Apps
 (https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps).
 Related: ADR-0008, ADR-0013, ADR-0030, ADR-0032, ADR-0049, ADR-0064, ADR-0065, ADR-0066,
 ADR-0067.
+
+## Updates
+
+* 2026-12-09 (P3 step 3d-3a): **the runner has 512 MiB**, not 1 GiB, and `insa`'s minimum
+  becomes 1.5 GiB, with an alert on `insa`'s memory built before the runner
+  ([ADR-0069](0069-runner-memory-and-insa-minimum.md)). Measured on the bastion: `tofu` with
+  the OpenStack provider 3.5.1 peaks at 75 MiB when it loads the whole provider. The runner is
+  `10.10.0.13` on `br-mgmt`, the first VM the OOM killer takes. Its openings come with the
+  steps that use them: OpenBao on `core` in step 3d-4, the OpenStack API VIPs in step 3d-6.

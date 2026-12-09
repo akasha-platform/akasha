@@ -125,3 +125,13 @@ Results:
 * Linux v6.12: https://github.com/torvalds/linux/blob/v6.12/mm/oom_kill.c,
   https://github.com/torvalds/linux/blob/v6.12/fs/proc/base.c.
 * `LogLevelMax=`: https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html.
+
+## Updates
+
+* 2026-12-09 (P3 step 3d-3a): the runner VM of ADR-0068 goes first, and three values move to
+  keep each step above the weight of the VM below it
+  ([ADR-0069](0069-runner-memory-and-insa-minimum.md)): runner 1000, os-cmp02 855, os-cmp01
+  710, os-ctl01 540; the bastion, `core` and the router keep 500, 400 and 300. os-ctl01 at
+  9 216 MiB (ADR-0061) weighs about 164 thousandths, not 146 (INFERRED); the step above it
+  becomes 170. The runner gets its value in the role's table before the VM is created, since
+  the script exits 1 for a domain it does not know.

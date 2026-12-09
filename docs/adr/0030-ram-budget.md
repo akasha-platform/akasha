@@ -170,3 +170,9 @@ Independent review of 2026-11-17 (draft and findings in the project's working no
   ([ADR-0061](0061-controller-memory-and-horizon.md)). The rule "more memory for the
   controller comes from the K3s guests" no longer holds for this 1 GiB. By plan, 2093 MiB stay
   free.
+* 2026-12-09 (P3 step 3d-3a): **the minimum becomes 1.5 GiB** (1 536 MiB) for the runner VM of
+  ADR-0068, at 512 MiB, with an alert on `insa`'s memory built first
+  ([ADR-0069](0069-runner-memory-and-insa-minimum.md)). Measured on 2026-12-08 (one sample):
+  2 634 MiB stay free in the worst case before the runner, about 2 020 MiB after it
+  (ESTIMATED). Nobody uses `insa`'s desktop (owner, 2026-12-09). The gate is measured again
+  before the runner is created.

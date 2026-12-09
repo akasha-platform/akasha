@@ -49,8 +49,9 @@ Proxmox layer, so Kubernetes VMs run at nesting level 2 ([ADR-0005](../adr/0005-
 | VM | Role | vCPU (pinned) | RAM | Disk |
 |---|---|---|---|---|
 | router | Edge router/firewall (nftables, no NAT), DNS (Unbound), NTP (chrony, UTC over NTP); Debian 13 ([ADR-0028](../adr/0028-lab-edge-router-debian.md), [ADR-0029](../adr/0029-lab-time-source.md), [ADR-0036](../adr/0036-router-time-over-ntp.md)) | 1 → E-core | 0.5 GB | 8 G |
-| bastion | Runs OpenTofu/Ansible/Kolla; single SSH entry point for CI (via Tailscale) | 1 → E-cores | 0.75 GiB (768 MiB) + 1 GiB guest swap | 20 G |
+| bastion | Runs OpenTofu/Ansible/Kolla from the laptop's sessions | 1 → E-cores | 0.75 GiB (768 MiB) + 1 GiB guest swap | 20 G |
 | core | OpenBao (secrets, PKI, SSH CA, JWT auth) + versitygw (in-lab S3) | 1 → E-cores | 0.6 GiB (614 MiB) | 20 G + 30 G data |
+| runner | CI agent: polls GitHub, runs `tofu` for L2/L3 in a sandbox ([ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md), [ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md)); planned, P3 step 3d | 1 → E-cores | 0.5 GiB (512 MiB) + 512 MiB guest swap | 20 G |
 | os-ctl01 | OpenStack control plane, API VIP (HAProxy/keepalived), Cinder LVM, OVN gateway | 4 → P-cores | 8 GiB; 9 GiB from P2 step 8 ([ADR-0061](../adr/0061-controller-memory-and-horizon.md)) | 60 G + 120 G raw LV |
 | os-cmp01 | Nova compute + OVN gateway chassis (AZ a) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
 | os-cmp02 | Nova compute + OVN gateway chassis (AZ b) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
@@ -60,7 +61,9 @@ Proxmox layer, so Kubernetes VMs run at nesting level 2 ([ADR-0005](../adr/0005-
 3 GiB (planned) leave 3.04 GiB of the host's 31.09 GiB free, the owner's minimum being
 3 GiB; all VMs are headless, and a measurement gate in step 6 confirms it. From P2 step 8 the
 minimum is 2 GiB and `os-ctl01` gets the difference (VMs 26.05 GiB, 2.04 GiB free by plan,
-[ADR-0061](../adr/0061-controller-memory-and-horizon.md)). Headroom
+[ADR-0061](../adr/0061-controller-memory-and-horizon.md)). From P3 step 3d the minimum is
+1.5 GiB, for the 512 MiB runner, with an alert on the host's memory; about 2 GiB stay free in
+the worst case measured ([ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md)). Headroom
 techniques (KSM, free page reporting, zswap) are a safety buffer, not capacity ([ADR-0016](../adr/0016-host-memory-headroom.md)).
 
 ### Networks (Linux bridges on the host)
@@ -68,7 +71,7 @@ techniques (KSM, free page reporting, zswap) are a safety buffer, not capacity (
 | Bridge | CIDR | MTU | Purpose |
 |---|---|---|---|
 | br-transit | 10.255.255.0/29 | 1500 | Host ↔ edge router WAN. The host is the only NAT to the uplink and drops lab → campus LAN |
-| br-mgmt | 10.10.0.0/24 | 1500 | Management + OpenStack APIs: router .1, bastion .10, ctl .11, core .12, computes .21/.22, internal VIP .100 `api-int`, external VIP .101 `api` (TLS, [ADR-0053](../adr/0053-openstack-api-tls-and-vips.md)) |
+| br-mgmt | 10.10.0.0/24 | 1500 | Management + OpenStack APIs: router .1, bastion .10, ctl .11, core .12, runner .13, computes .21/.22, internal VIP .100 `api-int`, external VIP .101 `api` (TLS, [ADR-0053](../adr/0053-openstack-api-tls-and-vips.md)) |
 | br-tun | 10.30.0.0/24 | 9000 | Geneve overlay between controller and computes |
 | br-ext | 10.20.0.0/24 | 1500 | Provider/floating-IP network (FIP pool .100–.250), unaddressed NICs on ctl + computes |
 
@@ -112,8 +115,9 @@ and platform services). Cut-downs, if needed, are chosen after measurement from 
 
 ## 6. Delivery and trust
 
-- Infra changes: GitHub-hosted runner joins Tailscale with an ephemeral identity and
-  reaches only the bastion; plan on PR, apply after merge with environment approval.
+- Infra changes: an agent on the runner VM polls GitHub (outbound only) and reports through a
+  GitHub App; pull requests get a plan without cloud credentials, `main` is applied on the
+  owner's `/apply` comment ([ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md)).
 - App changes: build on ARC (push/tag only), sign with cosign, attest, push to GHCR,
   open a PR in `akasha-gitops`; Argo CD syncs.
 - Secrets: OpenBao (Shamir unseal by hand after each host reboot). Root CA offline.
