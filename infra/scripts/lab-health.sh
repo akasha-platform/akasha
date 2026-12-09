@@ -97,9 +97,11 @@ for e in 5000:keystone 8774:nova 9696:neutron 9292:glance 8776:cinder 8780:place
   t "api: ${e#*:}" "HTTP $(v "api${e%%:*}" "$b")" http "$(v "api${e%%:*}" "$b")"
 done
 
-# --- runner (ADR-0068, ADR-0069)
-u=$(on debian@10.10.0.13 <<<"$COMMON")
+# --- runner (ADR-0068, ADR-0069, ADR-0071)
+# shellcheck disable=SC2016 # expanded on the runner
+u=$(on debian@10.10.0.13 <<<"$COMMON"$'\n''echo "agent=$(systemctl is-active akasha-agent)"')
 t "runner: system" "$(v system "$u")" eq "$(v system "$u")" running
+t "runner: CI agent" "$(v agent "$u") (runbook ci-agent.md)" eq "$(v agent "$u")" active
 
 # --- os-ctl01
 k=$(

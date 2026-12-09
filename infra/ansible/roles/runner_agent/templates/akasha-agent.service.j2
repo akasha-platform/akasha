@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: the CI agent, plans of pull requests (ADR-0071)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/ci-agent.md
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+# Root: it reads the AppRole's secret ID and the AWS key, and starts the jobs' transient units.
+# -E -s -B: no PYTHON* variable, no user site, no .pyc written; -m finds the package here.
+WorkingDirectory={{ runner_agent_lib }}
+ExecStart=/usr/bin/python3 -E -s -B -m akasha_agent {{ runner_agent_config_dir }}/agent.json
+Restart=always
+RestartSec=30
+# SIGTERM ends the current job: the agent stops its unit, revokes its Keystone token and
+# removes its files before it exits.
+TimeoutStopSec=90
+# The jobs' secrets, root-only, on tmpfs.
+RuntimeDirectory=akasha-agent
+RuntimeDirectoryMode=0700
+# Writable: its mirror, work and plans, and the jobs' state directories it removes (all
+# created before it starts: a path missing then stays read-only for it).
+ProtectSystem=strict
+ReadWritePaths={{ runner_agent_state_dir }} /var/lib/akasha-job /var/lib/private/akasha-job
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+MemoryMax={{ runner_agent_memory_max }}
+
+[Install]
+WantedBy=multi-user.target
