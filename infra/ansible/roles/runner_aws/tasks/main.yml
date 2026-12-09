@@ -1,0 +1,112 @@
+---
+# The runner's access to the state's bucket through IAM Roles Anywhere (ADR-0070).
+
+- name: Check the private input of the runner's AWS access
+  ansible.builtin.import_tasks: check.yml
+
+- name: Install curl (SigV4 signing for the check) and openssl (keys and CSRs)
+  ansible.builtin.apt:
+    name: [curl, openssl]
+    state: present
+
+- name: Create the root-only directory
+  ansible.builtin.file:
+    path: "{{ runner_aws_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install AWS's credential helper, checked against its published SHA-256
+  ansible.builtin.get_url:
+    url: "{{ runner_aws_helper_url }}"
+    dest: /usr/local/bin/aws_signing_helper
+    checksum: "sha256:{{ runner_aws_helper_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+# Private (account ID, bucket name): never shown in Ansible's output or diff.
+- name: Write the private configuration
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "{{ runner_aws_dir }}/config.json"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+
+- name: Install the renewal and the check
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /usr/local/sbin/{{ item }}
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/python3 -m py_compile %s
+  loop:
+    - akasha-runner-aws-cert
+    - akasha-runner-aws-check
+
+- name: Install the renewal's service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - akasha-runner-aws-cert.service
+    - akasha-runner-aws-cert.timer
+
+- name: Look for the installed timer
+  ansible.builtin.stat:
+    path: /etc/systemd/system/akasha-runner-aws-cert.timer
+  register: runner_aws_timer
+
+- name: Enable and start the timer
+  ansible.builtin.systemd_service:
+    name: akasha-runner-aws-cert.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode or runner_aws_timer.stat.exists
+
+# --- Checks ----------------------------------------------------------------------------------
+
+# One renewal now, in its sandbox: needs the AppRole's secret ID (runbook runner.md).
+- name: Renew the certificate once
+  ansible.builtin.systemd_service:
+    name: akasha-runner-aws-cert.service
+    state: started
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Read the timer, the last renewal and the certificate
+  ansible.builtin.shell: |
+    set -o pipefail
+    t=akasha-runner-aws-cert.timer c={{ runner_aws_dir }}/cert.pem
+    echo "timer=$(systemctl is-active $t) $(systemctl is-enabled $t)"
+    echo "result=$(systemctl show -P Result akasha-runner-aws-cert.service)"
+    openssl x509 -in "$c" -noout -subject -nameopt RFC2253
+    echo "valid=$(openssl x509 -in "$c" -noout -checkend 3600 >/dev/null && echo yes || echo no)"
+    echo "key=$(stat -c '%a %U' {{ runner_aws_dir }}/key.pem)"
+  args:
+    executable: /bin/bash
+  register: runner_aws_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check the timer and the certificate
+  ansible.builtin.assert:
+    that:
+      - "'timer=active enabled' in runner_aws_state.stdout_lines"
+      - "'result=success' in runner_aws_state.stdout_lines"
+      - "'subject=CN=akasha-runner-aws' in runner_aws_state.stdout_lines"
+      - "'valid=yes' in runner_aws_state.stdout_lines"
+      - "'key=600 root' in runner_aws_state.stdout_lines"
+    fail_msg: "{{ runner_aws_state.stdout_lines }} (journalctl -u akasha-runner-aws-cert)"
+    quiet: true
+  when: not ansible_check_mode

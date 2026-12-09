@@ -1,0 +1,82 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""Renew the runner's client certificate for IAM Roles Anywhere (ADR-0070, runbook aws-runner.md).
+
+Generates a new EC P-256 key and a CSR for CN=akasha-runner-aws in the root-only directory,
+logs in to OpenBao with the AppRole `runner`, has the CSR signed by the PKI role `aws-runner`
+(one day), revokes its token, and replaces the key and the certificate. The key never leaves
+the runner. Run by akasha-runner-aws-cert.timer; prints the new certificate's serial and expiry,
+never a key or a token. Exits 1 on any failure, keeping the previous pair.
+"""
+import datetime
+import json
+import os
+import ssl
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+ADDRESS = "{{ runner_aws_openbao_address }}"
+APPROLE = "{{ runner_aws_approle_dir }}"
+DIRECTORY = "{{ runner_aws_dir }}"
+COMMON_NAME = "akasha-runner-aws"
+CONTEXT = ssl.create_default_context()
+
+
+def call(method, path, token=None, body=None):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["X-Vault-Token"] = token
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(f"{ADDRESS}/v1/{path}", data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=15, context=CONTEXT) as response:
+            raw = response.read()
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            return error.code, json.loads(raw) if raw else {}
+        except ValueError:
+            return error.code, {}
+    except urllib.error.URLError as error:
+        sys.exit(f"cannot reach OpenBao at {ADDRESS}: {error.reason}")
+
+
+def read(path):
+    with open(path, encoding="ascii") as file:
+        return file.read().strip()
+
+
+def main():
+    os.umask(0o077)
+    key_tmp, csr_tmp, cert_tmp = (os.path.join(DIRECTORY, name) for name in (".key.tmp", ".csr.tmp", ".cert.tmp"))
+    subprocess.run(
+        ["openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+         "-keyout", key_tmp, "-subj", f"/CN={COMMON_NAME}", "-out", csr_tmp],
+        check=True, capture_output=True,
+    )
+    status, body = call("POST", "auth/approle/login",
+                        body={"role_id": read(f"{APPROLE}/role-id"), "secret_id": read(f"{APPROLE}/secret-id")})
+    if status != 200:
+        sys.exit(f"AppRole login refused: HTTP {status}: {'; '.join(body.get('errors', []))}")
+    token = body["auth"]["client_token"]
+    try:
+        status, body = call("POST", "pki/sign/aws-runner", token=token,
+                            body={"csr": read(csr_tmp), "common_name": COMMON_NAME})
+    finally:
+        call("POST", "auth/token/revoke-self", token=token)
+    if status != 200:
+        sys.exit(f"signing refused: HTTP {status}: {'; '.join(body.get('errors', []))}")
+    with open(cert_tmp, "w", encoding="ascii") as file:
+        file.write(body["data"]["certificate"] + "\n")
+    os.replace(key_tmp, os.path.join(DIRECTORY, "key.pem"))
+    os.replace(cert_tmp, os.path.join(DIRECTORY, "cert.pem"))
+    os.remove(csr_tmp)
+    expiry = datetime.datetime.fromtimestamp(body["data"]["expiration"], datetime.timezone.utc)
+    print(f"certificate {body['data']['serial_number']} for CN={COMMON_NAME}, valid until {expiry:%Y-%m-%d %H:%M} UTC")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,133 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""Check the runner's access to the state's bucket (ADR-0070, runbook aws-runner.md).
+
+With the current certificate, gets temporary credentials from both profiles through AWS's
+credential helper and tries what each may and may not do in the bucket (curl's SigV4 signing,
+credentials passed on stdin, never on a command line or printed). The read-write test takes the
+L2 lock with a conditional write (If-None-Match: *) and releases it: never run it while a plan
+or an apply of L2 runs. Also checks that OpenBao refuses another name and that AWS refuses a
+self-signed certificate with the right name. One PASS or FAIL line per check; exits 1 on any
+FAIL.
+"""
+import datetime
+import json
+import os
+import ssl
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+with open("{{ runner_aws_dir }}/config.json", encoding="ascii") as file:
+    CONFIG = json.load(file)
+DIRECTORY = "{{ runner_aws_dir }}"
+HELPER = "/usr/local/bin/aws_signing_helper"
+REGION = "{{ runner_aws_region }}"
+STATE = "{{ runner_aws_state_keys[0] }}"
+OPENBAO = "{{ runner_aws_openbao_address }}"
+APPROLE = "{{ runner_aws_approle_dir }}"
+failures = 0
+
+
+def verdict(ok, text):
+    global failures
+    failures += 0 if ok else 1
+    print(f"{'PASS' if ok else 'FAIL'} {text}")
+
+
+def credentials(profile, seconds, certificate=None, key=None):
+    """Return (credentials or None, error text) from the helper's credential-process."""
+    result = subprocess.run(
+        [HELPER, "credential-process",
+         "--certificate", certificate or f"{DIRECTORY}/cert.pem",
+         "--private-key", key or f"{DIRECTORY}/key.pem",
+         "--trust-anchor-arn", CONFIG["trust_anchor_arn"], "--profile-arn", CONFIG[profile],
+         "--role-arn", CONFIG["role_arn"], "--region", REGION, "--session-duration", str(seconds)],
+        capture_output=True, text=True, timeout=60,
+    )
+    if result.returncode != 0:
+        return None, (result.stderr.strip().splitlines() or ["no detail"])[-1][:200]
+    return json.loads(result.stdout), ""
+
+
+def lifetime(creds):
+    expiry = datetime.datetime.fromisoformat(creds["Expiration"].replace("Z", "+00:00"))
+    return int((expiry - datetime.datetime.now(datetime.timezone.utc)).total_seconds())
+
+
+def s3(creds, method, key="", query="", headers=()):
+    """HTTP status of one S3 request, signed by curl; the credentials go through stdin."""
+    url = f"https://{CONFIG['bucket']}.s3.{REGION}.amazonaws.com/{key}{query}"
+    lines = [f'url = "{url}"', f'request = "{method}"', f'aws-sigv4 = "aws:amz:{REGION}:s3"',
+             f'user = "{creds["AccessKeyId"]}:{creds["SecretAccessKey"]}"',
+             f'header = "x-amz-security-token: {creds["SessionToken"]}"']
+    lines += [f'header = "{header}"' for header in headers]
+    if method == "PUT":
+        lines.append('data-binary = "akasha-runner-aws-check"')
+    if method == "HEAD":
+        lines.append("head")
+    result = subprocess.run(["curl", "-sS", "-o", "/dev/null", "-w", "%{http_code}", "-K", "-"],
+                            input="\n".join(lines) + "\n", capture_output=True, text=True, timeout=60)
+    return int(result.stdout or 0)
+
+
+lock = f"{STATE}.tflock"
+for profile, seconds, writes in (("profile_pr_arn", 900, False), ("profile_main_arn", 3600, True)):
+    name = "runner-pr" if profile == "profile_pr_arn" else "runner-main"
+    creds, error = credentials(profile, seconds)
+    verdict(creds is not None, f"{name}: session obtained {error}".rstrip())
+    if creds is None:
+        continue
+    verdict(0 < lifetime(creds) <= seconds, f"{name}: session lasts {lifetime(creds)} s (at most {seconds})")
+    verdict(s3(creds, "GET", query=f"?list-type=2&prefix={STATE.split('/')[0]}/") == 200, f"{name}: may list the states")
+    verdict(s3(creds, "HEAD", STATE) == 200, f"{name}: may read {STATE}")
+    verdict(s3(creds, "PUT", "akasha-runner-aws-check") == 403, f"{name}: cannot write another key")
+    status = s3(creds, "PUT", lock, headers=("If-None-Match: *",))
+    if writes:
+        verdict(status == 200, f"{name}: may take the L2 lock: HTTP {status} (412 = a lock exists: stop, a run is on)")
+        if status == 200:
+            verdict(s3(creds, "DELETE", lock) == 204, f"{name}: may release the L2 lock")
+    else:
+        verdict(status == 403, f"{name}: cannot take the L2 lock: HTTP {status}")
+
+creds, error = credentials("profile_pr_arn", 3600)
+verdict(creds is None or lifetime(creds) <= 900,
+        f"runner-pr: a one-hour session is refused or cut to 15 minutes ({error or lifetime(creds)})")
+
+with tempfile.TemporaryDirectory() as work:
+    key, certificate = os.path.join(work, "key.pem"), os.path.join(work, "cert.pem")
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                    "-keyout", key, "-out", certificate, "-subj", "/CN=akasha-runner-aws", "-days", "1"],
+                   check=True, capture_output=True)
+    creds, error = credentials("profile_main_arn", 900, certificate, key)
+    verdict(creds is None, f"AWS refuses a self-signed certificate named akasha-runner-aws ({error})")
+
+    csr = os.path.join(work, "other.csr")
+    subprocess.run(["openssl", "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+                    "-keyout", os.path.join(work, "other.key"), "-out", csr, "-subj", "/CN=akasha-other"],
+                   check=True, capture_output=True)
+    with open(f"{APPROLE}/role-id", encoding="ascii") as a, open(f"{APPROLE}/secret-id", encoding="ascii") as b:
+        login = {"role_id": a.read().strip(), "secret_id": b.read().strip()}
+    context = ssl.create_default_context()
+
+    def bao(path, token=None, body=None):
+        headers = {"Content-Type": "application/json", **({"X-Vault-Token": token} if token else {})}
+        request = urllib.request.Request(f"{OPENBAO}/v1/{path}", data=json.dumps(body or {}).encode(),
+                                         headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(request, timeout=15, context=context) as response:
+                return response.status, json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            return error.code, {}
+
+    status, body = bao("auth/approle/login", body=login)
+    token = body.get("auth", {}).get("client_token")
+    with open(csr, encoding="ascii") as file:
+        status, _ = bao("pki/sign/aws-runner", token, {"csr": file.read(), "common_name": "akasha-other"})
+    bao("auth/token/revoke-self", token)
+    verdict(status == 400, f"OpenBao refuses to sign another name: HTTP {status}")
+
+print("== all checks passed" if failures == 0 else f"== {failures} check(s) failed")
+sys.exit(1 if failures else 0)

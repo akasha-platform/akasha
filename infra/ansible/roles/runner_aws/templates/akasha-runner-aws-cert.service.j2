@@ -1,0 +1,23 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: renew the runner's client certificate for IAM Roles Anywhere (ADR-0070)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/aws-runner.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/akasha-runner-aws-cert
+TimeoutStartSec=2min
+# Root reads the AppRole's files and writes the key; nothing else of the system is writable.
+ProtectSystem=strict
+ReadWritePaths={{ runner_aws_dir }}
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=64M

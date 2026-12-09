@@ -1,0 +1,28 @@
+---
+# The runner's access to the state's bucket through IAM Roles Anywhere (ADR-0070): AWS's
+# credential helper, a client certificate from OpenBao renewed by a timer, and a check of what
+# each profile may do. Only root (the agent) reads the key: jobs get temporary credentials.
+
+# Private input, never committed (account ID and bucket name): pass
+# -e "@$HOME/akasha-private/runner_aws.yml" (runbook aws-runner.md), which sets
+# runner_aws_trust_anchor_arn, runner_aws_role_arn, runner_aws_profile_pr_arn,
+# runner_aws_profile_main_arn and runner_aws_bucket.
+
+# AWS's credential helper, pinned with the checksum AWS publishes (released 2026-11-04,
+# https://docs.aws.amazon.com/rolesanywhere/latest/userguide/credential-helper.html).
+runner_aws_helper_version: 1.8.6
+runner_aws_helper_sha256: 3553fdc515e5682541a9ebdd37031ec7f461169aa13ccbb6fbd5b7259644113d
+runner_aws_helper_url: >-
+  https://rolesanywhere.amazonaws.com/releases/{{ runner_aws_helper_version }}/X86_64/Linux/Amzn2023/aws_signing_helper
+
+runner_aws_region: eu-west-3
+# The state objects of L2 and L3 in the bucket (ADR-0067).
+runner_aws_state_keys: [l2/terraform.tfstate, l3/terraform.tfstate]
+# Root-only: the key, the certificate and the private configuration.
+runner_aws_dir: /etc/akasha/runner-aws
+# The certificate lasts one day (PKI role aws-runner); renewing it every 6 hours leaves three
+# more tries before it expires.
+runner_aws_renew_interval: 6h
+# OpenBao and the AppRole's files (role runner_approle).
+runner_aws_openbao_address: https://core.akasha.internal:8200
+runner_aws_approle_dir: /etc/akasha/runner-approle

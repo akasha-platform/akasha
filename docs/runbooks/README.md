@@ -57,6 +57,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   key `tofu-l2`, the key provider's test (A7)
 * [aws-ci-state.md](aws-ci-state.md) — AWS bucket for the L2 and L3 OpenTofu states: bucket,
   policy `akasha-ci-state` on `akasha-l0`, read-back, checks, partial backend, roll back
+* [aws-runner.md](aws-runner.md) — the runner's access to the state's bucket: trust anchor, role,
+  profiles, private file, the runner's helper and renewal, check, cut access, roll back
 * [backups.md](backups.md) — off-site backups: bucket and IAM user, restic password, session,
   back up, restore, check the lock, retention, undo an attack; core's daily OpenBao backup
   (user, AppRole, init, check, restore OpenBao, key rotation); failure modes

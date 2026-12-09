@@ -170,3 +170,21 @@ the AWS SDK for Go v2's process credentials provider.
     `token_store.go`);
   * a second secret ID of the role, used from another address (the laptop through the
     tunnel), was refused ("unauthorized by CIDR restrictions on the role"), then destroyed.
+* 2026-12-09 (P3 step 3d-4c, decided by the owner before the code): three precisions on AWS.
+  * **Only the agent holds the certificate's key.** Above, the runner ran
+    `aws_signing_helper` as OpenTofu's `credential_process`: OpenTofu runs inside the job, and
+    a pull request's code could then read the key and get AWS sessions from anywhere for a day
+    (Roles Anywhere does not bind a certificate to an address). Instead, the agent exchanges
+    the certificate for temporary credentials before each job and passes them to it, as it
+    does with the OpenBao job token.
+  * **Two profiles** on the role `akasha-runner-state`: `akasha-runner-pr`, 15 minutes, with a
+    session policy that only lists the bucket and reads the two states (a pull request's plan
+    runs with `-lock=false`); `akasha-runner-main`, 1 hour, the role's policy (read and write
+    the states and their locks).
+  * **The AWS pieces are created by a runbook of `aws` commands** as `akasha-admin`
+    ([aws-runner.md](../runbooks/aws-runner.md)), as the bucket and its policy were; their
+    ARNs live in a private file.
+  * The PKI role `aws-runner` copies no name into the SAN (`exclude_cn_from_sans`): the
+    intermediate has no name constraints, the root does (ADR-0044), and the name stays outside
+    `akasha.internal` so that the role `server` cannot issue it. The certificate lasts a day
+    and is renewed every 6 hours.
