@@ -350,7 +350,10 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
      ([ADR-0071](adr/0071-ci-agent-pull-request-plans.md)):
      * ✅ 3d-5a 2026-12-09: ADR-0071, a standard-library Python service, sandboxed jobs with an
        address allow-list, check runs as its record, a heartbeat;
-     * 3d-5b: the L2 stack plans without OpenStack credentials (role IDs as committed values);
+     * 2026-12-09: production model for pull-request plans (ADR-0071 Updates): full plans with
+       a per-job Keystone token, revoked after the job; Renovate's on the owner's `/plan`;
+     * 3d-5b: Keystone tokens of one hour, revocable by ID (Kolla); the nodes' firewall opens
+       the APIs' ports to the runner;
      * 3d-5c: `tofu` and the provider mirror on the runner;
      * 3d-5d: the agent's code and tests;
      * 3d-5e: deployment on the runner and the Confirmation of ADR-0071;

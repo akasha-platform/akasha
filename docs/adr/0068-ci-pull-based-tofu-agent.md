@@ -212,3 +212,8 @@ ADR-0067.
   [ADR-0071](0071-ci-agent-pull-request-plans.md): a standard-library Python service, the
   commit's tarball, sandboxed jobs reaching only DNS, OpenBao and the S3 ranges of
   `eu-west-3`, check runs as the agent's record, a heartbeat to healthchecks.io.
+* 2026-12-09 (P3 step 3d-5, owner's choice): **pull-request plans use credentials after all**,
+  as production platforms do: full plans with a per-job Keystone token of one hour, revoked
+  after the job; only the owner's pull requests plan by themselves, Renovate's on the owner's
+  `/plan`. "A plan without credentials", the committed role IDs and the `check` block above
+  are dropped. Details: [ADR-0071](0071-ci-agent-pull-request-plans.md) Updates.
