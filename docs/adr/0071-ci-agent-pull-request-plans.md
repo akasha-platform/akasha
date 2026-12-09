@@ -159,3 +159,15 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   services' keystonemiddleware caches a validated token for 300 s: a revoked job token still
   works at Nova, Neutron, Cinder, Glance and Octavia for up to five minutes. Horizon logins now
   end one hour after login.
+* 2026-12-09 (P3 step 3d-5b done):
+  * os-ctl01's firewall: from the runner, `10.10.0.101` answers on 5000, 8774, 9696 and 9876,
+    while 443, 6080, 8780 and the internal VIP's 5000 stay closed; HTTPS to
+    `api.akasha.internal:5000/v3` returns 200 (DNS and the lab's CA); the bastion keeps 443,
+    5000 and 6080.
+  * Before the change, a token revoked with `openstack token revoke` was refused at once (HTTP
+    401) with `revoke_by_id = false`: the correction above, seen on the lab.
+  * `reconfigure -t keystone` (failed=0) restarted `keystone` and `keystone_fernet` only; a new
+    token expires one hour after its issue (it was a day), and revocation still works (401). On
+    os-ctl01 the rendered `keystone.conf` holds `expiration = 3600`, `allow_expired_window =
+    172800`, `max_active_keys = 3`; the fernet crontab (Sunday and Wednesday, 00:00) and the
+    three keys are unchanged (same names, same SHA-256). `lab-health.sh` passed.
