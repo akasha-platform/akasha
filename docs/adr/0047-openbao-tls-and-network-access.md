@@ -230,6 +230,10 @@ Applied from PR #80.
   (their files kept their dates), so the trust lives in Brave's own store: the system trust
   store and the laptop's CLI tools still do not trust the root. Its name constraints
   (`akasha.internal`, `cluster.local`, `10.0.0.0/8`, ADR-0044) bound what Brave accepts from it.
+* 2026-12-09 (P3 step 3d-4b): `core`'s port 8200 also accepts the runner, `10.10.0.13/32`, for
+  the CI agent's AppRole ([ADR-0070](0070-runner-identities-approle-and-roles-anywhere.md)).
+  As this ADR's Consequences foresaw for every new source, the runner could lock the admin out
+  for 15 minutes with wrong passwords.
 
 ## More Information
 
@@ -237,7 +241,3 @@ Applied from PR #80.
   TLS"), [openbao-pki.md](../runbooks/openbao-pki.md).
 * OpenBao v2.7.3: `internal/command/server.go` (`InitListeners`); TCP listener options
   (`website/content/docs/configuration/listener/tcp.mdx`).
-* 2026-12-09 (P3 step 3d-4b): `core`'s port 8200 also accepts the runner, `10.10.0.13/32`, for
-  the CI agent's AppRole ([ADR-0070](0070-runner-identities-approle-and-roles-anywhere.md)).
-  As this ADR's Consequences foresaw for every new source, the runner could lock the admin out
-  for 15 minutes with wrong passwords.
