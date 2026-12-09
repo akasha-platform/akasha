@@ -5,8 +5,8 @@
 
 # Private input, never committed (account ID and bucket name): pass
 # -e "@$HOME/akasha-private/runner_aws.yml" (runbook aws-runner.md), which sets
-# runner_aws_trust_anchor_arn, runner_aws_role_arn, runner_aws_profile_pr_arn,
-# runner_aws_profile_main_arn and runner_aws_bucket.
+# runner_aws_trust_anchor_arn, runner_aws_role_pr_arn, runner_aws_role_main_arn,
+# runner_aws_profile_pr_arn, runner_aws_profile_main_arn and runner_aws_bucket.
 
 # AWS's credential helper, pinned with the checksum AWS publishes (released 2026-11-04,
 # https://docs.aws.amazon.com/rolesanywhere/latest/userguide/credential-helper.html).

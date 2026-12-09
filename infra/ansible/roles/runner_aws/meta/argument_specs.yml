@@ -10,9 +10,12 @@ argument_specs:
       runner_aws_trust_anchor_arn:
         type: str
         description: ARN of the trust anchor holding the lab's intermediate CA (private).
-      runner_aws_role_arn:
+      runner_aws_role_pr_arn:
         type: str
-        description: ARN of the IAM role on the state's bucket (private).
+        description: ARN of the read-only IAM role of pull-request plans (private).
+      runner_aws_role_main_arn:
+        type: str
+        description: ARN of the read-write IAM role of main (private).
       runner_aws_profile_pr_arn:
         type: str
         description: ARN of the read-only profile for pull-request plans (private).

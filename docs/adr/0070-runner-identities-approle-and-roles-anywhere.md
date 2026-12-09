@@ -177,10 +177,12 @@ the AWS SDK for Go v2's process credentials provider.
     (Roles Anywhere does not bind a certificate to an address). Instead, the agent exchanges
     the certificate for temporary credentials before each job and passes them to it, as it
     does with the OpenBao job token.
-  * **Two profiles** on the role `akasha-runner-state`: `akasha-runner-pr`, 15 minutes, with a
-    session policy that only lists the bucket and reads the two states (a pull request's plan
-    runs with `-lock=false`); `akasha-runner-main`, 1 hour, the role's policy (read and write
-    the states and their locks).
+  * **Two profiles, each with its own role** (AWS refuses a role in two profiles: "Provided
+    role ARNs should be unique across all Profiles", seen at the first try):
+    `akasha-runner-pr`, 15 minutes, role `akasha-runner-state-pr`, which may only list the
+    bucket and read the two states (a pull request's plan runs with `-lock=false`);
+    `akasha-runner-main`, 1 hour, role `akasha-runner-state`, which may read and write the
+    states and their locks. Both roles have the same trust policy.
   * **The AWS pieces are created by a runbook of `aws` commands** as `akasha-admin`
     ([aws-runner.md](../runbooks/aws-runner.md)), as the bucket and its policy were; their
     ARNs live in a private file.

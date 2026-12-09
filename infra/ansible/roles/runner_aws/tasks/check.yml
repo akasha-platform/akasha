@@ -6,8 +6,10 @@
     that:
       - runner_aws_trust_anchor_arn is defined
       - runner_aws_trust_anchor_arn is match('^arn:aws:rolesanywhere:eu-west-3:[0-9]{12}:trust-anchor/[0-9a-f-]{36}$')
-      - runner_aws_role_arn is defined
-      - runner_aws_role_arn is match('^arn:aws:iam::[0-9]{12}:role/akasha-runner-state$')
+      - runner_aws_role_pr_arn is defined
+      - runner_aws_role_pr_arn is match('^arn:aws:iam::[0-9]{12}:role/akasha-runner-state-pr$')
+      - runner_aws_role_main_arn is defined
+      - runner_aws_role_main_arn is match('^arn:aws:iam::[0-9]{12}:role/akasha-runner-state$')
       - runner_aws_profile_pr_arn is defined
       - runner_aws_profile_pr_arn is match('^arn:aws:rolesanywhere:eu-west-3:[0-9]{12}:profile/[0-9a-f-]{36}$')
       - runner_aws_profile_main_arn is defined

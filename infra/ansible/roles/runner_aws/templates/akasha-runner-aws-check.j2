@@ -38,6 +38,8 @@ LOCK = f"{STATE}.tflock"
 OPENBAO = "{{ runner_aws_openbao_address }}"
 APPROLE = "{{ runner_aws_approle_dir }}"
 CLOCK_SKEW = 5  # seconds the runner's clock may lag behind AWS's
+# AWS binds each role to one profile: a read-only role for pull requests, a read-write one for main.
+ROLES = {"profile_pr_arn": "role_pr_arn", "profile_main_arn": "role_main_arn"}
 failures = 0
 
 
@@ -54,7 +56,7 @@ def credentials(profile, seconds, certificate=None, key=None):
          "--certificate", certificate or f"{DIRECTORY}/current/cert.pem",
          "--private-key", key or f"{DIRECTORY}/current/key.pem",
          "--trust-anchor-arn", CONFIG["trust_anchor_arn"], "--profile-arn", CONFIG[profile],
-         "--role-arn", CONFIG["role_arn"], "--region", REGION, "--session-duration", str(seconds)],
+         "--role-arn", CONFIG[ROLES[profile]], "--region", REGION, "--session-duration", str(seconds)],
         capture_output=True, text=True, timeout=60,
     )
     if result.returncode != 0:

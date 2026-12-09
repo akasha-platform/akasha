@@ -2,13 +2,13 @@
 
 Design: [ADR-0070](../adr/0070-runner-identities-approle-and-roles-anywhere.md). AWS trusts a
 client certificate that OpenBao's intermediate CA signs for the runner (`CN=akasha-runner-aws`,
-one day, renewed every 6 hours on the runner), and exchanges it for temporary credentials of
-the IAM role `akasha-runner-state`, through one of two profiles:
+one day, renewed every 6 hours on the runner), and exchanges it for temporary credentials of one
+of two IAM roles, each through its own profile (AWS binds a role to one profile only):
 
-| Profile | Session | May |
-|---|---|---|
-| `akasha-runner-pr` | 15 minutes | list the bucket, read the L2 and L3 states (session policy) |
-| `akasha-runner-main` | 1 hour | the role's policy: read and write both states and their locks |
+| Profile | Role | Session | May |
+|---|---|---|---|
+| `akasha-runner-pr` | `akasha-runner-state-pr` | 15 minutes | list the bucket, read the L2 and L3 states |
+| `akasha-runner-main` | `akasha-runner-state` | 1 hour | read and write both states and their locks |
 
 Only the agent (root on the runner) holds the certificate's key; a job gets the temporary
 credentials of its profile. Nothing here is a long-lived AWS key.
@@ -46,11 +46,14 @@ TA=$(aws rolesanywhere create-trust-anchor --cli-input-json "file://$w/ta.json" 
 echo "$TA" | m                                                # arn:aws:rolesanywhere:eu-west-3:<account>:trust-anchor/…
 ```
 
-## 3. The role `akasha-runner-state`
+## 3. The roles `akasha-runner-state` and `akasha-runner-state-pr`
 
-Its trust policy accepts only sessions from that trust anchor, for a certificate named
-`akasha-runner-aws` and issued by `akasha Intermediate CA`. Its policy is the state's bucket only,
-as `akasha-ci-state` (runbook [aws-ci-state.md](aws-ci-state.md)); no `DeleteObjectVersion`.
+Both trust policies accept only sessions from that trust anchor, for a certificate named
+`akasha-runner-aws` and issued by `akasha Intermediate CA`. `akasha-runner-state` may read and
+write the states and their locks, as `akasha-ci-state` (runbook
+[aws-ci-state.md](aws-ci-state.md)), without `DeleteObjectVersion`; `akasha-runner-state-pr` may
+only list the bucket and read the states: a plan of a pull request runs with `-lock=false`
+(ADR-0068).
 
 ```bash
 cat > "$w/trust.json" <<EOF
@@ -75,23 +78,26 @@ ROLE=$(aws iam create-role --role-name akasha-runner-state --max-session-duratio
 aws iam put-role-policy --role-name akasha-runner-state --policy-name akasha-runner-state \
   --policy-document "file://$w/state.json"
 echo "$ROLE" | m                                              # arn:aws:iam::<account>:role/akasha-runner-state
+cat > "$w/state-read.json" <<EOF
+{"Version":"2012-10-17","Statement":[
+ {"Sid":"ListBucket","Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::$BUCKET"},
+ {"Sid":"States","Effect":"Allow","Action":"s3:GetObject",
+  "Resource":["arn:aws:s3:::$BUCKET/$KEY_L2","arn:aws:s3:::$BUCKET/$KEY_L3"]}]}
+EOF
+ROLE_PR=$(aws iam create-role --role-name akasha-runner-state-pr --max-session-duration 3600 \
+  --description "CI agent on the runner: read the L2/L3 states for pull requests (ADR-0070)" \
+  --assume-role-policy-document "file://$w/trust.json" --query Role.Arn --output text)
+aws iam put-role-policy --role-name akasha-runner-state-pr --policy-name akasha-runner-state-pr \
+  --policy-document "file://$w/state-read.json"
+echo "$ROLE_PR" | m                                           # arn:aws:iam::<account>:role/akasha-runner-state-pr
 ```
 
 ## 4. The two profiles
 
-The pull-request profile's session policy keeps only the reads: a plan of a pull request runs
-with `-lock=false` (ADR-0068).
-
 ```bash
-cat > "$w/pr-session.json" <<EOF
-{"Version":"2012-10-17","Statement":[
- {"Effect":"Allow","Action":"s3:ListBucket","Resource":"arn:aws:s3:::$BUCKET"},
- {"Effect":"Allow","Action":"s3:GetObject",
-  "Resource":["arn:aws:s3:::$BUCKET/$KEY_L2","arn:aws:s3:::$BUCKET/$KEY_L3"]}]}
-EOF
-sleep 10   # IAM spreads the new role
-PR=$(aws rolesanywhere create-profile --name akasha-runner-pr --role-arns "$ROLE" --duration-seconds 900 \
-  --session-policy "$(cat "$w/pr-session.json")" --enabled --query profile.profileArn --output text)
+sleep 10   # IAM spreads the new roles
+PR=$(aws rolesanywhere create-profile --name akasha-runner-pr --role-arns "$ROLE_PR" --duration-seconds 900 \
+  --enabled --query profile.profileArn --output text)
 MAIN=$(aws rolesanywhere create-profile --name akasha-runner-main --role-arns "$ROLE" --duration-seconds 3600 \
   --enabled --query profile.profileArn --output text)
 printf '%s\n%s\n' "$PR" "$MAIN" | m
@@ -100,12 +106,12 @@ printf '%s\n%s\n' "$PR" "$MAIN" | m
 ## 5. The private file for Ansible, then sign out
 
 ```bash
-(umask 077; printf 'runner_aws_trust_anchor_arn: %s\nrunner_aws_role_arn: %s\nrunner_aws_profile_pr_arn: %s\nrunner_aws_profile_main_arn: %s\nrunner_aws_bucket: %s\n' \
-  "$TA" "$ROLE" "$PR" "$MAIN" "$BUCKET" > ~/akasha-private/runner_aws.yml)
+(umask 077; printf 'runner_aws_trust_anchor_arn: %s\nrunner_aws_role_pr_arn: %s\nrunner_aws_role_main_arn: %s\nrunner_aws_profile_pr_arn: %s\nrunner_aws_profile_main_arn: %s\nrunner_aws_bucket: %s\n' \
+  "$TA" "$ROLE_PR" "$ROLE" "$PR" "$MAIN" "$BUCKET" > ~/akasha-private/runner_aws.yml)
 m < ~/akasha-private/runner_aws.yml; ls -l ~/akasha-private/runner_aws.yml | cut -d' ' -f1   # -rw-------
 aws rolesanywhere list-trust-anchors --query 'trustAnchors[].[name,enabled]' --output text   # akasha-lab-intermediate True
 aws rolesanywhere list-profiles --query 'profiles[].[name,enabled,durationSeconds]' --output text
-rm -rf "$w"; aws logout --profile akasha-admin; unset AWS_PROFILE TA ROLE PR MAIN
+rm -rf "$w"; aws logout --profile akasha-admin; unset AWS_PROFILE TA ROLE ROLE_PR PR MAIN
 ```
 
 Then back up `~/akasha-private` with restic (runbook [backups.md](backups.md)).
@@ -170,8 +176,8 @@ for p in $(aws rolesanywhere list-profiles --query "profiles[?starts_with(name,'
   aws rolesanywhere delete-profile --profile-id "$p"; done
 aws rolesanywhere delete-trust-anchor --trust-anchor-id "$(aws rolesanywhere list-trust-anchors \
   --query "trustAnchors[?name=='akasha-lab-intermediate'].trustAnchorId" --output text)"
-aws iam delete-role-policy --role-name akasha-runner-state --policy-name akasha-runner-state
-aws iam delete-role --role-name akasha-runner-state
+for r in akasha-runner-state akasha-runner-state-pr; do
+  aws iam delete-role-policy --role-name "$r" --policy-name "$r"; aws iam delete-role --role-name "$r"; done
 ```
 
 Last, remove the role `aws-runner` and its path in `runner-agent` from the `openbao` stack and
