@@ -205,6 +205,19 @@ the AWS SDK for Go v2's process credentials provider.
     versioning (ADR-0067) made it a copy, not a rebuild. The check now passes headers as `-H`
     arguments, refuses any unconditional PUT on a state, and never writes a state: main's
     write right is read in its IAM policy instead.
+  * **Step 3d-4c done** (runbook [aws-runner.md](../runbooks/aws-runner.md)): the `openbao`
+    stack added the PKI role `aws-runner` (read back: the single name, `not_after_bound
+    forbid`, client only, one day, EC P-256, not stored) and the path in `runner-agent`; AWS
+    holds the trust anchor `akasha-lab-intermediate`, the roles and the two profiles; the
+    runner renewed its first certificate (no SAN, key 600 root) and the timer runs every 6
+    hours. `akasha-runner-aws-check` passed its 19 checks: both sessions obtained (899 and
+    3599 s), both list and read the L2 state; the pull-request profile cannot write the state,
+    take or release the lock, and a one-hour request is cut to 15 minutes; main takes and
+    releases the lock and cannot write another key; AWS refuses a self-signed certificate
+    named `akasha-runner-aws` ("Untrusted certificate") and a five-minute server certificate
+    of the lab's CA (`aws-test.akasha.internal`, "Unable to assume role"); OpenBao refuses
+    another name and a chosen expiry (400). An expired certificate was not tried: OpenBao
+    issues none, and a self-signed one is refused earlier.
   * Roles Anywhere asks for no client-use extension: a server certificate of the lab's CA
     reaches the trust anchor too, and the trust policy's name condition is the barrier. The
     check sends AWS such a certificate (five minutes, issued by the admin) and expects a

@@ -341,8 +341,9 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        with the lab's intermediate CA;
      * ✅ 3d-4b 2026-12-09: OpenBao: the AppRole `runner`, the token roles `tofu-pr` and
        `tofu-main`, their policies, `core`'s firewall opening, the secret ID's bootstrap;
-     * 3d-4c: AWS: the PKI role `aws-runner`, the trust anchor, profile and role, the
-       signing helper on the runner;
+     * ✅ 3d-4c 2026-12-09: AWS: the PKI role `aws-runner`, the trust anchor, two roles and
+       their profiles (pull requests read-only, main read-write), the signing helper and the
+       certificate's renewal on the runner;
      * 3d-4d: the GitHub App and its key's import into Transit, by the owner;
    * 3d-5: the agent: polling, sandbox, provider mirror, plans of pull requests as checks;
    * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
