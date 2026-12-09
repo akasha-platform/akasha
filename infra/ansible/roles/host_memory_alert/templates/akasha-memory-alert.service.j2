@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: report insa's memory to healthchecks.io (ADR-0069)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/host-memory-alert.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/akasha-memory-alert
+TimeoutStartSec=2min
+# Every 5 minutes on the school's host: keep systemd's info lines and the script's normal line
+# out of its journal. A /fail (warning), a failed ping (error) and a failed unit are logged.
+LogLevelMax=notice
+# Root only to read the ping URL's file; the rest of the system is out of reach.
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+# AF_UNIX: name resolution may go through systemd-resolved's socket.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=64M

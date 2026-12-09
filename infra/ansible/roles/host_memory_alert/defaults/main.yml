@@ -1,0 +1,17 @@
+---
+# insa's memory reported to healthchecks.io (ADR-0069): a timer reads MemAvailable and the
+# memory pressure (PSI) and pings the check akasha-insa-memory, or its /fail.
+
+# Private input, never committed: pass -e "@$HOME/akasha-private/host_memory_alert.yml" (runbook
+# host-memory-alert.md). The ping URL of the check.
+# host_memory_alert_healthchecks_url:
+
+# insa's minimum of free memory (ADR-0030, ADR-0069): /fail below it.
+host_memory_alert_min_mib: 1536
+# /fail when the memory pressure over the last 5 minutes (PSI avg300, in percent) reaches
+# these: "full" means every non-idle task stalled on memory (thrashing), "some" at least one.
+host_memory_alert_psi_full_pct: 5
+host_memory_alert_psi_some_pct: 20
+host_memory_alert_config_dir: /etc/akasha/memory-alert
+# The check's period on healthchecks.io must match (grace 10 minutes); PSI's avg300 covers it.
+host_memory_alert_interval: 5min

@@ -69,6 +69,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   check (`lab-health.sh`)
 * [host-oom-order.md](host-oom-order.md) — OOM order of the lab VMs: values, run, check,
   a restarted VM, a failing service, after an OOM kill, remove
+* [host-memory-alert.md](host-memory-alert.md) — `insa`'s memory to healthchecks.io: the alert,
+  the check and its private file, run, check, test the alert path, turn off
 * [host-firewall.md](host-firewall.md) — lab firewall and NAT: run with the private campus
   prefixes, check after reboot, what removes the rules, test with a fake lab VM, roll back
 * [host-tailscale.md](host-tailscale.md) — Tailscale subnet routes to the lab: what is set,
