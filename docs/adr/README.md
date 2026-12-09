@@ -76,3 +76,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0067](0067-l2-state-bucket-encryption-and-credentials.md) | The L2 and L3 states: bucket, Transit encryption, and the credentials of the hand-applied L2 | accepted |
 | [0068](0068-ci-pull-based-tofu-agent.md) | CI runs OpenTofu through a pull-based agent on a runner VM | accepted |
 | [0069](0069-runner-memory-and-insa-minimum.md) | insa's memory minimum becomes 1.5 GiB for a 512 MiB runner, with an alert on insa's memory | accepted |
+| [0070](0070-runner-identities-approle-and-roles-anywhere.md) | The runner's identities: an OpenBao AppRole with token roles, and IAM Roles Anywhere | accepted |

@@ -1,0 +1,138 @@
+---
+status: accepted
+date: 2026-12-09
+decision-makers: dhuy21
+---
+
+# The runner's identities: an OpenBao AppRole with token roles, and IAM Roles Anywhere
+
+## Context and Problem Statement
+
+The CI agent of ADR-0068 runs on the VM `runner` (ADR-0069, `10.10.0.13`). It needs:
+* OpenBao: decrypt and write the L2 state (`tofu-l2-state`, ADR-0067), read `tofu-l2`'s
+  OpenStack credential (`kv/openstack/tofu-l2`, for plans and applies of `main` only), and sign
+  the GitHub App's JWT with a key imported into Transit (ADR-0068);
+* AWS: read and write the L2 state and its lock in the bucket of ADR-0067.
+
+Pull-request code runs during `plan` (ADR-0068): whatever a job holds, it may leak. The owner
+bootstraps the identities by hand from the laptop. How does the runner authenticate to each?
+
+Facts checked on 2026-12-09 (two independent research passes, OpenBao v2.7.3 source):
+* AppRole checks `secret_id_bound_cidrs` against the client's address at login and copies
+  `token_bound_cidrs` onto its tokens; a secret ID with `secret_id_ttl=0` and
+  `secret_id_num_uses=0` never expires. A response-wrapped secret ID unwraps once: an
+  interception shows as a failed unwrap. A token role's `allowed_policies` bounds the
+  policies of the tokens created through it, fixes their maximum TTL and bound CIDRs, and can
+  drop `default`; revoking a parent token revokes its children. VERIFIED:
+  https://openbao.org/docs/api/auth/approle/, https://openbao.org/docs/concepts/response-wrapping/,
+  https://openbao.org/docs/api/auth/token/, `internal/builtin/credential/approle/path_login.go`.
+* The `cert` method would avoid any secret crossing at bootstrap and puts the certificate's
+  serial in every audit line, but needs a client PKI role, a CRL and self-renewal, and a
+  certificate that expires during a long shutdown. Root on the runner defeats both methods
+  alike. VERIFIED: https://openbao.org/docs/auth/cert/.
+* AWS advises temporary credentials for workloads, and IAM Roles Anywhere for workloads outside
+  AWS. Roles Anywhere trusts a private CA given as a PEM bundle (CA:true, keyCertSign), needs
+  end-entity certificates with digitalSignature, not CA, signed with SHA-256 or stronger, RSA
+  or ECDSA; it costs nothing without AWS Private CA; sessions last 15 minutes to 12 hours,
+  independent of the certificate's expiry; it checks no CRL by itself, only imported ones; the
+  role's trust policy can match `aws:PrincipalTag/x509Subject/CN` and `x509Issuer/CN`. The
+  `aws_signing_helper` serves as a `credential_process`, which the AWS SDK for Go v2 in
+  OpenTofu 1.13 runs again when the credentials expire. VERIFIED:
+  https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html,
+  https://docs.aws.amazon.com/rolesanywhere/latest/userguide/trust-model.html,
+  https://docs.aws.amazon.com/rolesanywhere/latest/userguide/credential-helper.html,
+  https://docs.aws.amazon.com/rolesanywhere/latest/userguide/authentication-create-session.html.
+* AWS's web identity federation needs the issuer's discovery document and keys on a public
+  HTTPS URL: not possible with OpenBao inside the lab. OpenBao's AWS secrets engine is an
+  external plugin that holds a long-lived AWS key. VERIFIED:
+  https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html,
+  https://github.com/openbao/openbao-plugins.
+* The lab's intermediate CA (`pki`, ADR-0046) has an EC P-384 key; its only role, `server`,
+  issues names under `akasha.internal` with `enforce_hostnames`, server use only.
+
+## Decision Drivers
+
+* No long-lived cloud credential anywhere; nothing in GitHub (ADR-0068).
+* A pull request's job holds less than the agent, for less time, from the runner's address only.
+* One person can bootstrap, rotate and revoke it with the lab's existing pieces.
+
+## Considered Options
+
+* OpenBao: **an AppRole with token roles**; the `cert` method; a JWT signed by a key on the
+  runner.
+* AWS: **IAM Roles Anywhere**; an IAM user's access key; OpenBao's AWS secrets plugin; web
+  identity federation (not possible).
+* Roles Anywhere's CA: **the existing intermediate with a dedicated client role**; a new
+  intermediate for AWS only, signed by the offline root.
+
+## Decision Outcome
+
+Chosen by the owner on 2026-12-09.
+
+* **OpenBao: the AppRole `runner`** on the mount `approle` (ADR-0049):
+  * `secret_id_bound_cidrs` and `token_bound_cidrs` `10.10.0.13/32`; the secret ID does not
+    expire (`secret_id_ttl=0`, `secret_id_num_uses=0`) and carries its bootstrap date as
+    metadata; the agent's token lasts 1 hour, renewable up to 24 hours, then the agent logs in
+    again;
+  * **bootstrap**: the owner creates the secret ID on the laptop with a 5-minute wrap and
+    pipes the wrapping token over SSH to the runner, which unwraps it and keeps the secret ID
+    in a root-only file that the jobs' sandbox cannot read. Replacing it: a new secret ID,
+    then the old one destroyed;
+  * the agent's policy allows only creating job tokens through two token roles, signing with
+    the GitHub App's key (step 3d-4d) and issuing its AWS certificate (below);
+  * **job tokens**, children of the agent's token, without `default`, bound to
+    `10.10.0.13/32`, not renewable:
+    * `tofu-pr`: `tofu-l2-state` only, at most 15 minutes, for pull-request plans;
+    * `tofu-main`: `tofu-l2-state` and the read of `kv/openstack/tofu-l2`, at most 1 hour,
+      for the plans, applies and drift plans of `main`;
+  * `core`'s TLS listener opens to `10.10.0.13` (its host firewall). As ADR-0047 accepted for
+    every new source, the runner could lock the admin out for 15 minutes with wrong passwords;
+    the admin stays reachable through loopback.
+* **AWS: IAM Roles Anywhere**:
+  * a trust anchor holding the lab's intermediate certificate (not the root: a new
+    intermediate would not be trusted by default); its second slot is kept for a rollover;
+  * a PKI role `aws-runner` on `pki`: the single name `akasha-runner-aws` (which `server`
+    cannot issue), client use only, EC P-256, 24 hours at most, no IP or other names;
+  * an IAM role whose trust policy requires the trust anchor's ARN, `x509Subject/CN =
+    akasha-runner-aws` and `x509Issuer/CN = akasha Intermediate CA`, with sessions of 1 hour
+    and a policy on the state's bucket only (the keys of L2 and L3 and their locks, as
+    `akasha-ci-state`);
+  * the runner generates its key, has its certificate issued with its OpenBao token, renews
+    it daily, and runs `aws_signing_helper` as OpenTofu's `credential_process`. Revoking the
+    AppRole's secret ID ends AWS access within a day; disabling the profile or the trust
+    anchor ends it at once.
+* The steps: 3d-4b OpenBao (AppRole, token roles, policies, `core`'s firewall, the
+  bootstrap); 3d-4c AWS (PKI role, trust anchor, profile, role, helper); 3d-4d the GitHub App
+  and its key's import into Transit, by the owner.
+
+### Consequences
+
+* Good, because no AWS key and no OpenBao token lives long: the only standing secret is the
+  secret ID, usable from the runner's address only.
+* Good, because a pull request's plan can leak at most a 15-minute token that decrypts the L2
+  state from the runner's address, which holds no secret (ADR-0066).
+* Good, because every piece is the lab's own (AppRole, PKI, Transit) or AWS's free
+  recommended path.
+* Bad, because root on the runner yields the secret ID: GitHub App signatures, `tofu-main`
+  tokens (OpenStack admin) and AWS sessions, until the owner destroys it. Nothing alerts on
+  OpenBao's audit log yet (open question B25).
+* Bad, because the secret ID crosses once, wrapped; the `cert` method would avoid it.
+* Bad, because a missed certificate renewal fails closed, possibly in the middle of an apply
+  (the lock then stays in S3).
+* Bad, because the intermediate CA serves both the lab's servers and AWS: whoever can issue
+  `akasha-runner-aws` from `pki` (the admin, and the runner's token) can reach the bucket.
+
+### Confirmation
+
+* The secret ID is refused from another address; a job token is refused from another address,
+  after its TTL, and for any path outside its policies; `tofu-pr` cannot read
+  `kv/openstack/tofu-l2`; revoking the agent's token revokes the job tokens.
+* AWS refuses a session for a certificate with another CN, one from another CA, and an
+  expired one; the role can reach no other object or bucket; the helper renews the session
+  during a run longer than an hour.
+
+## More Information
+
+Related: ADR-0046, ADR-0047, ADR-0049, ADR-0066, ADR-0067, ADR-0068, ADR-0069. Research of
+2026-12-09: the sources above, the OpenBao v2.7.3 source (AppRole, cert, token, audit), and
+the AWS SDK for Go v2's process credentials provider.

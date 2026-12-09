@@ -335,8 +335,15 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
      * ✅ 3d-3c 2026-12-09: the gate measured again (1 746 MiB free in the worst case), the VM
        `runner` (L0 stack), its playbook, its DNS name and the OOM order; its openings come in
        3d-4 (OpenBao) and 3d-6 (OpenStack APIs);
-   * 3d-4: the runner's identities: AWS (state), OpenBao (AppRole), the GitHub App and its key
-     in Transit;
+   * 3d-4: the runner's identities
+     ([ADR-0070](adr/0070-runner-identities-approle-and-roles-anywhere.md)):
+     * ✅ 3d-4a 2026-12-09: ADR-0070, an OpenBao AppRole with token roles, IAM Roles Anywhere
+       with the lab's intermediate CA;
+     * 3d-4b: OpenBao: the AppRole `runner`, the token roles `tofu-pr` and `tofu-main`, their
+       policies, `core`'s firewall opening, the secret ID's bootstrap;
+     * 3d-4c: AWS: the PKI role `aws-runner`, the trust anchor, profile and role, the
+       signing helper on the runner;
+     * 3d-4d: the GitHub App and its key's import into Transit, by the owner;
    * 3d-5: the agent: polling, sandbox, provider mirror, plans of pull requests as checks;
    * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
    * 3d-7: the Confirmation of ADR-0068 and the runner's memory (A25).

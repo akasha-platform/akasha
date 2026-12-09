@@ -185,3 +185,7 @@ ADR-0067.
   the OpenStack provider 3.5.1 peaks at 75 MiB when it loads the whole provider. The runner is
   `10.10.0.13` on `br-mgmt`, the first VM the OOM killer takes. Its openings come with the
   steps that use them: OpenBao on `core` in step 3d-4, the OpenStack API VIPs in step 3d-6.
+* 2026-12-09 (P3 step 3d-4a): the runner's identities are decided in
+  [ADR-0070](0070-runner-identities-approle-and-roles-anywhere.md): an OpenBao AppRole bound to
+  the runner's address, with job tokens from two token roles (`tofu-pr`, `tofu-main`), and IAM
+  Roles Anywhere with the lab's intermediate CA for the state's bucket.
