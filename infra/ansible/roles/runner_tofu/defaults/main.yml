@@ -19,3 +19,6 @@ runner_tofu_cli_config: /etc/akasha/tofurc
 runner_tofu_agent_dir: /etc/akasha/runner-agent
 # Where the role's check works (an offline `tofu init` in a sandbox like a job's).
 runner_tofu_check_dir: /var/lib/akasha-agent/check
+# An address the runner reaches (OpenBao), that a unit with IPAddressDeny=any must not reach.
+runner_tofu_probe_host: 10.10.0.12
+runner_tofu_probe_port: 8200

@@ -120,8 +120,9 @@
 
 # --- Checks ----------------------------------------------------------------------------------
 
-# Offline, as a job runs: a dynamic user, no network at all, the mirror only, the lock file read
-# only. Success proves the mirror holds every locked package and that they match the hashes.
+# Offline, under the hardening of a job (infra/agent/akasha_agent/job.py, command()): a dynamic
+# user, no network at all, the mirror only, the lock file read only. Success proves the mirror
+# holds every locked package, that they match the hashes, and that tofu runs under the sandbox.
 - name: Initialise each stack offline in a sandbox
   ansible.builtin.command:
     argv:
@@ -132,8 +133,28 @@
       - --collect
       - --property=DynamicUser=yes
       - --property=PrivateTmp=yes
-      - --property=IPAddressDeny=any
       - --property=ProtectSystem=strict
+      - --property=ProtectHome=yes
+      - --property=PrivateDevices=yes
+      - --property=ProtectProc=invisible
+      - --property=ProcSubset=pid
+      - --property=NoNewPrivileges=yes
+      - --property=CapabilityBoundingSet=
+      - --property=ProtectKernelTunables=yes
+      - --property=ProtectKernelModules=yes
+      - --property=ProtectKernelLogs=yes
+      - --property=ProtectControlGroups=yes
+      - --property=LockPersonality=yes
+      - --property=RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+      - --property=RestrictNamespaces=yes
+      - --property=SystemCallArchitectures=native
+      - --property=SystemCallFilter=@system-service
+      - --property=MemoryMax=300M
+      - --property=MemorySwapMax=0
+      - --property=TasksMax=512
+      - --property=LimitFSIZE=256M
+      - --property=InaccessiblePaths=-/run/dbus
+      - --property=IPAddressDeny=any
       - --property=WorkingDirectory={{ runner_tofu_check_dir }}/{{ item }}
       - --setenv=HOME=/tmp
       - --setenv=TF_DATA_DIR=/tmp/tofu
@@ -159,4 +180,43 @@
   loop: "{{ runner_tofu_init.results }}"
   loop_control:
     label: "{{ item.item }}"
+  when: not ansible_check_mode
+
+# IPAddressDeny fails open: without the kernel's cgroup eBPF it "has no effect"
+# (systemd.resource-control(5)). A connection to an address the runner reaches (OpenBao) must
+# fail with EPERM from a unit that denies every address, as a job's does but for its allow-list.
+- name: Try to reach OpenBao from a unit that denies every address
+  ansible.builtin.command:
+    argv:
+      - systemd-run
+      - --wait
+      - --pipe
+      - --quiet
+      - --collect
+      - --property=DynamicUser=yes
+      - --property=IPAddressDeny=any
+      - /usr/bin/python3
+      - -c
+      - |-
+        import socket
+        s = socket.socket()
+        s.settimeout(5)
+        try:
+            s.connect(("{{ runner_tofu_probe_host }}", {{ runner_tofu_probe_port }}))
+            print("reached")
+        except PermissionError:
+            print("refused")
+  register: runner_tofu_probe
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Check that the sandbox's IP firewall refused the connection
+  ansible.builtin.assert:
+    that:
+      - runner_tofu_probe.stdout | trim == 'refused'
+    fail_msg: >-
+      the IP firewall of systemd units does not work:
+      {{ runner_tofu_probe.stdout_lines }} {{ runner_tofu_probe.stderr_lines[-3:] }}
+    quiet: true
   when: not ansible_check_mode
