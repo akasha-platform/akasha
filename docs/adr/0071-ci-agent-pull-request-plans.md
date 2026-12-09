@@ -148,3 +148,14 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   * The steps become: 3d-5b Keystone tokens and the firewall opening; 3d-5c `tofu` and the
     provider mirror; 3d-5d the agent's code and tests; 3d-5e deployment and the Confirmation
     (a pull request's job holds no application credential and its token is revoked after it).
+* 2026-12-09 (P3 step 3d-5b, independent review of the code, Keystone `stable/2026.1` source):
+  **correction**. Keystone revokes a single token whatever `revoke_by_id` says: `DELETE
+  /v3/auth/tokens` always records a revocation event by the token's audit ID, checked at every
+  validation; the option only touches the deprecated PKI revocation list and a cache
+  invalidation for group roles. "Could not be revoked" above is wrong, and no override is
+  needed: only `fernet_token_expiry: 3600` is set, with `fernet_key_rotation_interval: 259200`
+  kept explicitly (derived from the new expiry, Kolla's cron generator would rotate the keys
+  every 48 h, 48 h, 72 h, a little too early for the two-day expired-token window). The
+  services' keystonemiddleware caches a validated token for 300 s: a revoked job token still
+  works at Nova, Neutron, Cinder, Glance and Octavia for up to five minutes. Horizon logins now
+  end one hour after login.

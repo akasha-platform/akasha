@@ -44,6 +44,17 @@ argument_specs:
         type: list
         elements: int
         description: TCP ports served on the VIPs (HAProxy).
+      os_node_firewall_runner_sources:
+        type: list
+        elements: str
+        description: Networks (CIDR) of the CI agent's runner (ADR-0071).
+      os_node_firewall_runner_vip:
+        type: str
+        description: The VIP of the public endpoints the runner's jobs use.
+      os_node_firewall_runner_ports:
+        type: list
+        elements: int
+        description: The APIs' ports open to the runner (no Horizon, no noVNC).
       os_node_firewall_monitoring_sources:
         type: list
         elements: str
