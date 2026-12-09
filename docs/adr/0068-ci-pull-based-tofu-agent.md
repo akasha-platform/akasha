@@ -199,4 +199,12 @@ ADR-0067.
   `shred` on the laptop's unencrypted SSD is best effort, so a suspect key is deleted on
   GitHub). The key also lives, encrypted, in `core`'s Raft snapshots, and the admin could make
   it exportable: "not restored" is a rule, not something OpenBao enforces.
+  * Results (2026-12-09): the key was imported (RSA 2048, not exportable, no plaintext backup,
+    not deletable, imported; its public key equal to the `.pem`'s; export refused), with swap
+    off and the temporary copy on a tmpfs shredded. `akasha-runner-github-check` passed its 15
+    checks: Transit signs the JWT, GitHub accepts it as the App, an installation token narrowed
+    to metadata and contents read sees only `akasha-platform/akasha`, cannot create a check
+    run, is revoked and then refused; the agent can neither read the key's settings, make it
+    exportable, export it nor back it up; a pull request's job token cannot sign. The `.pem` was
+    then shredded, and no restic snapshot had held it.
   Runbook [github-app.md](../runbooks/github-app.md).
