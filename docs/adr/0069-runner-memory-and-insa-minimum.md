@@ -107,3 +107,19 @@ Chosen by the owner on 2026-12-09: **a 512 MiB runner and a minimum of 1.5 GiB**
 ## More Information
 
 Related: ADR-0016, ADR-0027, ADR-0030, ADR-0043, ADR-0061, ADR-0064, ADR-0068.
+
+## Updates
+
+* 2026-12-09 (P3 step 3d-3b done, runbook [host-memory-alert.md](../runbooks/host-memory-alert.md)):
+  the role `host_memory_alert` runs on `insa`. The owner chose a run every 5 minutes (as
+  `core`'s heartbeat) to keep the traffic on the school's network low, so the pressure
+  thresholds apply to PSI's `avg300`, which covers the interval. The check
+  `akasha-insa-memory` has a period of 5 minutes and a grace of 10, with the Discord
+  integration.
+  * First run: `MemAvailable` 11 543 MiB, pressure `some` and `full` 0.00 %, ping sent; a
+    second run changed nothing.
+  * Alert path: `--min-mib 999999` sent `/fail` and Discord got "down"; the service started
+    right after sent a ping and Discord got "up". The unit's journal held no line after half an
+    hour of normal runs.
+  * The first real run stopped at its last check: an unquoted `: ` in the assert's pattern made
+    YAML read a mapping. Every earlier task had run; the pattern is now quoted (#176).

@@ -330,7 +330,8 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
    * 3d-3: the VM `runner` and insa's memory
      ([ADR-0069](adr/0069-runner-memory-and-insa-minimum.md)):
      * ✅ 3d-3a 2026-12-09: ADR-0069, a 512 MiB runner and a minimum of 1.5 GiB;
-     * 3d-3b: the alert on insa's memory (timer, PSI, healthchecks);
+     * ✅ 3d-3b 2026-12-09: the alert on insa's memory (`akasha-memory-alert`, every 5 minutes,
+       healthchecks.io check `akasha-insa-memory`), its alert path tested;
      * 3d-3c: the gate measured again, the VM `runner` (L0 stack), its playbook and the OOM
        order; its openings come in 3d-4 (OpenBao) and 3d-6 (OpenStack APIs);
    * 3d-4: the runner's identities: AWS (state), OpenBao (AppRole), the GitHub App and its key
