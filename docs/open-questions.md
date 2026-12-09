@@ -16,6 +16,7 @@ item here.
 | A11 | Live migration of a K3s VM between computes; evacuation; expected "No valid host" for hard anti-affinity | Failure drills | P7 |
 | A12 | Restore drills: etcd snapshot, CloudNativePG PITR, OpenBao raft snapshot, restic from AWS | A backup is only real once restored | P7 |
 | A25 | Memory of the runner VM (512 MiB, ADR-0069) during a sandboxed `tofu` plan and apply with the OpenStack provider, and insa's memory gate before creating it (minimum 1.5 GiB) | 75 MiB measured when the provider loads; ESTIMATED 100–200 MiB for a plan of L2; the idle runner uses 108 MiB of its 464 (2026-12-09) | P3 |
+| A26 | Does a pull request's plan need `transit/datakey` on `tofu-l2` (an encrypted plan file) or only `decrypt` (reading the state)? The token role `tofu-pr` gets only what the plan uses (ADR-0070) | Least privilege for code that is not on `main` | P3 |
 
 ## B. Decisions deliberately deferred
 
@@ -29,6 +30,7 @@ item here.
 | B21 | Gaps in the lab's metrics when the home node's link drops. On the first night (2026-12-03) the home node lost the Internet twice, for about 80 and 15 minutes (ADR-0059 Implementation): every lab target was down, `LabUnreachable` fired, and those minutes are missing. Both ends report UDP blocked, so the traffic always goes through a DERP relay | keep the gaps (accepted by ADR-0059) · a Prometheus agent next to the lab that keeps the samples while the link is down and sends them with `remote_write` once it is back (on `insa`: a guest service there, ADR-0027; or on a lab VM: memory) · the K8s agent of P4 (B20 (2)) | owner, after more days of data; before P4 |
 | B23 | Address spoofing on `br-mgmt`: the nodes' firewall trusts source addresses (ADR-0065), so root on the router, the bastion or `core` can forge a node's address (ARP on the shared layer 2), and a compromised router can forge `10.255.255.1` | permanent neighbour entries for one another on the three nodes (forged TCP gets no answer) · libvirt `nwfilter` `clean-traffic` on the NICs of the router, the bastion and `core` (domains on `insa`, restarts; may drop what the router routes) · keep it documented | owner, before P4 |
 | B24 | Octavia's member status after a live migration. In B18's smoke test (2026-12-07, ADR-0065 Updates), after an instance moved to the other compute and the other member was stopped, Octavia showed the running member `ERROR` and the stopped one `ONLINE`, while OVN's `Service_Monitor` (online/offline) and the traffic were right; `octavia_driver_agent` logged no error | reproduce, then report to `ovn-octavia-provider` · resync (restart the driver agent) after migrations · accept it | P4 (the K3s cloud provider reads Octavia's status) |
+| B25 | Alerting on OpenBao's audit log: a login of the AppRole `runner` from another address, a denied request, logins at odd rates (ADR-0070) | a script on `core` reading the audit log into healthchecks.io · ship the log to the home node's monitoring · read it by hand after each incident | P3–P5 |
 
 ## C. Questions never discussed yet
 
