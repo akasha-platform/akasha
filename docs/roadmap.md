@@ -346,7 +346,14 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        certificate's renewal on the runner;
      * ✅ 3d-4d 2026-12-09: the GitHub App `akasha-ci-agent`, its key imported into Transit
        (sign only) and the `.pem` destroyed, the runner's check;
-   * 3d-5: the agent: polling, sandbox, provider mirror, plans of pull requests as checks;
+   * 3d-5: the agent's plans of pull requests
+     ([ADR-0071](adr/0071-ci-agent-pull-request-plans.md)):
+     * ✅ 3d-5a 2026-12-09: ADR-0071, a standard-library Python service, sandboxed jobs with an
+       address allow-list, check runs as its record, a heartbeat;
+     * 3d-5b: the L2 stack plans without OpenStack credentials (role IDs as committed values);
+     * 3d-5c: `tofu` and the provider mirror on the runner;
+     * 3d-5d: the agent's code and tests;
+     * 3d-5e: deployment on the runner and the Confirmation of ADR-0071;
    * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
    * 3d-7: the Confirmation of ADR-0068 and the runner's memory (A25).
 
