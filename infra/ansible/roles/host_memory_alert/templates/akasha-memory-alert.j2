@@ -1,0 +1,81 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""Report insa's memory to healthchecks.io (ADR-0069, runbook host-memory-alert.md).
+
+Reads MemAvailable from /proc/meminfo and the memory pressure from /proc/pressure/memory (PSI,
+the average over the last 5 minutes). Below the minimum, at the pressure thresholds, or when
+either cannot be read, it pings the check's /fail, so healthchecks.io notifies at once;
+otherwise it pings the check. The ping's body names the values.
+
+The ping URL is a secret: it is read from a root-only file and never appears on a command line
+or in this script's output. `--min-mib N` replaces the minimum, to test the alert path
+(runbook): `akasha-memory-alert --min-mib 999999`.
+
+Lines start with a syslog level for the journal (sd-daemon(3)): the service keeps only notice
+and above, so a normal run leaves no line in the host's journal. Exits 0 once healthchecks.io
+has the ping, whatever the memory; 1 when the ping could not be sent.
+"""
+import argparse
+import sys
+import time
+import urllib.request
+
+MIN_MIB = {{ host_memory_alert_min_mib | int }}
+PSI_FULL_PCT = {{ host_memory_alert_psi_full_pct | int }}
+PSI_SOME_PCT = {{ host_memory_alert_psi_some_pct | int }}
+URL_FILE = "{{ host_memory_alert_config_dir }}/healthchecks-url"
+
+
+def mem_available_mib():
+    with open("/proc/meminfo", encoding="ascii") as file:
+        for line in file:
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) // 1024
+    raise ValueError("no MemAvailable in /proc/meminfo")
+
+
+def pressure_avg300():
+    """Return (some, full) in percent, from lines such as 'some avg10=0.00 ... total=0'."""
+    values = {}
+    with open("/proc/pressure/memory", encoding="ascii") as file:
+        for line in file:
+            kind, *fields = line.split()
+            values[kind] = float(dict(field.split("=") for field in fields)["avg300"])
+    return values["some"], values["full"]
+
+
+parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+parser.add_argument("--min-mib", type=int, default=MIN_MIB, help="minimum (test only)")
+minimum = parser.parse_args().min_mib
+
+try:
+    available = mem_available_mib()
+    some, full = pressure_avg300()
+    failed = available < minimum or full >= PSI_FULL_PCT or some >= PSI_SOME_PCT
+    status = (
+        f"MemAvailable {available} MiB (minimum {minimum}); "
+        f"memory pressure avg300 some {some:.2f}% (max {PSI_SOME_PCT}) full {full:.2f}% (max {PSI_FULL_PCT})"
+    )
+except (OSError, ValueError, KeyError, IndexError) as error:
+    failed = True
+    status = f"cannot read the memory: {type(error).__name__}: {error}"
+
+with open(URL_FILE, encoding="ascii") as file:
+    url = file.read().strip()
+if failed:
+    url += "/fail"
+
+# Three attempts; the errors name their reason, never the URL.
+for attempt in range(3):
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=f"{status}\n".encode()), timeout=10):
+            pass
+        break
+    except OSError as error:
+        reason = getattr(error, "reason", None) or getattr(error, "code", None) or type(error).__name__
+        if attempt == 2:
+            print(f"<3>{status}; healthchecks.io ping failed: {reason}")
+            sys.exit(1)
+        time.sleep(5)
+
+print(f"<4>{status}: fail sent" if failed else f"<6>{status}: ping sent")

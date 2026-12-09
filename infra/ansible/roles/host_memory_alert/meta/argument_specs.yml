@@ -1,0 +1,27 @@
+---
+argument_specs:
+  main:
+    short_description: insa's memory reported to healthchecks.io (ADR-0069)
+    description:
+      - Installs a script that reads MemAvailable and the memory pressure (PSI) and pings a
+        healthchecks.io check, or its /fail below the minimum or under pressure, its service
+        and a timer, and the ping URL from a private file. Runs it once and checks the result.
+    options:
+      host_memory_alert_healthchecks_url:
+        type: str
+        description: Ping URL of the check akasha-insa-memory (private).
+      host_memory_alert_min_mib:
+        type: int
+        description: insa's minimum of free memory in MiB (ADR-0069); /fail below it.
+      host_memory_alert_psi_full_pct:
+        type: int
+        description: /fail when the "full" memory pressure (avg300, percent) reaches it.
+      host_memory_alert_psi_some_pct:
+        type: int
+        description: /fail when the "some" memory pressure (avg300, percent) reaches it.
+      host_memory_alert_config_dir:
+        type: str
+        description: Root-only directory of the ping URL's file.
+      host_memory_alert_interval:
+        type: str
+        description: Time between two runs (systemd time span); the check's period matches it.

@@ -1,0 +1,118 @@
+---
+# insa's memory reported to healthchecks.io (ADR-0069). Only files named akasha on the host
+# (ADR-0027); the timer makes one outbound HTTPS request per run and opens no port.
+
+- name: Check the private input of the memory alert
+  ansible.builtin.import_tasks: check.yml
+
+- name: Check that the kernel reports memory pressure
+  ansible.builtin.stat:
+    path: /proc/pressure/memory
+  register: host_memory_alert_psi
+
+- name: Stop when PSI is missing
+  ansible.builtin.assert:
+    that:
+      - host_memory_alert_psi.stat.exists
+    fail_msg: /proc/pressure/memory is missing (kernel without PSI, or psi=0 on its command line).
+    quiet: true
+
+- name: Create the root-only configuration directory
+  ansible.builtin.file:
+    path: "{{ host_memory_alert_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the ping URL
+  ansible.builtin.copy:
+    content: "{{ host_memory_alert_healthchecks_url }}\n"
+    dest: "{{ host_memory_alert_config_dir }}/healthchecks-url"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Install the script
+  ansible.builtin.template:
+    src: akasha-memory-alert.j2
+    dest: /usr/local/sbin/akasha-memory-alert
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/python3 -m py_compile %s
+
+- name: Install the service and the timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /etc/systemd/system/{{ item }}
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - akasha-memory-alert.service
+    - akasha-memory-alert.timer
+
+# A dry run never writes the units: systemd only knows the timer once a real run installed it.
+- name: Look for the installed timer
+  ansible.builtin.stat:
+    path: /etc/systemd/system/akasha-memory-alert.timer
+  register: host_memory_alert_timer
+
+- name: Enable and start the timer
+  ansible.builtin.systemd_service:
+    name: akasha-memory-alert.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode or host_memory_alert_timer.stat.exists
+
+# --- Checks ----------------------------------------------------------------------------------
+
+# The script itself, outside its unit: its line names the values and the ping sent. insa must
+# be above the minimum and without pressure, or this run sends /fail and the check fails here.
+- name: Run the script once
+  ansible.builtin.command: /usr/local/sbin/akasha-memory-alert
+  register: host_memory_alert_run
+  changed_when: false
+  when: not ansible_check_mode
+
+# Then the unit, in its sandbox: OnUnitActiveSec counts from this run.
+- name: Run the service once
+  ansible.builtin.systemd_service:
+    name: akasha-memory-alert.service
+    state: started
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Read the timer and the service's last run
+  ansible.builtin.shell: |
+    set -o pipefail
+    t=akasha-memory-alert.timer
+    echo "timer=$(systemctl is-active $t) $(systemctl is-enabled $t)"
+    echo "result=$(systemctl show -P Result akasha-memory-alert.service)"
+  args:
+    executable: /bin/bash
+  register: host_memory_alert_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check the timer and that the check got a ping, not a /fail
+  ansible.builtin.assert:
+    that:
+      - host_memory_alert_run.stdout is match('^<6>MemAvailable [0-9]+ MiB .*: ping sent$')
+      - "'timer=active enabled' in host_memory_alert_state.stdout_lines"
+      - "'result=success' in host_memory_alert_state.stdout_lines"
+    fail_msg: >-
+      {{ host_memory_alert_run.stdout }} {{ host_memory_alert_state.stdout_lines }}: insa must be
+      above the minimum and healthchecks.io reachable from it (`journalctl -u
+      akasha-memory-alert`).
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Show insa's memory as reported
+  ansible.builtin.debug:
+    msg: "{{ host_memory_alert_run.stdout }}"
+  when: not ansible_check_mode

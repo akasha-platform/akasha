@@ -1,0 +1,13 @@
+---
+# The private input, checked before any role of the play changes the host.
+
+- name: Check the private input of the memory alert
+  ansible.builtin.assert:
+    that:
+      - >-
+        host_memory_alert_healthchecks_url is defined and host_memory_alert_healthchecks_url
+        is match('^https://hc-ping[.]com/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+    fail_msg: >-
+      Pass the private file: -e "@$HOME/akasha-private/host_memory_alert.yml" (runbook
+      host-memory-alert.md).
+    quiet: true

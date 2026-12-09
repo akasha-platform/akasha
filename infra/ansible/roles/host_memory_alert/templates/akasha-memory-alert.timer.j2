@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=akasha: insa's memory to healthchecks.io every {{ host_memory_alert_interval }} (ADR-0069)
+Documentation=https://github.com/akasha-platform/akasha/blob/main/docs/runbooks/host-memory-alert.md
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{ host_memory_alert_interval }}
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
