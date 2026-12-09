@@ -88,6 +88,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   to healthchecks.io, restart,
   admin login, its TLS certificate, reach it over TLS, audit log, initialisation, bump the
   pinned version), host firewall
+* [github-app.md](github-app.md) — the CI agent's GitHub App: its settings, the key's import into
+  Transit and destruction, the runner's check, replace the key, cut the App off
 * [runner.md](runner.md) — the CI agent's VM: its AppRole, send or rotate the secret ID, check,
   refusal from another address, revoke everything
 * [router.md](router.md) — edge router DNS (Unbound), time (chrony), firewall and forwarding:

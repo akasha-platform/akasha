@@ -1,0 +1,12 @@
+---
+# The CI agent's identity on GitHub (ADR-0068). The App's key is never handled here: the owner
+# imports it into OpenBao Transit from the laptop (runbook github-app.md).
+
+- name: Install the check of the GitHub App
+  ansible.builtin.template:
+    src: akasha-runner-github-check.j2
+    dest: /usr/local/sbin/akasha-runner-github-check
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/bin/python3 -m py_compile %s

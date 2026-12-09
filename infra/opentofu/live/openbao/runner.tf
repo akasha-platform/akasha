@@ -21,8 +21,9 @@ resource "vault_policy" "runner_agent" {
   name   = "runner-agent"
   policy = <<-EOT
     # The CI agent on the runner (ADR-0070): creating its jobs' tokens through the two token
-    # roles, and having its AWS certificate signed from a CSR (its key never leaves the
-    # runner). The Transit signing key of the GitHub App is added with step 3d-4d.
+    # roles, having its AWS certificate signed from a CSR (its key never leaves the runner),
+    # and signing the GitHub App's JWT with the App's key in Transit (ADR-0068): sign only; the
+    # key, imported by the owner, is neither readable nor exportable.
     path "auth/token/create/${vault_token_auth_backend_role.tofu_pr.role_name}" {
       capabilities = ["update"]
     }
@@ -30,6 +31,9 @@ resource "vault_policy" "runner_agent" {
       capabilities = ["update"]
     }
     path "${vault_mount.pki.path}/sign/aws-runner" {
+      capabilities = ["update"]
+    }
+    path "${vault_mount.transit.path}/sign/github-app" {
       capabilities = ["update"]
     }
   EOT

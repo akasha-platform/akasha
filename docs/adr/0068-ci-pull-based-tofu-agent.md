@@ -189,3 +189,22 @@ ADR-0067.
   [ADR-0070](0070-runner-identities-approle-and-roles-anywhere.md): an OpenBao AppRole bound to
   the runner's address, with job tokens from two token roles (`tofu-pr`, `tofu-main`), and IAM
   Roles Anywhere with the lab's intermediate CA for the state's bucket.
+* 2026-12-09 (P3 step 3d-4d): the GitHub App is `akasha-ci-agent` (App ID 6134469), owned by
+  the organisation, installable on it only, installed on `akasha` only (installation
+  190882048), with metadata, contents and pull requests read, checks and issues write, no
+  event and its webhook off (read back through GitHub's API). Its private key is imported into
+  `transit/keys/github-app` (RSA 2048, not exportable, no plaintext backup, not deletable);
+  the agent's policy may only sign with it; the downloaded `.pem` is shredded once the
+  runner's check passes (owner's choice: a lost key is replaced on GitHub, not restored;
+  `shred` on the laptop's unencrypted SSD is best effort, so a suspect key is deleted on
+  GitHub). The key also lives, encrypted, in `core`'s Raft snapshots, and the admin could make
+  it exportable: "not restored" is a rule, not something OpenBao enforces.
+  * Results (2026-12-09): the key was imported (RSA 2048, not exportable, no plaintext backup,
+    not deletable, imported; its public key equal to the `.pem`'s; export refused), with swap
+    off and the temporary copy on a tmpfs shredded. `akasha-runner-github-check` passed its 15
+    checks: Transit signs the JWT, GitHub accepts it as the App, an installation token narrowed
+    to metadata and contents read sees only `akasha-platform/akasha`, cannot create a check
+    run, is revoked and then refused; the agent can neither read the key's settings, make it
+    exportable, export it nor back it up; a pull request's job token cannot sign. The `.pem` was
+    then shredded, and no restic snapshot had held it.
+  Runbook [github-app.md](../runbooks/github-app.md).

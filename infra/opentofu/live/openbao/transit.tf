@@ -2,7 +2,9 @@
 # `openbao` key provider asks for a data key wrapped by one of them on every write, and stores
 # only the wrapped key with the state. One key per state. No key can be exported or backed up
 # in clear (both settings are one-way): the keys are backed up by core's daily Raft snapshots
-# (ADR-0049; open question B13 answered in ADR-0067).
+# (ADR-0049; open question B13 answered in ADR-0067). The mount also holds the GitHub App's key
+# `github-app`, imported by hand (runbook github-app.md) and not managed here: its material
+# cannot be in a state.
 resource "vault_mount" "transit" {
   path        = "transit"
   type        = "transit"

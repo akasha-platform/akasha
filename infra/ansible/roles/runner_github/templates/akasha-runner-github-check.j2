@@ -1,0 +1,146 @@
+#!/usr/bin/python3
+# {{ ansible_managed }}
+"""Check the CI agent's identity on GitHub (ADR-0068, runbook github-app.md).
+
+Logs in to OpenBao with the AppRole `runner`, signs the GitHub App's JWT (RS256) with the App's
+key in Transit, and checks: GitHub accepts the JWT as the App; an installation token, narrowed
+to metadata and contents read, sees only the repository and cannot create a check run; the
+token is revoked. Also checks that the agent cannot read or export the App's key, and that a
+pull request's job token cannot sign. Prints no token. One PASS or FAIL line per check; exits 1
+on any FAIL.
+"""
+import base64
+import json
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+
+OPENBAO = "{{ runner_github_openbao_address }}"
+APPROLE = "{{ runner_github_approle_dir }}"
+API = "{{ runner_github_api }}"
+APP_ID = {{ runner_github_app_id | int }}
+INSTALLATION_ID = {{ runner_github_installation_id | int }}
+REPOSITORY = "{{ runner_github_repository }}"
+KEY = "{{ runner_github_transit_key }}"
+failures = 0
+
+
+def verdict(ok, text):
+    global failures
+    failures += 0 if ok else 1
+    print(f"{'PASS' if ok else 'FAIL'} {text}")
+
+
+def request(url, method="GET", headers=None, body=None):
+    """Return (status, decoded JSON or {}); never raises on an HTTP status."""
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=20, context=ssl.create_default_context()) as response:
+            raw = response.read()
+            return response.status, json.loads(raw) if raw else {}
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        try:
+            return error.code, json.loads(raw) if raw else {}
+        except ValueError:
+            return error.code, {}
+    except urllib.error.URLError as error:
+        sys.exit(f"cannot reach {url.split('/v1/')[0] if '/v1/' in url else API}: {error.reason}")
+
+
+def bao(path, token=None, body=None, method="POST"):
+    return request(f"{OPENBAO}/v1/{path}", method, {"X-Vault-Token": token} if token else None, body)
+
+
+def github(path, token, method="GET", body=None):
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "akasha-ci-agent"}
+    return request(f"{API}{path}", method, headers, body)
+
+
+def b64url(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def app_jwt(token):
+    """RS256 JWT of the App, signed by Transit (PKCS#1 v1.5 over SHA-256); None if refused."""
+    now = int(time.time())
+    header = b64url(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
+    claims = b64url(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(APP_ID)}).encode())
+    signing_input = f"{header}.{claims}".encode()
+    status, body = bao(f"transit/sign/{KEY}", token, {
+        "input": base64.b64encode(signing_input).decode(),
+        "hash_algorithm": "sha2-256", "signature_algorithm": "pkcs1v15"})
+    if status != 200:
+        return None, status
+    signature = base64.b64decode(body["data"]["signature"].split(":", 2)[2])
+    return f"{header}.{claims}.{b64url(signature)}", status
+
+
+def main():
+    with open(f"{APPROLE}/role-id", encoding="ascii") as a, open(f"{APPROLE}/secret-id", encoding="ascii") as b:
+        status, body = bao("auth/approle/login", body={"role_id": a.read().strip(), "secret_id": b.read().strip()})
+    if status != 200:
+        sys.exit(f"AppRole login refused: HTTP {status}")
+    agent = body["auth"]["client_token"]
+    try:
+        jwt, status = app_jwt(agent)
+        verdict(jwt is not None, f"OpenBao signs the App's JWT with transit/{KEY}: HTTP {status}")
+        if jwt is None:
+            return
+        status, app = github("/app", jwt)
+        verdict(status == 200 and app.get("id") == APP_ID,
+                f"GitHub accepts the JWT as App {app.get('slug')} ({app.get('id')}): HTTP {status}")
+
+        status, issued = github(f"/app/installations/{INSTALLATION_ID}/access_tokens", jwt, "POST",
+                                {"repositories": [REPOSITORY.split("/")[1]],
+                                 "permissions": {"metadata": "read", "contents": "read"}})
+        token = issued.get("token")
+        verdict(status == 201 and issued.get("permissions") == {"metadata": "read", "contents": "read"},
+                f"installation token issued, narrowed to {issued.get('permissions')}: HTTP {status}")
+        if not token:
+            return
+        expiry = issued.get("expires_at", "")
+        verdict(bool(expiry), f"installation token expires at {expiry} (one hour)")
+
+        status, repos = github("/installation/repositories", token)
+        names = [repo.get("full_name") for repo in repos.get("repositories", [])]
+        verdict(status == 200 and names == [REPOSITORY], f"the token sees only {names}: HTTP {status}")
+        status, commit = github(f"/repos/{REPOSITORY}/commits/main", token)
+        sha = commit.get("sha", "")
+        verdict(status == 200 and len(sha) == 40, f"may read {REPOSITORY}: main is {sha[:12]}: HTTP {status}")
+        status, _ = github(f"/repos/{REPOSITORY}/check-runs", token, "POST",
+                           {"name": "akasha-runner-github-check", "head_sha": sha})
+        verdict(status == 403, f"the narrowed token cannot create a check run: HTTP {status}")
+
+        status, _ = github("/installation/token", token, "DELETE")
+        verdict(status == 204, f"installation token revoked: HTTP {status}")
+        status, _ = github("/installation/repositories", token)
+        verdict(status == 401, f"the revoked token is refused: HTTP {status}")
+
+        status, _ = bao(f"transit/keys/{KEY}", agent, method="GET")
+        verdict(status == 403, f"the agent cannot read the key's settings: HTTP {status}")
+        status, _ = bao(f"transit/keys/{KEY}/config", agent, {"exportable": True})
+        verdict(status == 403, f"the agent cannot make the key exportable: HTTP {status}")
+        status, _ = bao(f"transit/export/signing-key/{KEY}", agent, method="GET")
+        verdict(status == 403, f"the agent cannot export the key: HTTP {status}")
+        status, _ = bao(f"transit/backup/{KEY}", agent, method="GET")
+        verdict(status == 403, f"the agent cannot back the key up: HTTP {status}")
+        status, child = bao("auth/token/create/tofu-pr", agent, {})
+        job = child.get("auth", {}).get("client_token")
+        verdict(status == 200 and job is not None, f"a pull request's job token created: HTTP {status}")
+        if job:  # without a token, OpenBao would answer 403 for another reason
+            status, _ = bao(f"transit/sign/{KEY}", job, {"input": base64.b64encode(b"x").decode()})
+            verdict(status == 403, f"a pull request's job token cannot sign: HTTP {status}")
+    finally:
+        bao("auth/token/revoke-self", agent)
+
+
+if __name__ == "__main__":
+    main()
+    print("== all checks passed" if failures == 0 else f"== {failures} check(s) failed")
+    sys.exit(1 if failures else 0)
