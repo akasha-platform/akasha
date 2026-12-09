@@ -3,6 +3,11 @@
 # commit. Keystone, Glance (file back end), Nova, Placement and Neutron (OVN, globals.d/
 # 10-network.yml) stay on by default; ProxySQL and HAProxy follow MariaDB and the VIPs.
 
+# Keystone tokens of one hour, Keystone's own default (Kolla's is a day): a token given to a CI
+# job lives at most an hour (ADR-0071 Updates). Kolla derives the fernet keys' rotation (49 h)
+# and the number of active keys (3) from it and the expired-token window (2 days, unchanged).
+fernet_token_expiry: 3600
+
 # Off: memory on an 8 GB controller (ADR-0030); decided again after step 6's measurement.
 enable_heat: false
 enable_fluentd: false

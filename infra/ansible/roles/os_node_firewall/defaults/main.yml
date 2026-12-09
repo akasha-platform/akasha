@@ -31,6 +31,14 @@ os_node_firewall_api_sources:
   - 10.255.255.1/32
 os_node_firewall_api_ports: [80, 443, 5000, 6080, 8774, 8776, 8780, 9292, 9696, 9876]
 
+# The CI agent's jobs on the runner (ADR-0071): OpenTofu reaches the public endpoints of the
+# services the L2 and L3 stacks use (Keystone, Nova, Cinder, Glance, Neutron, Octavia) on the
+# external VIP; no Horizon (80, 443), no noVNC (6080), no Placement (8780).
+os_node_firewall_runner_sources:
+  - 10.10.0.13/32
+os_node_firewall_runner_vip: 10.10.0.101
+os_node_firewall_runner_ports: [5000, 8774, 8776, 9292, 9696, 9876]
+
 # The home node's Prometheus (ADR-0059), seen as the tailnet's address: each node's exporters
 # (role home_monitoring, home_monitoring_lab_jobs), and the OpenStack exporter behind the
 # internal VIP on the controllers.

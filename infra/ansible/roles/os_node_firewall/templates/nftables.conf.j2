@@ -34,6 +34,8 @@ table inet akasha {
 {% if controller %}
 		# The APIs, Horizon and noVNC, on the VIPs only (HAProxy).
 		ip saddr { {{ os_node_firewall_api_sources | join(', ') }} } ip daddr { {{ os_node_firewall_vips | join(', ') }} } tcp dport { {{ os_node_firewall_api_ports | join(', ') }} } accept
+		# The CI agent's jobs (ADR-0071): the APIs on the public VIP, not Horizon nor noVNC.
+		ip saddr { {{ os_node_firewall_runner_sources | join(', ') }} } ip daddr {{ os_node_firewall_runner_vip }} tcp dport { {{ os_node_firewall_runner_ports | join(', ') }} } accept
 		# The OpenStack exporter behind the internal VIP, for the home node's Prometheus.
 		ip saddr { {{ os_node_firewall_monitoring_sources | join(', ') }} } ip daddr {{ os_node_firewall_internal_vip }} tcp dport {{ os_node_firewall_openstack_exporter_port }} accept
 {% endif %}

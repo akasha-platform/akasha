@@ -13,8 +13,8 @@ ansible.cfg                Kolla's Ansible settings and collections path
 collections/requirements.yml
 globals.yml
 globals.d/                 one file per topic: 10-network, 20-tls, 30-services, 40-tuning, 50-docker
-config/                    service overrides merged into Kolla's (galera.cnf, neutron.conf, neutron/ml2_conf.ini,
-                           nova/nova-compute.conf)
+config/                    service overrides merged into Kolla's (galera.cnf, keystone.conf, neutron.conf,
+                           neutron/ml2_conf.ini, nova/nova-compute.conf, cinder/cinder-volume.conf)
 multinode                  V1b inventory: 1 controller + 2 computes, 3 OVN gateway chassis
 ```
 
