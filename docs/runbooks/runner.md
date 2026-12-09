@@ -73,15 +73,17 @@ ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-appr
 ```
 
 The job tokens as OpenBao stores them (bound address, not renewable, child of the agent's
-token, maximum TTL), read from the laptop by accessor, without moving any token: `--keep`
+token, lifetime), read from the laptop by accessor, without moving any token: `--keep`
 leaves the tokens alive and prints their accessors; the admin reads them, then revokes the
 agent's token, which revokes the job tokens.
 
 ```bash
 ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-approle check --keep' | grep '^kept:'
 for a in <tofu-pr accessor> <tofu-main accessor>; do
-  BAO_TOKEN="$VAULT_TOKEN" bao token lookup -format=json -accessor "$a" | python3 -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d["policies"], d["bound_cidrs"], "renewable", d["renewable"], "orphan", d["orphan"], "explicit_max_ttl", d["explicit_max_ttl"])'
-done   # ['tofu-l2-state'] ['10.10.0.13'] renewable False orphan False explicit_max_ttl 900 (3600 for tofu-main)
+  BAO_TOKEN="$VAULT_TOKEN" bao token lookup -format=json -accessor "$a" | python3 -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d["policies"], d["bound_cidrs"], "renewable", d["renewable"], "orphan", d["orphan"], "creation_ttl", d["creation_ttl"])'
+done   # ['tofu-l2-state'] ['10.10.0.13'] renewable False orphan False creation_ttl 900 (3600 for tofu-main)
+# explicit_max_ttl reads 0: the role's maximum caps the TTL at creation, and only a maximum
+# passed in the create call is stored on the token (OpenBao token_store.go).
 BAO_TOKEN="$VAULT_TOKEN" bao token revoke -accessor <agent accessor>
 BAO_TOKEN="$VAULT_TOKEN" bao token lookup -accessor <tofu-pr accessor> 2>&1 | tail -1   # ... invalid accessor
 ```
@@ -94,7 +96,7 @@ RID=$(BAO_TOKEN="$VAULT_TOKEN" bao read -field=role_id auth/approle/role/runner/
 T=$(BAO_TOKEN="$VAULT_TOKEN" bao write -format=json -f auth/approle/role/runner/secret-id)
 ACC=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["secret_id_accessor"])' <<<"$T")
 python3 -c 'import json, sys; t = json.load(sys.stdin); print(json.dumps({"role_id": sys.argv[1], "secret_id": t["data"]["secret_id"]}))' "$RID" <<<"$T" \
-  | bao write auth/approle/login - 2>&1 | grep -m1 -o 'unauthorized.*'   # unauthorized by CIDR restrictions ...
+  | bao write auth/approle/login - 2>&1 | grep -m1 -o 'unauthorized.*'   # unauthorized by CIDR restrictions on the role
 BAO_TOKEN="$VAULT_TOKEN" bao write auth/approle/role/runner/secret-id-accessor/destroy secret_id_accessor="$ACC" && echo "test secret ID destroyed"
 unset T ACC RID
 ```

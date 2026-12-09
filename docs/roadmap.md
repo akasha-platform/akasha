@@ -339,8 +339,8 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
      ([ADR-0070](adr/0070-runner-identities-approle-and-roles-anywhere.md)):
      * ✅ 3d-4a 2026-12-09: ADR-0070, an OpenBao AppRole with token roles, IAM Roles Anywhere
        with the lab's intermediate CA;
-     * 3d-4b: OpenBao: the AppRole `runner`, the token roles `tofu-pr` and `tofu-main`, their
-       policies, `core`'s firewall opening, the secret ID's bootstrap;
+     * ✅ 3d-4b 2026-12-09: OpenBao: the AppRole `runner`, the token roles `tofu-pr` and
+       `tofu-main`, their policies, `core`'s firewall opening, the secret ID's bootstrap;
      * 3d-4c: AWS: the PKI role `aws-runner`, the trust anchor, profile and role, the
        signing helper on the runner;
      * 3d-4d: the GitHub App and its key's import into Transit, by the owner;
