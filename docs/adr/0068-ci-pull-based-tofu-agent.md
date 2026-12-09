@@ -194,6 +194,9 @@ ADR-0067.
   190882048), with metadata, contents and pull requests read, checks and issues write, no
   event and its webhook off (read back through GitHub's API). Its private key is imported into
   `transit/keys/github-app` (RSA 2048, not exportable, no plaintext backup, not deletable);
-  the agent's policy may only sign with it; the downloaded `.pem` is destroyed once the
-  runner's check passes (owner's choice: a lost key is replaced on GitHub, not restored).
+  the agent's policy may only sign with it; the downloaded `.pem` is shredded once the
+  runner's check passes (owner's choice: a lost key is replaced on GitHub, not restored;
+  `shred` on the laptop's unencrypted SSD is best effort, so a suspect key is deleted on
+  GitHub). The key also lives, encrypted, in `core`'s Raft snapshots, and the admin could make
+  it exportable: "not restored" is a rule, not something OpenBao enforces.
   Runbook [github-app.md](../runbooks/github-app.md).

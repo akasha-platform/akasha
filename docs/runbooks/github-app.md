@@ -32,14 +32,19 @@ Do not back up `~/akasha-private` while the `.pem` is there.
 ## Import the key into Transit, then destroy the `.pem`
 
 In the OpenBao session of runbook [openbao-pki.md](openbao-pki.md) ("Every session": tunnel and
-admin token in `VAULT_TOKEN`). The key becomes PKCS#8 DER in base64 on a tmpfs, is wrapped by
-`bao transit import` with Transit's wrapping key, and the tmpfs copy is shredded. Transit's
-defaults keep it inside: not exportable, no plaintext backup, not deletable, no rotation.
+admin token in `VAULT_TOKEN`). Swap is off while the key is in memory (as for the root CA,
+runbook [pki-root-ca.md](pki-root-ca.md)). The key becomes PKCS#8 DER in base64 on a tmpfs, is
+wrapped by `bao transit import` with Transit's wrapping key, and the tmpfs copy is shredded even
+on an interruption. Transit's defaults keep it inside: not exportable, no plaintext backup, not
+deletable, no rotation.
 
 ```bash
-export BAO_ADDR=http://127.0.0.1:8200; K=$(ls ~/akasha-private/akasha-ci-agent.*.private-key.pem)
-t=$(umask 077; mktemp -p /dev/shm); openssl pkcs8 -topk8 -nocrypt -in "$K" -outform DER | base64 -w0 > "$t"
-BAO_TOKEN="$VAULT_TOKEN" bao transit import transit/keys/github-app @"$t" type=rsa-2048; shred -u "$t"
+export BAO_ADDR=http://127.0.0.1:8200; sudo swapoff -a
+test "$(ls ~/akasha-private/akasha-ci-agent.*.private-key.pem | wc -l)" = 1 && K=$(ls ~/akasha-private/akasha-ci-agent.*.private-key.pem)
+( t=$(umask 077; mktemp -p /dev/shm); trap 'shred -u "$t"' EXIT
+  openssl pkcs8 -topk8 -nocrypt -in "$K" -outform DER | base64 -w0 > "$t"
+  BAO_TOKEN="$VAULT_TOKEN" bao transit import transit/keys/github-app @"$t" type=rsa-2048 )
+ls /dev/shm | grep -c '^tmp\.'                                   # 0
 BAO_TOKEN="$VAULT_TOKEN" bao read -format=json transit/keys/github-app | python3 -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d["type"], "exportable", d["exportable"], "plaintext_backup", d["allow_plaintext_backup"], "deletion_allowed", d["deletion_allowed"], "imported", d["imported_key"])'
 # rsa-2048 exportable False plaintext_backup False deletion_allowed False imported True
 ```
@@ -49,16 +54,26 @@ The public key in Transit must be the `.pem`'s:
 ```bash
 diff <(BAO_TOKEN="$VAULT_TOKEN" bao read -format=json transit/keys/github-app | python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["keys"]["1"]["public_key"].strip())') \
      <(openssl rsa -in "$K" -pubout 2>/dev/null | sed '/^$/d') && echo "same public key"
-BAO_TOKEN="$VAULT_TOKEN" bao read transit/export/signing-key/github-app 2>&1 | tail -1   # refused: not exportable
+BAO_TOKEN="$VAULT_TOKEN" bao read transit/export/signing-key/github-app 2>&1 | grep -c 'not exportable'   # 1
 ```
 
 Then the runner's check (below) must pass. Only then destroy the `.pem`; a lost key is replaced
-by a new one generated on GitHub (below), not restored:
+by a new one generated on GitHub (below), not restored. On the laptop's unencrypted SSD,
+`shred` is best effort: blocks of the file may survive. The real protection is deleting a
+suspect key on GitHub.
 
 ```bash
 shred -u "$K" && ls ~/akasha-private/akasha-ci-agent.* 2>/dev/null | wc -l   # 0
-unset K
+sudo swapon -a; unset K
 ```
+
+No restic snapshot may hold it (runbook [backups.md](backups.md), with the repository's
+environment): `restic ls latest | grep -c private-key.pem` must print 0. If a snapshot taken
+while the `.pem` was in `~/akasha-private` holds it, forget that snapshot and prune.
+
+The key also lives in `core`'s daily Raft snapshots, encrypted by OpenBao's barrier (ADR-0049),
+and the admin's policy could turn on `exportable`: "not restored" is a rule of this runbook, not
+something OpenBao enforces.
 
 ## Check from the runner
 

@@ -97,7 +97,8 @@ def main():
                 f"GitHub accepts the JWT as App {app.get('slug')} ({app.get('id')}): HTTP {status}")
 
         status, issued = github(f"/app/installations/{INSTALLATION_ID}/access_tokens", jwt, "POST",
-                                {"permissions": {"metadata": "read", "contents": "read"}})
+                                {"repositories": [REPOSITORY.split("/")[1]],
+                                 "permissions": {"metadata": "read", "contents": "read"}})
         token = issued.get("token")
         verdict(status == 201 and issued.get("permissions") == {"metadata": "read", "contents": "read"},
                 f"installation token issued, narrowed to {issued.get('permissions')}: HTTP {status}")
@@ -108,7 +109,7 @@ def main():
 
         status, repos = github("/installation/repositories", token)
         names = [repo.get("full_name") for repo in repos.get("repositories", [])]
-        verdict(status == 200 and names == [REPOSITORY], f"the installation sees only {names}: HTTP {status}")
+        verdict(status == 200 and names == [REPOSITORY], f"the token sees only {names}: HTTP {status}")
         status, commit = github(f"/repos/{REPOSITORY}/commits/main", token)
         sha = commit.get("sha", "")
         verdict(status == 200 and len(sha) == 40, f"may read {REPOSITORY}: main is {sha[:12]}: HTTP {status}")
@@ -123,12 +124,18 @@ def main():
 
         status, _ = bao(f"transit/keys/{KEY}", agent, method="GET")
         verdict(status == 403, f"the agent cannot read the key's settings: HTTP {status}")
+        status, _ = bao(f"transit/keys/{KEY}/config", agent, {"exportable": True})
+        verdict(status == 403, f"the agent cannot make the key exportable: HTTP {status}")
         status, _ = bao(f"transit/export/signing-key/{KEY}", agent, method="GET")
         verdict(status == 403, f"the agent cannot export the key: HTTP {status}")
+        status, _ = bao(f"transit/backup/{KEY}", agent, method="GET")
+        verdict(status == 403, f"the agent cannot back the key up: HTTP {status}")
         status, child = bao("auth/token/create/tofu-pr", agent, {})
         job = child.get("auth", {}).get("client_token")
-        status, _ = bao(f"transit/sign/{KEY}", job, {"input": base64.b64encode(b"x").decode()})
-        verdict(status == 403, f"a pull request's job token cannot sign: HTTP {status}")
+        verdict(status == 200 and job is not None, f"a pull request's job token created: HTTP {status}")
+        if job:  # without a token, OpenBao would answer 403 for another reason
+            status, _ = bao(f"transit/sign/{KEY}", job, {"input": base64.b64encode(b"x").decode()})
+            verdict(status == 403, f"a pull request's job token cannot sign: HTTP {status}")
     finally:
         bao("auth/token/revoke-self", agent)
 
