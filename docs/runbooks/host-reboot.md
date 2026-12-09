@@ -60,7 +60,7 @@ Then stop the lab VMs, the router last. OpenBao seals when `core` stops; the bac
 it is unsealed.
 
 ```bash
-for vm in os-cmp02 os-cmp01 os-ctl01 bastion core router; do
+for vm in runner os-cmp02 os-cmp01 os-ctl01 bastion core router; do
   lv shutdown "$vm" >/dev/null
   for i in $(seq 60); do [ "$(lv domstate "$vm")" = "shut off" ] && break; sleep 2; done
   s=$(lv domstate "$vm"); echo "$vm: $s"; [ "$s" = "shut off" ] || { echo "STOP: $vm still runs"; break; }
@@ -118,8 +118,8 @@ infra/scripts/lab-start.sh
 ```
 
 The script (step 8e) stops before starting anything when `linux2024` runs, or when `insa` has
-less memory available than the allocations of the VMs to start plus 2 GiB. It starts the VMs one
-by one in the order router, core, bastion, os-ctl01, os-cmp01, os-cmp02, skips a VM that already
+less memory available than the allocations of the VMs to start plus 1.5 GiB. It starts the VMs one
+by one in the order router, core, bastion, os-ctl01, os-cmp01, os-cmp02, runner, skips a VM that already
 runs, and waits for each to report its state. A start that meets a stale systemd scope
 (`UnitExists`, seen in step 8c-2 after every VM had stopped while `insa` kept running) is tried
 again. Each line should say `running`; the script stops when the router or core does not.

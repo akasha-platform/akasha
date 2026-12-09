@@ -1,5 +1,5 @@
 #!/bin/bash
-# Start the six lab VMs in order, the router first (runbook host-reboot.md, ADR-0033 Updates).
+# Start the lab VMs in order, the router first (runbook host-reboot.md, ADR-0033 Updates).
 # Run from the laptop, in the repository: it reaches insa through the SSH alias `insa` and the VMs
 # as debian@<lab address> through the tailnet. A VM that already runs is skipped, so the script
 # may run again after a stop. It changes nothing on insa but the state of akasha's domains, and
@@ -8,8 +8,8 @@
 set -u
 export LC_ALL=C
 S=(ssh -o BatchMode=yes -o ConnectTimeout=5 -o LogLevel=error)
-FLOOR=2048   # MiB that insa keeps available with every VM at its allocation (ADR-0061)
-VMS="router:10.10.0.1 core:10.10.0.12 bastion:10.10.0.10 os-ctl01:10.10.0.11 os-cmp01:10.10.0.21 os-cmp02:10.10.0.22"
+FLOOR=1536   # MiB that insa keeps available with every VM at its allocation (ADR-0069)
+VMS="router:10.10.0.1 core:10.10.0.12 bastion:10.10.0.10 os-ctl01:10.10.0.11 os-cmp01:10.10.0.21 os-cmp02:10.10.0.22 runner:10.10.0.13"
 
 # virsh on insa; its messages come back on stdout. SSH's own errors are dropped: they would show
 # insa's tailnet address.

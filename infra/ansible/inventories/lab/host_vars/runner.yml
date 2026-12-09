@@ -1,0 +1,6 @@
+---
+# runner: the CI agent's VM (ADR-0068, ADR-0069).
+
+# 512 MiB guest, so a 512 MiB swap file: a `tofu` job is limited by its unit's MemoryMax, the
+# swap absorbs the rest of a peak (ADR-0069).
+vm_swap_size_mib: 512

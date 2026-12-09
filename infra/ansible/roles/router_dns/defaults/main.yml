@@ -37,6 +37,8 @@ router_dns_hosts:
     address: 10.10.0.11
   - name: core
     address: 10.10.0.12
+  - name: runner
+    address: 10.10.0.13
   - name: os-cmp01
     address: 10.10.0.21
   - name: os-cmp02

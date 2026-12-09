@@ -123,3 +123,23 @@ Related: ADR-0016, ADR-0027, ADR-0030, ADR-0043, ADR-0061, ADR-0064, ADR-0068.
     hour of normal runs.
   * The first real run stopped at its last check: an unquoted `: ` in the assert's pattern made
     YAML read a mapping. Every earlier task had run; the pattern is now quoted (#176).
+* 2026-12-09 (P3 step 3d-3c done): the VM `runner` exists, with its playbook `runner.yml`, the
+  name `runner.akasha.internal` and the new OOM order.
+  * **The OOM values changed before they were applied.** An independent review found that the
+    steps above (145, 145, 170) held only while `insa`'s RAM plus swap stayed above about
+    53.7 GiB, and the 25 GiB swap partition is the school's. The owner chose wider steps:
+    runner **1000**, os-cmp02 **820**, os-cmp01 **640**, os-ctl01 **440**, bastion **400**,
+    `core` **350**, router 300. They hold while RAM plus swap stays above about 45.6 GiB.
+    Read on `insa`: `oom_score` router 873, `core` 907, bastion 942, os-ctl01 1068, os-cmp01
+    1130, os-cmp02 1252, runner 1336.
+  * **The gate, measured again** with every lab VM counted at its allocation plus its own
+    overhead from ADR-0030 (the review found that the first estimate missed the overhead of
+    the VMs still growing): **1 739 MiB** stay free in the worst case with the runner counted
+    at 512 + 103 MiB, 203 above the minimum; `SwapTotal` 25 182 MiB. After the apply, with the
+    runner's real RSS: **1 746 MiB**, memory pressure 0.
+  * L0: the plan added the four resources of `module.runner` only; a second plan showed no
+    change; no AppArmor denial; the host key matched the serial console. `runner.yml` ran
+    twice (23 changes, then 0). On the runner, idle: 108 MiB used, 356 MiB available, 512 MiB
+    of swap. Its QEMU process: 566 MiB RSS.
+  * `infra/scripts/lab-health.sh` checks seven domains, the minimum of 1 536 MiB, the new OOM
+    order and the runner's state; every check passed. `lab-start.sh` starts the runner last.
