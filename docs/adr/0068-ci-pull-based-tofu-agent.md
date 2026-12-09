@@ -208,3 +208,7 @@ ADR-0067.
     exportable, export it nor back it up; a pull request's job token cannot sign. The `.pem` was
     then shredded, and no restic snapshot had held it.
   Runbook [github-app.md](../runbooks/github-app.md).
+* 2026-12-09 (P3 step 3d-5a): the pull-request plans are detailed in
+  [ADR-0071](0071-ci-agent-pull-request-plans.md): a standard-library Python service, the
+  commit's tarball, sandboxed jobs reaching only DNS, OpenBao and the S3 ranges of
+  `eu-west-3`, check runs as the agent's record, a heartbeat to healthchecks.io.
