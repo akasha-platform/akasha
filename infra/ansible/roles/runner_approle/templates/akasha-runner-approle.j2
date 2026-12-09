@@ -9,11 +9,12 @@ install [--replace]
     accessor to a root-only directory. Refuses to replace an existing secret ID without
     --replace; then prints the old accessor, which the owner destroys.
 
-check
+check [--keep]
     Logs in with the stored pair and checks the identity: the agent's token (policies, TTL,
     bound address), what the agent and each job token may and may not do, and that revoking
     the agent's token revokes the job tokens. One PASS or FAIL line per check; exits 1 on any
-    FAIL.
+    FAIL. With --keep, prints the tokens' accessors and leaves the tokens alive instead, so that
+    the owner can read them from the laptop (bao token lookup -accessor) and revoke the agent's.
 
 No token, secret ID or wrapping token is ever printed; accessors are (they are not
 credentials). OpenBao's address is trusted through the lab's root CA in the system store.
@@ -28,7 +29,6 @@ import urllib.request
 
 ADDRESS = "{{ runner_approle_address }}"
 DIRECTORY = "{{ runner_approle_dir }}"
-ROLE = "{{ runner_approle_role }}"
 CONTEXT = ssl.create_default_context()
 
 
@@ -57,10 +57,11 @@ def errors(body):
     return "; ".join(body.get("errors", [])) or "no detail"
 
 
-def login(role_id, secret_id):
+def login(role_id, secret_id, accessor=None):
     status, body = call("POST", "auth/approle/login", body={"role_id": role_id, "secret_id": secret_id})
     if status != 200:
-        sys.exit(f"login refused: HTTP {status}: {errors(body)}")
+        stray = f"; nothing stored: destroy secret ID accessor {accessor} (runbook runner.md)" if accessor else ""
+        sys.exit(f"login refused: HTTP {status}: {errors(body)}{stray}")
     return body["auth"]
 
 
@@ -95,18 +96,18 @@ def install(replace):
     if status != 200:
         sys.exit(f"unwrap refused: HTTP {status}: {errors(body)} (used or expired: create a new one)")
     secret_id, accessor = body["data"]["secret_id"], body["data"]["secret_id_accessor"]
-    auth = login(role_id, secret_id)
+    print(f"unwrapped; secret ID accessor: {accessor}")
+    auth = login(role_id, secret_id, accessor)
     call("POST", "auth/token/revoke-self", token=auth["client_token"])
     write_private("role-id", role_id)
     write_private("secret-id", secret_id)
     write_private("secret-id-accessor", accessor)
-    print(f"unwrapped and stored; login from here works, policies {sorted(auth['policies'])}")
-    print(f"secret ID accessor: {accessor}")
+    print(f"stored; login from here works, policies {sorted(auth['policies'])}")
     if old_accessor:
         print(f"old secret ID accessor, to destroy: {old_accessor}")
 
 
-def check():
+def check(keep):
     failures = 0
 
     def verdict(ok, text):
@@ -122,7 +123,7 @@ def check():
     verdict(0 < data.get("ttl", 0) <= 3600, f"agent token TTL: {data.get('ttl')} s (at most 3600)")
     verdict(data.get("bound_cidrs") == ["10.10.0.13"], f"agent token bound to: {data.get('bound_cidrs')}")
 
-    jobs = {}
+    jobs, accessors = {}, {}
     for role, maximum, policies in (
         ("tofu-pr", 900, ["tofu-l2-state"]),
         ("tofu-main", 3600, ["tofu-l2-openstack-read", "tofu-l2-state"]),
@@ -130,10 +131,16 @@ def check():
         status, body = call("POST", f"auth/token/create/{role}", token=agent, body={})
         child = body.get("auth") or {}
         jobs[role] = child.get("client_token")
+        accessors[role] = child.get("accessor")
         verdict(status == 200 and sorted(child.get("policies", [])) == policies,
                 f"{role}: created, policies {child.get('policies')} (expected {policies}, no default)")
         verdict(0 < child.get("lease_duration", 0) <= maximum and child.get("renewable") is False,
                 f"{role}: {child.get('lease_duration')} s, renewable {child.get('renewable')} (at most {maximum}, not renewable)")
+
+    if None in jobs.values():  # without a job token, the checks below would pass on 403
+        call("POST", "auth/token/revoke-self", token=agent)
+        print(f"== {failures} check(s) failed; stopped before the permission checks")
+        return 1
 
     # A bad ciphertext on an allowed path fails inside Transit (400, or 500 for an internal
     # error); a path outside the token's policies is refused before (403).
@@ -155,11 +162,16 @@ def check():
     status, _ = call("POST", "auth/token/create", token=agent, body={})
     verdict(status == 403, f"the agent cannot create tokens outside the two roles: HTTP {status}")
 
-    call("POST", "auth/token/revoke-self", token=agent)
-    time.sleep(1)
-    for role, token in jobs.items():
-        status, _ = call("POST", "transit/decrypt/tofu-l2", token=token, body=decrypt)
-        verdict(status == 403, f"{role} token revoked with the agent's: HTTP {status}")
+    if keep:
+        print(f"kept: agent token accessor {auth['accessor']}")
+        for role in jobs:
+            print(f"kept: {role} token accessor {accessors[role]}")
+    else:
+        call("POST", "auth/token/revoke-self", token=agent)
+        time.sleep(1)
+        for role, token in jobs.items():
+            status, _ = call("POST", "transit/decrypt/tofu-l2", token=token, body=decrypt)
+            verdict(status == 403, f"{role} token revoked with the agent's: HTTP {status}")
 
     print("== all checks passed" if failures == 0 else f"== {failures} check(s) failed")
     return 1 if failures else 0
@@ -171,6 +183,6 @@ if __name__ == "__main__":
     if command == ["install"]:
         install("--replace" in sys.argv[2:])
     elif command == ["check"]:
-        sys.exit(check())
+        sys.exit(check("--keep" in sys.argv[2:]))
     else:
         sys.exit(__doc__)

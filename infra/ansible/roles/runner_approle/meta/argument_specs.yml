@@ -12,6 +12,3 @@ argument_specs:
       runner_approle_dir:
         type: str
         description: Root-only directory of the role ID, the secret ID and its accessor.
-      runner_approle_role:
-        type: str
-        description: Name of the AppRole.

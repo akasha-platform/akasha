@@ -6,4 +6,3 @@
 runner_approle_address: https://core.akasha.internal:8200
 # Root-only: the jobs' sandboxes (DynamicUser) cannot read it.
 runner_approle_dir: /etc/akasha/runner-approle
-runner_approle_role: runner

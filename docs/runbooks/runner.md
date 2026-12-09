@@ -44,13 +44,17 @@ W=$(BAO_TOKEN="$VAULT_TOKEN" bao write -wrap-ttl=5m -field=wrapping_token auth/a
   metadata="{\"bootstrap\":\"$(date -u +%F)\"}")
 printf '%s\n%s\n' "$RID" "$W" | ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-approle install'
 unset W
-# unwrapped and stored; login from here works, policies ['default', 'runner-agent']
-# secret ID accessor: <accessor>
+# unwrapped; secret ID accessor: <accessor>
+# stored; login from here works, policies ['default', 'runner-agent']
 ```
 
-"unwrap refused" means the wrapping token was used or expired: if nobody else used it, create
-a new one; if it was used by someone else, the secret ID inside it is known to them: destroy it
-(below, by its accessor, from `bao list auth/approle/role/runner/secret-id`).
+* "unwrap refused": the wrapping token was used or expired. If nobody else used it, create a
+  new one. If someone else did, the secret ID inside it is theirs: destroy it (below, by its
+  accessor, from `bao list auth/approle/role/runner/secret-id`).
+* "login refused ... destroy secret ID accessor <accessor>": the secret ID was unwrapped but
+  does not log in from the runner (firewall of step B, DNS, TLS trust). Nothing was stored, and
+  that secret ID never expires: destroy it by the accessor printed, fix the cause, start
+  again.
 
 **Rotate:** the same, with `install --replace`. The output names the old accessor; destroy it:
 
@@ -68,14 +72,29 @@ may not do, and that the job tokens die with the agent's token.
 ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-approle check'   # ... == all checks passed
 ```
 
+The job tokens as OpenBao stores them (bound address, not renewable, child of the agent's
+token, maximum TTL), read from the laptop by accessor, without moving any token: `--keep`
+leaves the tokens alive and prints their accessors; the admin reads them, then revokes the
+agent's token, which revokes the job tokens.
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.13 'sudo /usr/local/sbin/akasha-runner-approle check --keep' | grep '^kept:'
+for a in <tofu-pr accessor> <tofu-main accessor>; do
+  BAO_TOKEN="$VAULT_TOKEN" bao token lookup -format=json -accessor "$a" | python3 -c 'import json, sys; d = json.load(sys.stdin)["data"]; print(d["policies"], d["bound_cidrs"], "renewable", d["renewable"], "orphan", d["orphan"], "explicit_max_ttl", d["explicit_max_ttl"])'
+done   # ['tofu-l2-state'] ['10.10.0.13'] renewable False orphan False explicit_max_ttl 900 (3600 for tofu-main)
+BAO_TOKEN="$VAULT_TOKEN" bao token revoke -accessor <agent accessor>
+BAO_TOKEN="$VAULT_TOKEN" bao token lookup -accessor <tofu-pr accessor> 2>&1 | tail -1   # ... invalid accessor
+```
+
 From another address, a secret ID of the role is refused. A throwaway secret ID, used through
 the tunnel (OpenBao sees `127.0.0.1`), then destroyed:
 
 ```bash
+RID=$(BAO_TOKEN="$VAULT_TOKEN" bao read -field=role_id auth/approle/role/runner/role-id)
 T=$(BAO_TOKEN="$VAULT_TOKEN" bao write -format=json -f auth/approle/role/runner/secret-id)
 ACC=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["data"]["secret_id_accessor"])' <<<"$T")
 python3 -c 'import json, sys; t = json.load(sys.stdin); print(json.dumps({"role_id": sys.argv[1], "secret_id": t["data"]["secret_id"]}))' "$RID" <<<"$T" \
-  | bao write auth/approle/login - 2>&1 | grep -oiE 'source address[^,"]*|cidr[^,"]*' | head -1   # refused: source address ... unauthorized
+  | bao write auth/approle/login - 2>&1 | grep -m1 -o 'unauthorized.*'   # unauthorized by CIDR restrictions ...
 BAO_TOKEN="$VAULT_TOKEN" bao write auth/approle/role/runner/secret-id-accessor/destroy secret_id_accessor="$ACC" && echo "test secret ID destroyed"
 unset T ACC RID
 ```
@@ -88,8 +107,9 @@ already issued (the job tokens die with them).
 ```bash
 for a in $(BAO_TOKEN="$VAULT_TOKEN" bao list -format=json auth/approle/role/runner/secret-id | python3 -c 'import json, sys; print(" ".join(json.load(sys.stdin)))'); do
   BAO_TOKEN="$VAULT_TOKEN" bao write auth/approle/role/runner/secret-id-accessor/destroy secret_id_accessor="$a"; done
-BAO_TOKEN="$VAULT_TOKEN" bao lease revoke -prefix auth/approle/login
+BAO_TOKEN="$VAULT_TOKEN" bao lease revoke -sync -prefix auth/approle/login
 ```
 
-The second command revokes the tokens of every AppRole, `core-backup` included; its next daily
-run logs in again.
+The second command revokes the tokens of every AppRole, `core-backup` included (its next daily
+run logs in again), and waits until it is done (`-sync`; without it the revocation is only
+queued). The job tokens die with the agent's.
