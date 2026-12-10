@@ -137,6 +137,9 @@ class Command(unittest.TestCase):
             self.assertNotIn(f"--setenv={name}=", joined)
         self.assertNotIn("BACKEND=", joined)
 
+    def test_token_without_reauthentication(self):
+        self.assertIn("--setenv=OS_ALLOW_REAUTH=false", self.argv)
+
     def test_script_is_fixed(self):
         self.assertEqual(self.argv[-1], job.SCRIPT)
         self.assertIn("-lock=false", job.SCRIPT)
