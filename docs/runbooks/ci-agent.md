@@ -71,12 +71,14 @@ Then back up the laptop (runbook `backups.md`, "Back up").
 From the laptop's checkout of `main`, pulled and unmodified under `infra/agent` (the role
 refuses anything else: what runs is what was reviewed). Needs the runner's earlier tags
 (`approle`, `aws`, `github`, `tofu`) and the AppRole's secret ID (runbook [runner.md](runner.md)).
+`runner_aws.yml` is passed too: Ansible validates the arguments of every role of the playbook,
+whatever the tags, and `runner_tofu` needs the bucket's name.
 
 ```bash
 git switch main && git pull --ff-only
 cd infra/ansible
-uv run --locked ansible-playbook playbooks/runner.yml --tags agent --check --diff -e "@$HOME/akasha-private/runner_agent.yml"
-uv run --locked ansible-playbook playbooks/runner.yml --tags agent -e "@$HOME/akasha-private/runner_agent.yml"   # a second run: changed=0
+uv run --locked ansible-playbook playbooks/runner.yml --tags agent --check --diff -e "@$HOME/akasha-private/runner_aws.yml" -e "@$HOME/akasha-private/runner_agent.yml"
+uv run --locked ansible-playbook playbooks/runner.yml --tags agent -e "@$HOME/akasha-private/runner_aws.yml" -e "@$HOME/akasha-private/runner_agent.yml"   # a second run: changed=0
 cd ../..
 ```
 
@@ -89,7 +91,8 @@ the journal.
 
 ```bash
 ssh -o LogLevel=error debian@10.10.0.13 'cat /usr/local/lib/akasha-agent/COMMIT; systemctl is-active akasha-agent; sudo /usr/local/sbin/akasha-agent-probe'
-# main's commit; active; openbao=open keystone=open, github/internet/router-dns-tcp=denied,
+# main's commit; active; control-github=open; openbao=open keystone=open,
+# github/internet/router-dns-tcp=timeout (the unit's IP firewall drops them; denied for UDP),
 # core-ssh/horizon not open, the private directories denied, six credentials, state=writable
 ```
 

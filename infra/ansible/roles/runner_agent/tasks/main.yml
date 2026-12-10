@@ -148,7 +148,9 @@
 # --- Checks ----------------------------------------------------------------------------------
 
 # A unit built by the agent's job.command(), with dummy credentials: where a pull request's code
-# can go and what it can read (ADR-0071 Confirmation).
+# can go and what it can read (ADR-0071 Confirmation). The unit's IP firewall drops a TCP SYN:
+# connect() times out, it does not fail with EPERM (seen on the runner; tcp_connect() returns
+# only ECONNREFUSED). A destination that fails open would show "open".
 - name: Probe a job's sandbox
   ansible.builtin.command: /usr/local/sbin/akasha-agent-probe
   register: runner_agent_probe
@@ -165,9 +167,10 @@
       - runner_agent_seen.user == 'dynamic'
       - runner_agent_seen.openbao == 'open'
       - runner_agent_seen.keystone == 'open'
-      - runner_agent_seen.github == 'denied'
-      - runner_agent_seen.internet == 'denied'
-      - runner_agent_seen['router-dns-tcp'] == 'denied'
+      - runner_agent_seen['control-github'] == 'open'
+      - runner_agent_seen.github in ['denied', 'timeout']
+      - runner_agent_seen.internet in ['denied', 'timeout']
+      - runner_agent_seen['router-dns-tcp'] in ['denied', 'timeout']
       - runner_agent_seen['core-ssh'] in ['timeout', 'refused']
       - runner_agent_seen.horizon in ['timeout', 'refused']
       - runner_agent_seen['/etc/akasha/runner-approle'] == 'denied'

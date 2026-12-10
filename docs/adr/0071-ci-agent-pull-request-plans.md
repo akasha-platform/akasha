@@ -226,8 +226,10 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   * `runner_tofu`'s check runs `tofu init` under the job's hardening properties but its
     credentials, state directory, allow-list and time limit, so that a property that breaks tofu
     shows at that step and not at the first plan; and a unit denying every address must fail to
-    reach OpenBao with `EPERM`: `IPAddressDeny` fails open without the kernel's cgroup eBPF
-    (`systemd.resource-control(5)`).
+    reach OpenBao, which the same check reaches from outside a unit (the control): `IPAddressDeny`
+    fails open without the kernel's cgroup eBPF (`systemd.resource-control(5)`). The firewall
+    drops a TCP SYN, so `connect()` times out instead of failing with `EPERM` (seen on the runner
+    in 3d-5e; `tcp_connect()` in Linux's `net/ipv4/tcp_output.c` returns only `ECONNREFUSED`).
   * A second independent review, of the fixed code, found should-fix points, all fixed with
     unit tests:
     * the lock file is parsed strictly: every provider block must be in the form `tofu` writes,

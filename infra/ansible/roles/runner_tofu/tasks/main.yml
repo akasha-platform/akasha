@@ -183,8 +183,26 @@
   when: not ansible_check_mode
 
 # IPAddressDeny fails open: without the kernel's cgroup eBPF it "has no effect"
-# (systemd.resource-control(5)). A connection to an address the runner reaches (OpenBao) must
-# fail with EPERM from a unit that denies every address, as a job's does but for its allow-list.
+# (systemd.resource-control(5)). OpenBao, reached from outside a unit, must not be from a unit
+# that denies every address, as a job's does but for its allow-list. The firewall drops a TCP
+# SYN: connect() times out, it does not fail with EPERM (seen on the runner; tcp_connect()
+# returns only ECONNREFUSED).
+- name: Reach OpenBao from outside a unit, the probe's control
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - |-
+        import socket
+        try:
+            socket.create_connection(("{{ runner_tofu_probe_host }}", {{ runner_tofu_probe_port }}), timeout=5).close()
+            print("reached")
+        except OSError:
+            print("closed")
+  register: runner_tofu_control
+  changed_when: false
+  when: not ansible_check_mode
+
 - name: Try to reach OpenBao from a unit that denies every address
   ansible.builtin.command:
     argv:
@@ -204,7 +222,7 @@
         try:
             s.connect(("{{ runner_tofu_probe_host }}", {{ runner_tofu_probe_port }}))
             print("reached")
-        except PermissionError:
+        except (PermissionError, TimeoutError):
             print("refused")
   register: runner_tofu_probe
   changed_when: false
@@ -214,9 +232,11 @@
 - name: Check that the sandbox's IP firewall refused the connection
   ansible.builtin.assert:
     that:
+      - runner_tofu_control.stdout | trim == 'reached'
       - runner_tofu_probe.stdout | trim == 'refused'
     fail_msg: >-
-      the IP firewall of systemd units does not work:
+      the IP firewall of systemd units does not work, or OpenBao is not reached at all
+      (control {{ runner_tofu_control.stdout | trim }}):
       {{ runner_tofu_probe.stdout_lines }} {{ runner_tofu_probe.stderr_lines[-3:] }}
     quiet: true
   when: not ansible_check_mode
