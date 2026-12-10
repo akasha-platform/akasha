@@ -5,6 +5,21 @@
 - name: Check the private input of the CI agent
   ansible.builtin.import_tasks: check.yml
 
+# A deployment restarts the agent, which would interrupt an apply of main (ADR-0072 Updates):
+# wait until the journal shows its end, then deploy.
+- name: Look for an apply of main in progress
+  ansible.builtin.service_facts:
+
+- name: Refuse to deploy during an apply
+  vars:
+    runner_agent_applying: >-
+      {{ ansible_facts.services | dict2items | selectattr('key', 'match', 'akasha-job-.*-apply-')
+         | selectattr('value.state', 'equalto', 'running') | map(attribute='key') | list }}
+  ansible.builtin.assert:
+    that: runner_agent_applying | length == 0
+    fail_msg: "An apply of main is running ({{ runner_agent_applying | join(', ') }}): deploy after it ends."
+    quiet: true
+
 # What runs is what was reviewed: the controller's checkout is main, as on GitHub, and the
 # agent's files are unmodified.
 - name: Read the controller's checkout

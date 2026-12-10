@@ -145,6 +145,32 @@ class Command(unittest.TestCase):
         self.assertIn("-lock=false", job.SCRIPT)
         self.assertIn("-lockfile=readonly", job.SCRIPT)
 
+    def test_main_scripts(self):
+        self.assertNotIn("-lock=false", job.MAIN_SCRIPT)  # main's plan locks the state
+        self.assertIn('-out="$out/plan.tfplan"', job.MAIN_SCRIPT)
+        for script in (job.MAIN_SCRIPT, job.APPLY_SCRIPT):
+            self.assertIn("-lockfile=readonly", script)
+        self.assertIn(f"tofu apply -input=false -no-color -lock-timeout=5m {job.APPLY_PLAN} ", job.APPLY_SCRIPT)
+        self.assertNotIn("-auto-approve", job.APPLY_SCRIPT)  # a saved plan only
+        argv = job.command("u", job.Sandbox("/t", "/c", "https://b", "r", (), "300M", 2700, ()), "/s", "/r",
+                           job.APPLY_SCRIPT)
+        self.assertEqual(argv[-1], job.APPLY_SCRIPT)
+        self.assertIn("--property=RuntimeMaxSec=2700", argv)
+        self.assertNotIn("--property=KillSignal=SIGINT", argv)
+        argv = job.command("u", job.Sandbox("/t", "/c", "https://b", "r", (), "300M", 2700, ()), "/s", "/r",
+                           job.APPLY_SCRIPT, graceful=True)
+        self.assertIn("--property=KillSignal=SIGINT", argv)  # OpenTofu's interrupt: the state written
+        self.assertIn(f"--property=TimeoutStopSec={job.STOP_SECONDS}", argv)
+
+    def test_file_mode_despite_the_umask(self):
+        directory = tempfile.mkdtemp()
+        old = os.umask(0o077)  # the agent's
+        try:
+            job.write_private(os.path.join(directory, "plan"), b"x", 0o644)
+        finally:
+            os.umask(old)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(directory, "plan")).st_mode), 0o644)
+
     def test_credentials_are_root_only(self):
         directory = os.path.join(tempfile.mkdtemp(), "c")
         job.write_credentials(directory, {name: "v" for name in job.SECRETS + (job.BACKEND,)})
@@ -196,6 +222,31 @@ class Outputs(unittest.TestCase):
         os.link(os.path.join(self.state, "one"), os.path.join(self.state, "two"))
         self.assertIsNone(job.read_regular(os.path.join(self.state, "one"), 10))
 
+    def test_applied(self):
+        self.assertEqual(job.read_applied(self.state), ("no output", None))
+        self.write("apply.log", "...\nApply complete! Resources: 0 added, 1 changed, 0 destroyed.\n")
+        self.assertEqual(job.read_applied(self.state), (None, "Applied: 0 added, 1 changed, 0 destroyed."))
+        self.write("apply.log", "Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 1 forgotten.\n")
+        self.assertEqual(job.read_applied(self.state)[1], "Applied: 0 added, 0 changed, 0 destroyed, 1 forgotten.")
+        self.write("apply.log", "Apply complete! Resources: <b>`x`</b>.\n")  # not tofu's line
+        self.assertEqual(job.read_applied(self.state), ("no output", None))
+        self.write("failed", "apply")
+        self.assertEqual(job.read_applied(self.state), ("apply", None))
+
+    def test_take_plan(self):
+        target = os.path.join(tempfile.mkdtemp(), "l2.tfplan")
+        self.assertIsNone(job.take_plan(self.state, target))
+        self.write(job.PLAN_FILE, "encrypted")
+        self.assertEqual(job.take_plan(self.state, target), job.sha256(b"encrypted"))
+        self.assertEqual(stat.S_IMODE(os.stat(target).st_mode), 0o600)
+        self.assertEqual(job.digest(target), job.sha256(b"encrypted"))
+        with self.assertRaises(FileExistsError):  # never over an existing file or through a link
+            job.take_plan(self.state, target)
+        os.unlink(target)
+        os.symlink(self.secret, os.path.join(self.state, "linked"))
+        os.replace(os.path.join(self.state, "linked"), os.path.join(self.state, job.PLAN_FILE))
+        self.assertIsNone(job.take_plan(self.state, target))
+
     def test_keep_copies_known_regular_files_only(self):
         self.write("plan.txt", "text")
         self.write("plan.json", "{}")  # values in clear: not kept
@@ -229,6 +280,21 @@ class Summary(unittest.TestCase):
         plan = {"resource_changes": [1, {"change": []}, {"change": {"actions": "create"}},
                                      {"address": ["x"], "change": {"actions": ["create"]}}]}
         self.assertEqual(job.summarize(plan, 2)[0], "Plan: 1 to add, 0 to change, 0 to destroy.")
+
+    def test_every_action_listed(self):
+        plan = {"resource_changes": [
+            {"address": "a.forget_create", "change": {"actions": ["forget", "create"]}},
+            {"address": "a.imported", "change": {"actions": ["no-op"], "importing": {"id": "x"}}},
+            {"address": "a.odd", "change": {"actions": ["something-new"]}},
+            {"address": "a.same", "change": {"actions": ["no-op"]}},
+            {"address": "a.read", "change": {"actions": ["read"]}}],
+            "output_changes": {"o": {"actions": ["update"]}}}
+        title, summary = job.summarize(plan, 2)
+        self.assertEqual(title, "Plan: 1 to import, 1 to add, 0 to change, 0 to destroy, 1 to forget.")
+        for line in ("!/+ a.forget_create", "<= a.imported (import)", "? a.odd", "Outputs change too."):
+            self.assertIn(line, summary)
+        self.assertNotIn("a.same", summary)
+        self.assertNotIn("a.read", summary)
 
     def test_no_changes_and_outputs(self):
         self.assertEqual(job.summarize({"resource_changes": []}, 0), ("No changes.", "No changes."))

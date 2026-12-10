@@ -2,7 +2,8 @@
 
 Design: [ADR-0068](../../docs/adr/0068-ci-pull-based-tofu-agent.md),
 [ADR-0070](../../docs/adr/0070-runner-identities-approle-and-roles-anywhere.md),
-[ADR-0071](../../docs/adr/0071-ci-agent-pull-request-plans.md). A Python program with the
+[ADR-0071](../../docs/adr/0071-ci-agent-pull-request-plans.md),
+[ADR-0072](../../docs/adr/0072-ci-agent-main-plans-applies-and-drift.md). A Python program with the
 standard library only, run by systemd on the VM `runner` as root (`python3 -m akasha_agent
 /etc/akasha/runner-agent/agent.json`; deployed by the role `runner_agent`, step 3d-5e).
 
@@ -30,7 +31,17 @@ One job at a time (`main.py`, `job.py`):
    copied (regular files only) to a root-only directory of the runner; the Keystone token revoked, the job's files
    removed.
 
-After each cycle it pings healthchecks.io, or its `/fail` with the error.
+`main` (ADR-0072), before the pull requests in each cycle: when its head changes (or after an
+apply or a `/plan`), the same job with the state locked, a `tofu-main` token narrowed to the
+state and a `runner-main` AWS session; a plan with changes is kept root-only with its SHA-256
+and commented on the merged pull request. The owner's own `/apply <sha> <plan>` on that pull request
+(`policy.main_command`, `policy.apply_refusal`) runs `tofu apply` of that plan file once, in the
+same sandbox for up to `apply_runtime_max_sec`, with credentials of an hour taken after a new
+AppRole login; the result is a check run `tofu-apply · <stack>` and reactions. A restart drops
+the plan and plans `main` again.
+
+After each cycle, and every minute while a job runs, it pings healthchecks.io, or its `/fail`
+with the error.
 
 Tests: `uv run --no-project --python 3.13 python -m unittest discover -s infra/agent/tests -t
 infra/agent` (the pre-commit hook `agent-tests`, Python 3.13 as on the runner).

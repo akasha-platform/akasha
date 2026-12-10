@@ -50,15 +50,24 @@ class OpenBao:
             self._expires = time.time() + auth["lease_duration"]
         return self._token
 
-    def child_token(self, role, uses=None, ttl=None):
-        """A token from a token role (tofu-pr, tofu-main): (token, accessor). `uses` and `ttl`
-        narrow it further: the agent's own read of the OpenStack credential takes a token of
-        one use and a minute, since a job token cannot revoke itself (ADR-0070)."""
+    def relogin(self):
+        """Log in again now: a child token dies with the agent's, so an apply's token must come
+        from a token with its whole hour ahead (ADR-0072)."""
+        self._token = None
+        return self.token()
+
+    def child_token(self, role, uses=None, ttl=None, policies=None):
+        """A token from a token role (tofu-pr, tofu-main): (token, accessor). `uses`, `ttl` and
+        `policies` narrow it further: the agent's own read of the OpenStack credential takes a
+        token of one use and a minute, since a job token cannot revoke itself (ADR-0070); a job
+        of main gets tofu-main without its read of that credential."""
         body = {}
         if uses is not None:
             body["num_uses"] = uses
         if ttl is not None:
             body["ttl"] = ttl
+        if policies is not None:
+            body["policies"] = list(policies)
         response = self._as_agent("POST", f"auth/token/create/{role}", body)
         if response.status != 200:
             raise OpenBaoError(f"token role {role} refused: HTTP {response.status}")

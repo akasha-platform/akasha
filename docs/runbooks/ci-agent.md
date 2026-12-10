@@ -1,8 +1,9 @@
-# The CI agent: plans of pull requests
+# The CI agent: plans of pull requests, plans and applies of `main`
 
 Design: [ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md),
 [ADR-0070](../adr/0070-runner-identities-approle-and-roles-anywhere.md),
-[ADR-0071](../adr/0071-ci-agent-pull-request-plans.md). Code: [infra/agent](../../infra/agent/README.md).
+[ADR-0071](../adr/0071-ci-agent-pull-request-plans.md),
+[ADR-0072](../adr/0072-ci-agent-main-plans-applies-and-drift.md). Code: [infra/agent](../../infra/agent/README.md).
 Managed by the Ansible role `runner_agent` (`infra/ansible/playbooks/runner.yml`, tag `agent`).
 
 `akasha-agent.service` runs on the runner (`10.10.0.13`) as root. Every 60 seconds it lists the
@@ -111,6 +112,46 @@ ssh -o LogLevel=error debian@10.10.0.13 'sudo cat /var/lib/akasha-agent/plans/<u
 
 A plan is kept without `plan.json` (values in clear). A commit is planned once: push a new
 commit to plan again; an `Agent error` is retried by itself.
+
+## `main`: plans and `/apply` (ADR-0072)
+
+When `main`'s head changes, and after an apply or a `/plan`, the agent plans it with the state
+locked and reports `tofu-plan · l2` on the commit. A plan with changes is kept on the runner
+(`/var/lib/akasha-agent/plans/main/l2.tfplan`, only the latest) and commented on the merged
+pull request with its summary and the exact command. To apply it, read the plan, then comment
+on that pull request, as yourself, a new comment holding only:
+
+```text
+/apply <the 40-hex SHA> <the 12-hex plan ID>
+```
+
+copied from the agent's comment: the plan ID is the start of the plan file's SHA-256, so that an
+`/apply` names the plan read, not only the commit (a restart or a `/plan` plans the same commit
+again, maybe with another result). It is applied once, only if the SHA is the planned commit
+and still `main`'s head, the plan ID is the latest plan's, the plan is under 24 hours old and
+unchanged on the runner, and the comment is newer than the plan, never edited and still there
+just before the apply. Reactions: 👀 seen, 🚀 applied, 👎 refused or
+failed (a refusal also gets a reply with the reason). The result is the check run
+`tofu-apply · l2` on the commit; the log stays on the runner (`plans/<unit>/apply.log`). A
+failed apply is never retried: the agent plans `main` again and comments the new plan.
+`/plan <main's head SHA>` on that pull request plans again (an expired plan). A restart of the
+agent drops the waiting plan and plans `main` again: comment `/apply` on the new plan.
+
+Never stop or redeploy the agent during an apply (the journal says `applying`); the role
+`runner_agent` refuses to deploy while a unit `akasha-job-*-apply-*` runs. A stop of the agent,
+or the apply's 45 minutes reached, sends OpenTofu its interrupt (SIGINT): it ends the calls
+under way, writes the state and releases the lock, within 5 minutes; then the unit is killed.
+A crash or a kill of the runner during an apply can leave resources half made and the state's
+lock in S3: the next plan of `main` fails on the lock (`Error acquiring the state lock`, with
+its ID). From the laptop's L2 session (runbook [opentofu-l2.md](opentofu-l2.md)), once sure
+that no apply runs: `BAO_TOKEN=$L2_TOKEN tofu force-unlock <lock ID>`. A failed plan of `main`
+is tried again every 10 minutes: read the next one with care.
+
+| Check run | Meaning | What to do |
+|---|---|---|
+| `tofu-apply · l2` `Applied: …` (success) | applied | the next plan of `main` should show no change |
+| `tofu-apply · l2` `tofu apply failed` | OpenTofu failed, maybe half-way | `apply.log`; read the new plan |
+| `tofu-apply · l2` `Agent error` | OpenBao, AWS, GitHub or Keystone failed | the journal; not retried |
 
 ## Turn it off
 
