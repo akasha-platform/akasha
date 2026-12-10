@@ -362,7 +362,14 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        Confirmation passed: the sandbox's probe, one plan of an L2 pull request and none after a
        restart, the Discord alert of a stopped agent (fixes: the probes' timeout, the job's
        `OS_ALLOW_REAUTH=false`, L2's ignored `image_cache_path`);
-   * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
+   * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check
+     ([ADR-0072](adr/0072-ci-agent-main-plans-applies-and-drift.md)):
+     * ✅ 3d-6a 2026-12-10: ADR-0072 (a check on every pull request, plans of `main` kept 24
+       hours, drift with narrow credentials, the image out of the applied stack, Renovate kept
+       to its branches);
+     * 3d-6b: the agent's code, L2's image lookup and the upload script, tests, a review;
+     * 3d-6c: deployment, the first apply by the agent, the emergency runbook;
+     * 3d-6d: the rulesets and the Confirmation of ADR-0072;
    * 3d-7: the Confirmation of ADR-0068 and the runner's memory during an apply (A25).
 
 ## P4 — L3 Kubernetes

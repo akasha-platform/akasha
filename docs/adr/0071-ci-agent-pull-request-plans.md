@@ -310,3 +310,7 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
   * `tofu-pr` keeps both `transit/datakey` and `decrypt` on `tofu-l2` (open question A26,
     owner's choice): the job writes a plan file, encrypted (`plan { enforced = true }`), for
     the check run's summary; dropping `datakey` would mean no plan file and no summary.
+* 2026-12-10 (P3 step 3d-6a): risk B1 (Renovate can push to the owner's branches) is closed by
+  a branch ruleset of step 3d-6d ([ADR-0072](0072-ci-agent-main-plans-applies-and-drift.md));
+  pull requests that do not change L2 get a `skipped` check run so that the check can be
+  required.

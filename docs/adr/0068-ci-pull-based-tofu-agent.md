@@ -217,3 +217,8 @@ ADR-0067.
   after the job; only the owner's pull requests plan by themselves, Renovate's on the owner's
   `/plan`. "A plan without credentials", the committed role IDs and the `check` block above
   are dropped. Details: [ADR-0071](0071-ci-agent-pull-request-plans.md) Updates.
+* 2026-12-10 (P3 step 3d-6a): the plans of `main`, `/apply`, the drift plan and the ruleset are
+  detailed in [ADR-0072](0072-ci-agent-main-plans-applies-and-drift.md): every pull request
+  carries the check (`skipped` when L2 is untouched), a plan of `main` waits 24 hours at most,
+  the drift plan uses the pull requests' credentials without the state lock, and the Debian
+  image leaves the stack the runner applies.

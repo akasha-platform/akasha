@@ -198,3 +198,9 @@ applies it (ADR-0032 Updates):
   the second plan empty (3c-3), the daily user's view, a test VM with a floating IP and SSH
   (as `dhuy21` instead of `tofu-l3`, whose credential comes in P4), a volume beyond the quota
   refused, the pool's ratio 1.0 (3c-2).
+* 2026-12-10 (P3 step 3d-6a, [ADR-0072](0072-ci-agent-main-plans-applies-and-drift.md)): the
+  Debian image leaves the resources L2 applies. The image's `name` is updated in place in the
+  provider 3.5.1, so a new build would have renamed the old image; and the CI runner, which
+  will apply L2, has neither the file nor the Internet. `scripts/fetch_image.py` uploads it
+  from the laptop after checking its SHA-512; L2 looks it up by name and `os_hash_value`, and a
+  `removed` block takes the current image out of the state without deleting it (step 3d-6b).
