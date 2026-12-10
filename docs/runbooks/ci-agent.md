@@ -16,6 +16,9 @@ commit:
   the comment);
 * a fork's or anyone else's, never.
 
+A pull request that does not change it gets a check run `tofu-plan · l2` "skipped" (ADR-0072),
+so that the check can be required on every pull request.
+
 The plan runs in a transient unit `akasha-job-*` (dynamic user, IP allow-list, secrets as
 credentials) and ends as the check run `tofu-plan · l2` on the commit: counts and resource
 addresses. The full text and logs stay on the runner in `/var/lib/akasha-agent/plans/<unit>/`
@@ -28,6 +31,7 @@ check `akasha-runner-agent`, or its `/fail` with the error.
 | `tofu init failed` / `tofu plan failed` (failure) | the code fails | `init.log` or `plan.log` on the runner |
 | `Agent error` (failure) | OpenBao, AWS, GitHub or Keystone failed | the journal; retried after 10 minutes |
 | `Interrupted` (failure) | the agent stopped during the plan | none: planned again |
+| `Not changed` (skipped) | the pull request does not change L2 | none |
 | none, Renovate's pull request | waiting for `/plan` | read the diff, then `/plan <sha>` |
 
 ## Alert: `akasha-runner-agent` is down

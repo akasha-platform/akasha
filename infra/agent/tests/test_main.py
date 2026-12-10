@@ -25,11 +25,13 @@ def pull(number, author=OWNER, updated="t1"):
 
 
 class FakeGitHub:
-    def __init__(self, pulls, comments=None, runs=None, broken=()):
+    def __init__(self, pulls, comments=None, runs=None, broken=(), files=None):
         self.pulls, self.comments_by = pulls, comments or {}
         self.runs = runs or {}
         self.broken = set(broken)
+        self.files = files or {}
         self.closed = []
+        self.skipped = []
         self.comment_reads = 0
 
     def open_pulls(self):
@@ -38,7 +40,7 @@ class FakeGitHub:
     def pull_files(self, number):
         if number in self.broken:
             raise RuntimeError("GitHub answered 500")
-        return [f"{STACK.path}/main.tf"]
+        return self.files.get(number, [f"{STACK.path}/main.tf"])
 
     def comments(self, number):
         self.comment_reads += 1
@@ -49,6 +51,10 @@ class FakeGitHub:
 
     def complete_check(self, check_id, conclusion, title, summary):
         self.closed.append((check_id, conclusion, title))
+
+    def skip_check(self, head, name, title, summary):
+        self.skipped.append(head)
+        self.runs.setdefault(head, []).append({"id": 0, "status": "completed", "output": {"title": title}})
 
 
 class Loop(unittest.TestCase):
@@ -106,6 +112,24 @@ class Loop(unittest.TestCase):
         agent = self.agent(FakeGitHub([pull(10), pull(11)], broken={10}))
         agent.cycle()
         self.assertEqual(agent.planned, [11])
+
+    def test_untouched_stack_is_skipped_once(self):
+        gh = FakeGitHub([pull(14, RENOVATE), pull(15)], files={14: ["renovate.json"], 15: ["docs/a.md"]})
+        agent = self.agent(gh)
+        agent.cycle()
+        agent.cycle()
+        self.assertEqual((agent.planned, gh.skipped, gh.comment_reads), ([], [sha(14), sha(15)], 0))
+        restarted = self.agent(gh)  # a restart: the check runs on GitHub are the record
+        restarted.cycle()
+        self.assertEqual(gh.skipped, [sha(14), sha(15)])
+
+    def test_fork_changing_the_stack_gets_no_check(self):
+        fork = pull(16)
+        fork["head"]["repo"] = {"id": 99}
+        gh = FakeGitHub([fork])
+        agent = self.agent(gh)
+        agent.cycle()
+        self.assertEqual((agent.planned, gh.skipped), ([], []))  # the required check blocks it
 
     def test_fork_and_stranger_never(self):
         fork = pull(12)
