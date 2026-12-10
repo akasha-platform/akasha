@@ -67,5 +67,50 @@ class Decide(unittest.TestCase):
             self.assertEqual(decide(pull(author=RENOVATE), comments=[item]), (False, policy.WAITING), name)
 
 
+
+PLAN = "0123456789ab"
+
+
+class MainCommands(unittest.TestCase):
+    POSTED = "2026-12-09T09:00:00Z"
+
+    def test_apply_and_plan(self):
+        self.assertEqual(policy.main_command(comment(f"/apply {SHA} {PLAN}"), OWNER, self.POSTED), ("apply", SHA, PLAN))
+        self.assertEqual(policy.main_command(comment(f" /plan {SHA}\n"), OWNER, self.POSTED), ("plan", SHA, None))
+
+    def test_refused(self):
+        cases = {
+            "another user's": comment(f"/apply {SHA} {PLAN}", author=OTHER),
+            "Renovate's": comment(f"/apply {SHA} {PLAN}", author=RENOVATE),
+            "edited": comment(f"/apply {SHA} {PLAN}", edited=True),
+            "through an app": {**comment(f"/apply {SHA} {PLAN}"), "performed_via_github_app": {"id": 1}},
+            "without the plan": comment(f"/apply {SHA}"),
+            "short plan": comment(f"/apply {SHA} {PLAN[:8]}"),
+            "short prefix": comment(f"/apply {SHA[:12]} {PLAN}"),
+            "text around": comment(f"ok /apply {SHA} {PLAN}"),
+            "upper case": comment(f"/apply {SHA.upper()} {PLAN}"),
+            "two commands": comment(f"/apply {SHA} {PLAN}\n/apply {SHA} {PLAN}"),
+            "/plan with a plan": comment(f"/plan {SHA} {PLAN}"),
+        }
+        for name, item in cases.items():
+            self.assertIsNone(policy.main_command(item, OWNER, self.POSTED), name)
+        self.assertIsNone(policy.main_command(comment(f"/apply {SHA} {PLAN}"), OWNER, "2026-12-09T10:00:00Z"),
+                          "not newer than the plan")
+
+    def test_apply_refusal(self):
+        other, digest = "f" * 40, PLAN + "9" * 52
+
+        def refusal(sha=SHA, plan=PLAN, head=SHA, age=3600, digest_ok=True):
+            return policy.apply_refusal(sha, plan, SHA, digest, head, age, digest_ok)
+
+        self.assertIsNone(refusal())
+        self.assertIn("another commit", refusal(sha=other))
+        self.assertIn("another plan", refusal(plan="0" * 12))
+        self.assertIn("moved", refusal(head=other))
+        self.assertIn("24 hours", refusal(age=86400))
+        self.assertIn("24 hours", refusal(age=-5))  # a clock gone back
+        self.assertIn("changed", refusal(digest_ok=False))
+
+
 if __name__ == "__main__":
     unittest.main()

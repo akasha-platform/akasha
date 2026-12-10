@@ -47,4 +47,6 @@ runner_agent_s3_region: eu-west-3
 runner_agent_job_memory_max: 300M
 # At most 780 s: a job ends before its 900-second credentials (config.py).
 runner_agent_job_runtime_max_sec: 780
+# An apply of main's plan (ADR-0072): 45 minutes, within its one-hour credentials (config.py).
+runner_agent_apply_runtime_max_sec: 2700
 runner_agent_poll_seconds: 60

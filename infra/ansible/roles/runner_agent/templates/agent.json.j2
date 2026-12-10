@@ -23,6 +23,7 @@
   "s3_region": runner_agent_s3_region,
   "memory_max": runner_agent_job_memory_max,
   "runtime_max_sec": runner_agent_job_runtime_max_sec | int,
+  "apply_runtime_max_sec": runner_agent_apply_runtime_max_sec | int,
   "heartbeat_url_file": runner_agent_config_dir ~ "/healthchecks-url",
   "poll_seconds": runner_agent_poll_seconds | int,
 } | to_nice_json(indent=2) }}

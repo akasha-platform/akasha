@@ -79,6 +79,9 @@ argument_specs:
       runner_agent_job_runtime_max_sec:
         type: int
         description: RuntimeMaxSec of a job, at most 780.
+      runner_agent_apply_runtime_max_sec:
+        type: int
+        description: RuntimeMaxSec of an apply of main's plan, at most 3000.
       runner_agent_poll_seconds:
         type: int
         description: Seconds between two cycles.

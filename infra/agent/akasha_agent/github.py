@@ -11,13 +11,16 @@ from . import web
 
 API_VERSION = "2022-11-28"
 # What the agent's cycle needs: read pull requests, their files and comments, download a
-# commit, write check runs. Issues read covers the conversation's comments.
-PERMISSIONS = {"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "read", "checks": "write"}
+# commit, write check runs; issues write covers the conversation's comments and reactions
+# (main's plan, /apply, ADR-0072).
+PERMISSIONS = {"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "write", "checks": "write"}
 TARBALL_LIMIT = 50 * 1024 * 1024  # the repository's tarball is under 1 MiB (2026-12)
 
 
 class GitHubError(Exception):
-    pass
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 def _b64url(raw):
@@ -76,7 +79,7 @@ class GitHub:
         if conditional and response.status == 304:
             return self._etags[url][1]
         if response.status >= 400:
-            raise GitHubError(f"{method} {url.split('?')[0]}: HTTP {response.status}")
+            raise GitHubError(f"{method} {url.split('?')[0]}: HTTP {response.status}", response.status)
         data = response.json() if response.body and response.headers.get("content-type", "").startswith(
             "application/json") else response.body
         if conditional and "etag" in response.headers:
@@ -126,6 +129,35 @@ class GitHub:
             output["text"] = text[:65000]
         self._call("PATCH", f"/repos/{self.repository}/check-runs/{check_id}",
                    {"status": "completed", "conclusion": conclusion, "output": output})
+
+    def branch_head(self, branch):
+        """The commit at the head of a branch; a conditional request."""
+        return self._call("GET", f"/repos/{self.repository}/branches/{quote(branch, safe='')}",
+                          conditional=True)["commit"]["sha"]
+
+    def merged_pull(self, sha):
+        """The number of the pull request merged as commit `sha`, or None."""
+        for item in self._call("GET", f"/repos/{self.repository}/commits/{sha}/pulls"):
+            if item.get("merged_at") and item.get("merge_commit_sha") == sha:
+                return item["number"]
+        return None
+
+    def add_comment(self, number, body):
+        """A comment on a pull request's conversation; returns it (id, created_at)."""
+        return self._call("POST", f"/repos/{self.repository}/issues/{number}/comments", {"body": body})
+
+    def comment(self, comment_id):
+        """One comment read again, or None when it was deleted."""
+        try:
+            return self._call("GET", f"/repos/{self.repository}/issues/comments/{comment_id}")
+        except GitHubError as error:
+            if error.status == 404:
+                return None
+            raise
+
+    def react(self, comment_id, content):
+        """A reaction on a comment: "eyes" (seen), "rocket" (applied), "-1" (refused or failed)."""
+        self._call("POST", f"/repos/{self.repository}/issues/comments/{comment_id}/reactions", {"content": content})
 
     def tarball(self, sha):
         data = self._call("GET", f"/repos/{self.repository}/tarball/{sha}", limit=TARBALL_LIMIT)

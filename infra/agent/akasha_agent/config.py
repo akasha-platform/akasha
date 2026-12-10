@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 
 JOB_CREDENTIALS_SECONDS = 900  # the tofu-pr token role's maximum and the pull-request AWS session
+APPLY_CREDENTIALS_SECONDS = 3600  # tofu-main's maximum, the main AWS session's, a Keystone token's
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,10 @@ class Stack:
     @property
     def check_name(self):
         return f"tofu-plan · {self.name}"
+
+    @property
+    def apply_name(self):
+        return f"tofu-apply · {self.name}"
 
 
 @dataclass(frozen=True)
@@ -43,12 +48,18 @@ class Config:
     s3_region: str
     memory_max: str
     runtime_max_sec: int
+    apply_runtime_max_sec: int  # an apply of main's plan (ADR-0072: 45 minutes)
     heartbeat_url_file: str
     poll_seconds: int
 
     @property
     def repository_name(self):
         return self.repository.split("/", 1)[1]
+
+    @property
+    def main_dir(self):
+        """main's latest plan file per stack, root-only and hidden from the jobs with plans_dir."""
+        return f"{self.plans_dir}/main"
 
 
 def load(path):
@@ -62,4 +73,8 @@ def load(path):
     # end well within them (tofu show decrypts the plan at the very end).
     if not 0 < cfg.runtime_max_sec <= JOB_CREDENTIALS_SECONDS - 120:
         raise ValueError(f"runtime_max_sec must be at most {JOB_CREDENTIALS_SECONDS - 120}")
+    # An apply's credentials are issued just before it and last an hour: init, a graceful stop
+    # (job.STOP_SECONDS) and the end of the apply (the state written, encrypted) must fit too.
+    if not 0 < cfg.apply_runtime_max_sec <= APPLY_CREDENTIALS_SECONDS - 600:
+        raise ValueError(f"apply_runtime_max_sec must be at most {APPLY_CREDENTIALS_SECONDS - 600}")
     return cfg

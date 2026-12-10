@@ -1,4 +1,5 @@
-"""One plan of one stack for one commit, in a transient systemd unit (ADR-0071).
+"""One plan or apply of one stack for one commit, in a transient systemd unit (ADR-0071,
+ADR-0072).
 
 The agent (root) prepares everything outside the sandbox: the commit's files, the provider
 mirror, the job's credentials. The job runs `tofu` as a dynamic user with no write access but to
@@ -9,6 +10,7 @@ The job runs the pull request's code: everything it leaves is untrusted. The age
 outputs without following links, only regular files, and only up to a size.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -25,28 +27,40 @@ LOCK_PROVIDER = re.compile(
     re.MULTILINE)
 SECRETS = ("BAO_TOKEN", "OS_TOKEN", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
 BACKEND = "backend"  # a credential too: it names the private bucket
-FAILED_STEPS = ("init", "plan")
+FAILED_STEPS = ("init", "plan", "apply")
 MAX_JSON = 10 * 1024 * 1024  # the runner has 512 MiB; L2's plan JSON is far smaller
 MAX_SMALL = 64
 MAX_TREE = 200 * 1024 * 1024  # the commit's files, unpacked
 MAX_MEMBERS = 20000
-KEPT = ("failed", "init.log", "plan.log", "plan.exit", "plan.txt", "show.log")  # not plan.json (values in clear)
+KEPT = ("failed", "init.log", "plan.log", "plan.exit", "plan.txt", "show.log", "apply.log")  # not plan.json
+PLAN_FILE = "plan.tfplan"  # a plan of main, encrypted by OpenTofu (ADR-0068), left in the state directory
+APPLY_PLAN = ".akasha-main.tfplan"  # the same file, copied into the commit's stack for the apply
+# "Apply complete! Resources: 0 added, 1 changed, 0 destroyed[, 1 forgotten]." (tofu's own line)
+APPLIED = re.compile(r"^Apply complete! Resources: ([0-9a-z, ]{1,120})\.$", re.MULTILINE)
 
-# The job itself: fixed text, never built from the pull request. plan.exit holds tofu's
+# The jobs themselves: fixed text, never built from the pull request. plan.exit holds tofu's
 # -detailed-exitcode (0 no change, 2 changes, 1 error); `failed` names the step that failed.
-SCRIPT = r"""set -eu
+_START = r"""set -eu
 for name in BAO_TOKEN OS_TOKEN AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do
   export "$name=$(cat "$CREDENTIALS_DIRECTORY/$name")"
 done
 out="$STATE_DIRECTORY"
 tofu init -input=false -no-color -lockfile=readonly -backend-config="$CREDENTIALS_DIRECTORY/backend" > "$out/init.log" 2>&1 || { echo init > "$out/failed"; exit 1; }
-set +e
-tofu plan -input=false -no-color -lock=false -detailed-exitcode -out=/tmp/plan > "$out/plan.log" 2>&1
+"""
+_PLAN = r"""set +e
+tofu plan -input=false -no-color {lock} -detailed-exitcode -out={plan} > "$out/plan.log" 2>&1
 echo $? > "$out/plan.exit"
 set -e
-[ "$(cat "$out/plan.exit")" != 1 ] || { echo plan > "$out/failed"; exit 1; }
-tofu show -no-color /tmp/plan > "$out/plan.txt" 2>&1
-tofu show -json /tmp/plan > "$out/plan.json" 2> "$out/show.log"
+[ "$(cat "$out/plan.exit")" != 1 ] || {{ echo plan > "$out/failed"; exit 1; }}
+tofu show -no-color {plan} > "$out/plan.txt" 2>&1
+tofu show -json {plan} > "$out/plan.json" 2> "$out/show.log"
+"""
+# A pull request's plan: no lock, the plan file stays in the job's private /tmp.
+SCRIPT = _START + _PLAN.format(lock="-lock=false", plan="/tmp/plan")
+# main's plan: the state locked, the plan file kept for /apply (ADR-0072).
+MAIN_SCRIPT = _START + _PLAN.format(lock="-lock-timeout=2m", plan=f'"$out/{PLAN_FILE}"')
+# The apply of that plan file, which OpenTofu refuses when stale.
+APPLY_SCRIPT = _START + f"""tofu apply -input=false -no-color -lock-timeout=5m {APPLY_PLAN} > "$out/apply.log" 2>&1 || {{ echo apply > "$out/failed"; exit 1; }}
 """
 
 
@@ -182,8 +196,13 @@ def fill_mirror(tofu, stack_dir, mirror):
 # --- The sandbox -------------------------------------------------------------------------------
 
 
-def command(unit, sandbox, stack_dir, credentials_dir):
-    """The systemd-run command line of a job (no secret in it)."""
+STOP_SECONDS = 300  # an apply stopped (its runtime, the agent's stop) ends its calls and writes the state
+
+
+def command(unit, sandbox, stack_dir, credentials_dir, script=SCRIPT, graceful=False):
+    """The systemd-run command line of a job (no secret in it). A graceful job (an apply) is
+    stopped with SIGINT, OpenTofu's interrupt: it finishes the calls under way, writes the state
+    and releases the lock (ADR-0072 Updates)."""
     properties = [
         "DynamicUser=yes", "PrivateTmp=yes", "ProtectSystem=strict", "ProtectHome=yes",
         "PrivateDevices=yes", "ProtectProc=invisible", "ProcSubset=pid", "NoNewPrivileges=yes",
@@ -197,6 +216,8 @@ def command(unit, sandbox, stack_dir, credentials_dir):
         f"InaccessiblePaths={' '.join('-' + path for path in sandbox.hidden + ('/run/dbus',))}",
         f"StateDirectory=akasha-job/{unit}", f"WorkingDirectory={stack_dir}",
     ]
+    if graceful:
+        properties += ["KillSignal=SIGINT", f"TimeoutStopSec={STOP_SECONDS}"]
     properties += [f"LoadCredential={name}:{credentials_dir}/{name}" for name in SECRETS + (BACKEND,)]
     environment = {
         "HOME": "/tmp", "TF_DATA_DIR": "/tmp/tofu", "TF_IN_AUTOMATION": "1",
@@ -209,7 +230,7 @@ def command(unit, sandbox, stack_dir, credentials_dir):
     argv = ["systemd-run", "--wait", "--collect", "--quiet", f"--unit={unit}"]
     argv += [f"--property={item}" for item in properties]
     argv += [f"--setenv={key}={value}" for key, value in environment.items()]
-    argv += ["/bin/sh", "-c", SCRIPT]
+    argv += ["/bin/sh", "-c", script]
     return argv
 
 
@@ -259,6 +280,46 @@ def read_outputs(state_dir):
     return None, plan, code
 
 
+def read_applied(state_dir):
+    """What an apply left: (failed step or None, title)."""
+    failed = read_regular(os.path.join(state_dir, "failed"), MAX_SMALL)
+    if failed is not None:
+        step = failed.decode("ascii", "replace").strip()
+        return (step if step in FAILED_STEPS else "unknown"), None
+    log = read_regular(os.path.join(state_dir, "apply.log"), MAX_JSON)
+    match = APPLIED.search(log.decode("utf-8", "replace")) if log is not None else None
+    if match is None:
+        return "no output", None
+    return None, f"Applied: {match.group(1)}."
+
+
+def take_plan(state_dir, target):
+    """Move main's plan file (regular, size capped) from the job's state directory into the
+    root-only file `target`; returns its SHA-256, or None when the job left no such file."""
+    data = read_regular(os.path.join(state_dir, PLAN_FILE), MAX_JSON)
+    if data is None:
+        return None
+    write_private(target, data)
+    return sha256(data)
+
+
+def write_private(path, data, mode=0o600):
+    """Write a new file, never through a link nor over an existing file."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    os.fchmod(descriptor, mode)  # the agent's umask (077) would narrow `mode`
+    with os.fdopen(descriptor, "wb") as file:
+        file.write(data)
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def digest(path):
+    with open(path, "rb") as file:
+        return sha256(file.read())
+
+
 def keep(state_dir, target):
     """Copy the job's known outputs (regular files only, sizes capped) into the root-only
     directory `target`; plan.json, which holds sensitive values in clear, is not kept."""
@@ -278,30 +339,33 @@ def keep(state_dir, target):
 
 def summarize(plan, exit_code):
     """(title, summary) of `tofu show -json`: counts and resource addresses only, since the
-    repository is public; the full plan stays on the runner."""
-    symbols = {("create",): "+", ("update",): "~", ("delete",): "-", ("forget",): "!",
-               ("delete", "create"): "-/+", ("create", "delete"): "+/-"}
-    add = change = destroy = forget = 0
+    repository is public; the full plan stays on the runner. Every action but no-op and read is
+    listed, so that what the owner approves is never shorter than the plan (ADR-0072)."""
+    symbols = {"create": "+", "update": "~", "delete": "-", "forget": "!"}
+    counts = dict.fromkeys(("import", "create", "update", "delete", "forget"), 0)
     lines = []
     for resource in plan.get("resource_changes", []):
         change_ = resource.get("change") if isinstance(resource, dict) else None
         actions = change_.get("actions") if isinstance(change_, dict) else None
         if not isinstance(actions, list) or not all(isinstance(item, str) for item in actions):
             continue
-        actions = tuple(actions)
-        symbol = symbols.get(actions)
-        if symbol is None:
-            continue  # no-op, read
-        add += "create" in actions
-        change += actions == ("update",)
-        destroy += "delete" in actions
-        forget += actions == ("forget",)
+        importing = isinstance(change_.get("importing"), dict)
+        if actions in (["no-op"], ["read"]) and not importing:
+            continue
+        for action in set(actions) & set(counts):
+            counts[action] += 1
+        counts["import"] += importing
+        symbol = "/".join(symbols.get(action, "?") for action in actions if action != "no-op") or "<="
         address = resource.get("address")
         address = address[:300].replace("`", "'") if isinstance(address, str) else "?"  # keys come from the PR
-        lines.append(f"{symbol} {address}")
+        lines.append(f"{symbol} {address}" + (" (import)" if importing else ""))
+    outputs = plan.get("output_changes")
+    outputs_change = isinstance(outputs, dict) and any(
+        isinstance(item, dict) and item.get("actions") not in (["no-op"], None) for item in outputs.values())
     if lines:
-        title = f"Plan: {add} to add, {change} to change, {destroy} to destroy"
-        title += f", {forget} to forget." if forget else "."
+        title = "Plan: " + (f"{counts['import']} to import, " if counts["import"] else "")
+        title += f"{counts['create']} to add, {counts['update']} to change, {counts['delete']} to destroy"
+        title += f", {counts['forget']} to forget." if counts["forget"] else "."
     elif exit_code == 2:
         title = "Changes to outputs only."
     else:
@@ -309,4 +373,4 @@ def summarize(plan, exit_code):
     if not lines:
         return title, title
     shown = "\n".join(lines[:200]) + ("\n…" if len(lines) > 200 else "")
-    return title, f"{title}\n\n```\n{shown}\n```"
+    return title, f"{title}\n\n```\n{shown}\n```" + ("\n\nOutputs change too." if outputs_change else "")

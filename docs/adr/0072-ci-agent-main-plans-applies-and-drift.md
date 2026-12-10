@@ -162,3 +162,62 @@ Research of 2026-12-10 (three independent passes): GitHub rulesets and checks, O
 plans and the platforms' apply and drift flows, Glance image import (OpenStack provider 3.5.1,
 Glance's interoperable import, Kolla-Ansible 2026.1). Related: ADR-0024, ADR-0060, ADR-0066,
 ADR-0068, ADR-0070, ADR-0071.
+
+## Updates
+
+* 2026-12-10 (P3 step 3d-6b, part A, PR #196, deployed): every pull request that does not
+  change L2 gets `tofu-plan · l2` "skipped" ("Not changed"), once per commit; the ten open
+  pull requests got it within a minute of the deployment.
+* 2026-12-10 (P3 step 3d-6b, part B, PR #197; owner's choices): the upload is
+  `fetch_image.py <image> --upload` with `tofu-l2`'s application credential of the L2 session
+  and the standard library (no SDK); the image's share with `k8s` stays in L2. Glance's
+  `os_hash_value` is not a field of gophercloud's image: it reaches the data source's
+  `properties` (VERIFIED, gophercloud v2.16.0 `images/results.go`, provider 3.5.1
+  `data_source_openstack_images_image_v2.go`), where a postcondition checks it with the size.
+  The agent's plan of PR #197 on the lab: `0 to add, 0 to change, 0 to destroy, 1 to forget`.
+* 2026-12-10 (P3 step 3d-6b, part C1, owner's choices): part C is split into C1 (plans of
+  `main`, `/apply`, `/plan`) and C2 (the drift plan). A restart of the agent drops `main`'s
+  plan and plans `main`'s head again (an `/apply` older than the new plan's comment is
+  ignored). While a job runs, the agent pings healthchecks.io every minute (an apply may last
+  45 minutes; the check's grace is shorter). Details fixed by the code:
+  * **Credentials.** A job's OpenBao token is a child of the agent's and dies with it; the
+    agent's token lasts an hour and is not renewed (VERIFIED, `openbao/runner.tf`,
+    `akasha_agent/openbao.py`). Before an apply the agent logs in again, then takes a
+    `tofu-main` token narrowed to `tofu-l2-state` for 3600 s, a `runner-main` AWS session of
+    3600 s (the profile's maximum, runbook `aws-runner.md`) and a Keystone token (3600 s); the
+    apply's runtime (2700 s) must leave 600 s to these, for init and a graceful stop
+    (`config.py`). The plan of `main` uses
+    the same narrowed token for 900 s and a 900-second `runner-main` session.
+  * **The plan of `main`** runs with `-lock-timeout=2m`, `tofu show` reads the saved plan, which
+    the agent moves to `/var/lib/akasha-agent/plans/main/l2.tfplan` (root-only, hidden from the
+    jobs) with its SHA-256. The plan and the apply use the same work path
+    (`/var/lib/akasha-agent/work/main-l2/`). `-detailed-exitcode` 2 (resources or outputs)
+    keeps the plan; the comment's time on GitHub is the plan's time for "newer than the plan",
+    so the runner's clock does not matter there; the runner's clock measures the 24 hours.
+  * **`/apply` and `/plan`** are read only on the merged pull request of a plan with changes
+    waiting; `/plan` with another SHA than `main`'s head is refused. A refusal gets a reaction
+    -1 and a reply with the reason (none is secret). The apply's plan file is checked against
+    its SHA-256 when it is copied into the commit's stack (`.akasha-main.tfplan`, read by the
+    job's user; OpenTofu encrypts it). The check run's title is OpenTofu's own "Apply complete!"
+    line, matched strictly.
+  * **The installation token** now asks for `issues: write` (comments and reactions); the
+    installation has it (VERIFIED, `GET /orgs/akasha-platform/installations`, 2026-12-10).
+* 2026-12-10 (P3 step 3d-6b, part C1, independent review; owner's choices on the three design
+  points): ten findings, all fixed but one deferred.
+  * **The command names the plan**: `/apply <sha> <plan ID>`, the plan ID being the first 12
+    hex of the kept plan file's SHA-256, shown in the agent's comment. A commit can be planned
+    twice (a restart, `/plan`) with different results; `/apply <sha>` alone could apply a plan
+    the owner never read.
+  * **An apply stops gracefully**: its unit has `KillSignal=SIGINT` (OpenTofu's interrupt: the
+    calls under way end, the state is written, the lock released) and `TimeoutStopSec=300`; the
+    agent stops the unit before it revokes the Keystone token; the role `runner_agent` refuses
+    to deploy while an apply runs. A crash of the runner during an apply stays a risk: the
+    runbook gives `tofu force-unlock`.
+  * Fixed by the code: the plan file handed to the apply was 0600 under the agent's umask and
+    the job could not read it (every apply would have failed); the plan's summary lists every
+    action but no-op and read (`forget` then `create`, imports, outputs too) and the comment is
+    cut below GitHub's limit; a failed plan of `main` (a lock held) is tried again after 10
+    minutes; `main`'s check runs left "in progress" by a stop are closed; every `/apply` gets an
+    answer even when GitHub fails; a job that outlives its limits is an agent error.
+  * Deferred (owner): revoking each job's OpenBao token and AWS session when it ends, and the
+    agent's previous token on a new login (open question B26).
