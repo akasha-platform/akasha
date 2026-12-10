@@ -15,8 +15,7 @@ item here.
 | A10 | KSM A/B: profit, ksmd CPU, Galera/RabbitMQ/etcd latency with KSM on vs off | No published nested benchmark | P7 |
 | A11 | Live migration of a K3s VM between computes; evacuation; expected "No valid host" for hard anti-affinity | Failure drills | P7 |
 | A12 | Restore drills: etcd snapshot, CloudNativePG PITR, OpenBao raft snapshot, restic from AWS | A backup is only real once restored | P7 |
-| A25 | Memory of the runner VM (512 MiB, ADR-0069) during a sandboxed `tofu` plan and apply with the OpenStack provider, and insa's memory gate before creating it (minimum 1.5 GiB) | 75 MiB measured when the provider loads; ESTIMATED 100–200 MiB for a plan of L2; the idle runner uses 108 MiB of its 464 (2026-12-09) | P3 |
-| A26 | Does a pull request's plan need `transit/datakey` on `tofu-l2` (an encrypted plan file) or only `decrypt` (reading the state)? The token role `tofu-pr` gets only what the plan uses (ADR-0070) | Least privilege for code that is not on `main` | P3 |
+| A25 | Memory of the runner VM (512 MiB, ADR-0069) during a sandboxed `tofu` apply with the OpenStack provider, and insa's memory gate before creating it (minimum 1.5 GiB) | A plan of L2 measured (ADR-0071, 2026-12-10): a job's peak 66–146 MiB under `MemoryMax=300M`, the agent 35 MiB, the runner 107 MiB of its 464 at rest; an apply not yet | P3 |
 
 ## B. Decisions deliberately deferred
 

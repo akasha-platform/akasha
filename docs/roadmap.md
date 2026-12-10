@@ -358,9 +358,12 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        backend configurations;
      * ✅ 3d-5d 2026-12-09: the agent's code and 41 unit tests, two independent reviews (fixes and
        accepted risks in ADR-0071 Updates);
-     * 3d-5e: deployment on the runner and the Confirmation of ADR-0071;
+     * ✅ 3d-5e 2026-12-10: the agent deployed on the runner (role `runner_agent`); the
+       Confirmation passed: the sandbox's probe, one plan of an L2 pull request and none after a
+       restart, the Discord alert of a stopped agent (fixes: the probes' timeout, the job's
+       `OS_ALLOW_REAUTH=false`, L2's ignored `image_cache_path`);
    * 3d-6: plans of `main`, `/apply`, the nightly drift plan, the ruleset's required check;
-   * 3d-7: the Confirmation of ADR-0068 and the runner's memory (A25).
+   * 3d-7: the Confirmation of ADR-0068 and the runner's memory during an apply (A25).
 
 ## P4 — L3 Kubernetes
 

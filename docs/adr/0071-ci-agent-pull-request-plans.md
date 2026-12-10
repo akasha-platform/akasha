@@ -290,3 +290,23 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
     provider 3.5.1 `provider.go`). The job sets `OS_ALLOW_REAUTH=false`: a token cannot renew
     itself anyway, and the job ends long before its hour. The laptop's runs, with the
     application credential, keep reauthentication.
+* 2026-12-10 (P3 step 3d-5e, results): the agent runs on the runner (`main` at deployment),
+  and the Confirmation passed:
+  * The sandbox's probe: OpenBao and Keystone reached; GitHub, the Internet, the router's DNS
+    over TCP, `core`'s SSH and Horizon not; the private paths and `/run/dbus` unreadable; six
+    credentials; a writable state directory. The units' IP firewall drops a TCP SYN, so a
+    denied connection times out instead of failing with `EPERM` (the first run's check expected
+    `EPERM` and was corrected): each probe has a control, the same destination reached from
+    outside the unit, so that a timeout comes from the firewall and not from the network.
+  * A pull request of the owner that changes L2 got one plan within a minute (after the
+    `OS_ALLOW_REAUTH` fix above), and no second plan after a restart of the agent.
+  * The plan showed a change that was none: the image's `image_cache_path`, which the provider
+    sets to `$HOME/.terraform/image_cache` of the machine that runs tofu, is now ignored like
+    `local_file_path`; the pull request of that fix was itself planned with "No changes.".
+  * Stopped for real at 08:07 UTC, the agent was reported down on Discord at 08:36 (its last
+    ping 30 minutes before) and up again at 08:44 after its start.
+  * Memory: a job's peak 66–146 MiB (the highest the first, which read the provider from disk)
+    under its `MemoryMax=300M`; the agent's 35 MiB; the runner uses 107 MiB of its 464 at rest.
+  * `tofu-pr` keeps both `transit/datakey` and `decrypt` on `tofu-l2` (open question A26,
+    owner's choice): the job writes a plan file, encrypted (`plan { enforced = true }`), for
+    the check run's summary; dropping `datakey` would mean no plan file and no summary.
