@@ -1,5 +1,6 @@
-"""The agent's loop (ADR-0071): poll the pull requests, plan what is due one job at a time,
-report each plan as a check run, ping healthchecks.io after each cycle and each job."""
+"""The agent's loop (ADR-0071, ADR-0072): poll the pull requests, plan what is due one job at a
+time, report each plan as a check run (a skipped one when the stack is untouched), ping
+healthchecks.io after each cycle and each job."""
 
 import glob
 import io
@@ -14,6 +15,7 @@ from . import aws, config, github, job, keystone, openbao, policy, web
 
 ID = "akasha-ci-agent"
 AGENT_ERROR = "Agent error"
+SKIPPED = "Not changed"
 RETRY_AFTER = 600  # seconds before a commit whose plan failed for the agent's own reasons is tried again
 KEEP_PLANS = 100
 RECHECK_WAITING = 300  # seconds between two reads of a waiting pull request's comments
@@ -79,6 +81,10 @@ class Agent:
         for stack in due:
             key = (sha, stack.name)
             if not policy.touches(files, stack.path):
+                # The check is required on every pull request (ADR-0072): report it, once.
+                if not self.gh.check_runs(sha, stack.check_name):
+                    self.gh.skip_check(sha, stack.check_name, SKIPPED,
+                                       f"This pull request does not change `{stack.path}`: nothing to plan.")
                 self.done.add(key)
                 continue
             if comments is None:

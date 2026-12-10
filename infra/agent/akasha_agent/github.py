@@ -114,6 +114,12 @@ class GitHub:
             "name": name, "head_sha": sha, "status": "in_progress",
             "output": {"title": title, "summary": summary}})["id"]
 
+    def skip_check(self, sha, name, title, summary):
+        """A completed check run "skipped": it satisfies a required check (ADR-0072)."""
+        self._call("POST", f"/repos/{self.repository}/check-runs", {
+            "name": name, "head_sha": sha, "status": "completed", "conclusion": "skipped",
+            "output": {"title": title, "summary": summary}})
+
     def complete_check(self, check_id, conclusion, title, summary, text=None):
         output = {"title": title, "summary": summary[:65000]}
         if text:
