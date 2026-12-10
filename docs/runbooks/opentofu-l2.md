@@ -228,30 +228,24 @@ then the block of "Every session" above (the tunnel, `$ADMIN`, `$L2_TOKEN`), the
 # variables. The values never reach the screen.
 eval "$(BAO_TOKEN="$ADMIN" bao kv get -format=json kv/openstack/tofu-l2 | python3 -c 'import json,shlex,sys; d=json.load(sys.stdin)["data"]["data"]; print("export OS_APPLICATION_CREDENTIAL_ID=" + shlex.quote(d["id"]) + " OS_APPLICATION_CREDENTIAL_SECRET=" + shlex.quote(d["secret"]))')"
 test -n "$OS_APPLICATION_CREDENTIAL_SECRET" && echo "credential ok"
-uv run --locked python infra/opentofu/scripts/fetch_image.py debian13   # the cached image, checked
+uv run --locked python infra/opentofu/scripts/fetch_image.py debian13 --upload   # the image in Glance, checked
 cd infra/opentofu/live/l2-openstack-resources
 BAO_TOKEN=$L2_TOKEN tofu init -input=false -backend-config="$HOME/akasha-private/l2.s3.tfbackend"   # once per checkout
 BAO_TOKEN=$L2_TOKEN tofu plan -input=false -out=l2.plan
 BAO_TOKEN=$L2_TOKEN tofu apply l2.plan
 ```
 
-The plan file is encrypted too (`enforced`). The first apply uploads the image (342 MB) from
-the laptop through the tailnet.
+The plan file is encrypted too (`enforced`).
 
-**An image upload that ends in an error** (on 2026-12-08, an HTTP 503 from Glance while
-OpenTofu waited for the image) leaves the image tainted, and the next plan replaces it. First
-check what Glance holds: when the image is `active` and the SHA-512 Glance computed matches the
-pin, keep it with `BAO_TOKEN=$L2_TOKEN tofu untaint openstack_images_image_v2.debian13`
-instead of uploading 342 MB again. With a token of `tofu-l2` in a variable, never printed:
-
-```bash
-TOK=$(python3 -c 'import json,os; print(json.dumps({"auth": {"identity": {"methods": ["application_credential"], "application_credential": {"id": os.environ["OS_APPLICATION_CREDENTIAL_ID"], "secret": os.environ["OS_APPLICATION_CREDENTIAL_SECRET"]}}}}))' \
-  | curl -sS --cacert ../../../pki/akasha-root-ca.crt -H 'Content-Type: application/json' --data-binary @- -D - -o /dev/null https://api.akasha.internal:5000/v3/auth/tokens \
-  | awk 'tolower($1)=="x-subject-token:" {print $2}' | tr -d '\r')
-printf 'X-Auth-Token: %s\n' "$TOK" | curl -sS --cacert ../../../pki/akasha-root-ca.crt -H @- https://api.akasha.internal:9292/v2/images/<image-id> \
-  | python3 -c 'import json,sys; i=json.load(sys.stdin); pin=json.load(open("../l0-host/images.json"))["debian13"]; print(i["status"], i["size"] == pin["size"], i.get("os_hash_value") == pin["sha512"])'
-unset TOK                                     # active True True: untaint
-```
+**The Debian image is not a resource of the stack** (ADR-0072): `fetch_image.py --upload`
+publishes it to Glance as `tofu-l2`, from the laptop's checked file, under the build's name;
+the stack looks it up by name and fails its plan when Glance's SHA-512 (`os_hash_value`) or
+size differs from `images.json`. The script keeps an image of that name that matches the pin
+(`ok: … is in Glance with the pinned SHA-512`), stops on one that does not, and deletes its own
+upload when Glance's hash ends wrong or the upload fails, so that a new run starts clean. A new
+Debian build: on the branch that changes `images.json`, run `--upload` before opening the pull
+request, whose plan then finds the new image. The old image stays in Glance until nothing uses
+it; delete it by hand.
 
 End of session: `unset OS_APPLICATION_CREDENTIAL_ID OS_APPLICATION_CREDENTIAL_SECRET`, then the
 end of the OpenBao session above.
