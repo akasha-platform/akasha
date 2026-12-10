@@ -1,5 +1,6 @@
 # Flavors private to k8s (ADR-0066): one server, two workers and one CI node take 10 240 MiB,
 # the project's RAM quota. P4 measures and resizes them if needed (open question B1).
+# Test of the CI agent's plan (step 3d-5e); this pull request is never merged.
 locals {
   flavors = {
     "k3s.server" = { vcpus = 2, ram = 2048, disk = 20 }
