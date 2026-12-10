@@ -202,6 +202,9 @@ def command(unit, sandbox, stack_dir, credentials_dir):
         "HOME": "/tmp", "TF_DATA_DIR": "/tmp/tofu", "TF_IN_AUTOMATION": "1",
         "TF_CLI_CONFIG_FILE": sandbox.cli_config, "BAO_ADDR": sandbox.bao_addr,
         "AWS_REGION": sandbox.aws_region, "PATH": f"{os.path.dirname(sandbox.tofu)}:/usr/bin:/bin",
+        # OS_TOKEN has no scope of its own: gophercloud refuses it while the OpenStack provider
+        # may reauthenticate, its default (allow_reauth, from OS_ALLOW_REAUTH).
+        "OS_ALLOW_REAUTH": "false",
     }
     argv = ["systemd-run", "--wait", "--collect", "--quiet", f"--unit={unit}"]
     argv += [f"--property={item}" for item in properties]

@@ -132,7 +132,8 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
     Renovate's plan only after the owner comments `/plan` on them; forks never.
   * **Credentials per job**: the agent reads `tofu-l2`'s application credential (through a
     `tofu-main` token it creates for itself), gets a Keystone token with it, and gives the job
-    only that token (`OS_TOKEN`, which the OpenStack provider 3.5.1 accepts), the `tofu-pr`
+    only that token (`OS_TOKEN`, which the OpenStack provider 3.5.1 accepts with
+    `OS_ALLOW_REAUTH=false`, see 3d-5e), the `tofu-pr`
     token for the state and the `runner-pr` AWS session; it revokes the Keystone token when
     the job ends. The job never holds the application credential.
   * **Keystone tokens are short and revocable**: Kolla-Ansible 2026.1 sets
@@ -282,3 +283,10 @@ Related: ADR-0060, ADR-0066, ADR-0067, ADR-0068, ADR-0069, ADR-0070.
     L2 gets one plan, not a second after a restart; a stopped agent alerts on Discord (stopped
     for real). Forks and other authors: the unit tests and the journal's reasons for the open
     pull requests (the owner's choice: no second GitHub account involved).
+  * The first plan (2026-12-10, a test pull request) failed: "cannot use AllowReauth, when the
+    token ID is defined and auth scope is not set". With a token and no scope, gophercloud
+    (v2.16.0, `openstack/client.go`, `v3auth`) passes the token through only when the client may
+    not reauthenticate, and the provider's `allow_reauth` defaults to `true` (`OS_ALLOW_REAUTH`,
+    provider 3.5.1 `provider.go`). The job sets `OS_ALLOW_REAUTH=false`: a token cannot renew
+    itself anyway, and the job ends long before its hour. The laptop's runs, with the
+    application credential, keep reauthentication.
