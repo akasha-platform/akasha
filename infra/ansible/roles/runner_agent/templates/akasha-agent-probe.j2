@@ -6,6 +6,7 @@ is involved (the credentials are dummy files)."""
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -29,9 +30,9 @@ def tcp(host, port):
         s.connect(address)
         return "open"
     except PermissionError:
-        return "denied"  # the unit's IP firewall (EPERM)
+        return "denied"  # the unit's IP firewall, if the kernel returns EPERM
     except TimeoutError:
-        return "timeout"
+        return "timeout"  # the unit's IP firewall drops a TCP SYN silently
     except ConnectionRefusedError:
         return "refused"
     except OSError as error:
@@ -66,7 +67,18 @@ print("state=writable")
 '''
 
 
+def reachable(host, port):
+    """The control: the destination is reached from outside the unit, so that a timeout inside
+    comes from the unit's IP firewall and not from the network."""
+    try:
+        socket.create_connection((host, port), timeout=5).close()
+        return "open"
+    except OSError:
+        return "closed"
+
+
 def main():
+    print("control-github=" + reachable("api.github.com", 443))
     cfg = config.load("{{ runner_agent_config_dir }}/agent.json")
     sandbox = job.Sandbox(cfg.tofu, cfg.tofu_cli_config, cfg.openbao_address, cfg.s3_region, cfg.sandbox_allow,
                           cfg.memory_max, 60, cfg.sandbox_hidden)
