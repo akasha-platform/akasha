@@ -20,7 +20,9 @@ resource "openstack_images_image_v2" "debian13" {
   }
 
   lifecycle {
-    ignore_changes = [local_file_path] # uploaded once; the local copy may be gone later
+    # Uploaded once, the local copy may be gone later; the cache path is the provider's, local to
+    # the machine that runs tofu ($HOME/.terraform/image_cache: the laptop's, or the CI job's).
+    ignore_changes = [local_file_path, image_cache_path]
 
     precondition {
       condition     = !fileexists(local.debian13) || filesha512(local.debian13) == local.images.debian13.sha512
