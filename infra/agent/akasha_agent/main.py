@@ -1,7 +1,8 @@
 """The agent's loop (ADR-0071, ADR-0072), one job at a time: plan main's head and apply that
-plan on the owner's `/apply <sha> <plan>`; poll the pull requests and plan what is due; report each
-plan and apply as a check run (a skipped one when the stack is untouched); ping healthchecks.io
-after each cycle and, while a job runs, every minute."""
+plan on the owner's `/apply <sha> <plan>`; once a night, a drift plan of main reported to
+healthchecks.io; poll the pull requests and plan what is due; report each plan and apply as a
+check run (a skipped one when the stack is untouched); ping healthchecks.io after each cycle
+and, while a job runs, every minute."""
 
 import glob
 import io
@@ -11,6 +12,7 @@ import signal
 import subprocess
 import sys
 import time
+from datetime import datetime
 
 from . import aws, config, github, job, keystone, openbao, policy, web
 
@@ -70,6 +72,8 @@ class Agent:
         self.main_head = {}  # stack name -> main's commit planned during this run
         self.pending = {}  # stack name -> main's plan with changes, waiting for /apply
         self.handled = set()  # ids of the /apply and /plan comments already answered
+        self.drift_done = None  # the local date of the last drift plan reported
+        self.drift_retry = 0.0  # time before which a drift plan that hit an agent error is not tried again
 
     # --- Start ------------------------------------------------------------------------------
 
@@ -93,6 +97,7 @@ class Agent:
             self.watch_main()
         except Exception as error:  # main's trouble never stops the pull requests' plans
             log(f"main: {type(error).__name__}: {error}")
+        self.watch_drift()
         pulls = self.gh.open_pulls()
         if len(pulls) >= 100:
             log("100 open pull requests or more: only the first 100 are looked at")
@@ -322,6 +327,52 @@ class Agent:
         if os.path.lexists(path):
             os.unlink(path)
 
+    # --- The nightly drift plan (ADR-0072) -----------------------------------------------------
+
+    def drift_due(self, now):
+        local = datetime.fromtimestamp(now, self.cfg.zone)
+        return (local.strftime("%H:%M") >= self.cfg.drift_time and local.date() != self.drift_done
+                and now >= self.drift_retry)
+
+    def watch_drift(self, now=None):
+        """Once a night (and once after a start past the hour): plan main's head as a pull
+        request is planned (no lock, read-only credentials), never apply; no change pings
+        akasha-l2-drift, a change or a failure of tofu pings its /fail. An agent error is tried
+        again after RETRY_AFTER; healthchecks.io notices a night without a ping."""
+        now = time.time() if now is None else now
+        if not self.drift_due(now):
+            return
+        try:
+            head = self.gh.branch_head("main")
+            found = [report for stack in self.cfg.stacks if (report := self.drift(head, stack))]
+        except Exception as error:
+            log(f"drift: agent error {type(error).__name__}: {error}")
+            self.drift_retry = time.time() + RETRY_AFTER
+            return
+        self.drift_done = datetime.fromtimestamp(now, self.cfg.zone).date()
+        if found:
+            log(f"drift: main {head[:12]} differs from the infrastructure")
+            self.ping("\n\n".join(found) + "\n\nA merge not applied yet shows here too.",
+                      self.cfg.drift_url_file, limit=10000)
+        else:
+            log(f"drift: none at main {head[:12]}")
+            self.ping(url_file=self.cfg.drift_url_file, body=f"No change at main {head[:12]}.")
+
+    def drift(self, head, stack):
+        """None when the infrastructure matches main's head, else the report's text."""
+        unit = f"{UNIT_PREFIX}{stack.name}-drift-{head[:12]}-{int(time.time())}"
+        work = os.path.join(self.cfg.work_dir, unit)
+        try:
+            failed, plan, exit_code, kept = self.outcome(unit, self.run("pr", unit, head, stack, work))
+        finally:
+            self.clean(unit, work)
+        if failed:
+            return f"{stack.name}: tofu {failed} failed on main {head[:12]}. The logs are on the runner: {kept}"
+        if exit_code == 0:
+            return None
+        _, summary = job.summarize(plan, exit_code)
+        return f"{stack.name}, main {head[:12]}: {summary}\nThe full plan is on the runner: {kept}"
+
     # --- One job ----------------------------------------------------------------------------
 
     def s3_ranges(self):
@@ -467,11 +518,13 @@ class Agent:
 
     # --- Heartbeat ---------------------------------------------------------------------------
 
-    def ping(self, failure=None):
+    def ping(self, failure=None, url_file=None, limit=1000, body="ok"):
+        """A ping of a healthchecks.io check (the agent's heartbeat by default), or its /fail with
+        `failure` as the body."""
         try:
-            with open(self.cfg.heartbeat_url_file, encoding="ascii") as file:
+            with open(url_file or self.cfg.heartbeat_url_file, encoding="ascii") as file:
                 url = file.read().strip()
-            web.request("POST", url + ("/fail" if failure else ""), body=(failure or "ok").encode()[:1000])
+            web.request("POST", url + ("/fail" if failure else ""), body=(failure or body).encode()[:limit])
         except Exception as error:  # never let the heartbeat stop the agent
             log(f"heartbeat failed: {type(error).__name__}")
 

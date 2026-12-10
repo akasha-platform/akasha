@@ -2,8 +2,10 @@
 # The CI agent on the runner (ADR-0071): plans of pull requests, reported as check runs.
 
 # Private input, never committed: pass -e "@$HOME/akasha-private/runner_agent.yml" (runbook
-# ci-agent.md). The ping URL of the healthchecks.io check akasha-runner-agent.
+# ci-agent.md). The ping URLs of the healthchecks.io checks akasha-runner-agent and
+# akasha-l2-drift.
 # runner_agent_healthchecks_url:
+# runner_agent_drift_url:
 
 # The agent's code (infra/agent/akasha_agent), copied from the controller's checkout of main.
 runner_agent_lib: /usr/local/lib/akasha-agent
@@ -50,3 +52,7 @@ runner_agent_job_runtime_max_sec: 780
 # An apply of main's plan (ADR-0072): 45 minutes, within its one-hour credentials (config.py).
 runner_agent_apply_runtime_max_sec: 2700
 runner_agent_poll_seconds: 60
+# The nightly drift plan of main (ADR-0072): its local time and time zone (the runner's
+# tzdata).
+runner_agent_drift_time: "03:00"
+runner_agent_drift_timezone: Europe/Paris
