@@ -147,7 +147,8 @@ applies it (ADR-0032 Updates):
     and writes it to OpenBao. The Confirmation's test VM therefore runs as `dhuy21`.
   * **The image** is uploaded from the laptop's cache, the file pinned and checked for L0
     (`images.json`, `scripts/fetch_image.py`), with the same SHA-512 precondition; it is
-    shared with `k8s` and accepted for it by the admin.
+    shared with `k8s` and accepted for it by the admin. Superseded by ADR-0072: the image is
+    uploaded by `fetch_image.py --upload` and the stack only looks it up.
   * **`ext` is external, not shared**: external is enough for a router's gateway and
     floating IPs in any project; shared would also let a project plug a VM straight into
     `ext`, past its router and security groups, which nothing needs.

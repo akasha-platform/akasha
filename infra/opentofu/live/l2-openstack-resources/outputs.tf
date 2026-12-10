@@ -12,5 +12,5 @@ output "network_ext_id" {
 }
 
 output "image_debian13_id" {
-  value = openstack_images_image_v2.debian13.id
+  value = data.openstack_images_image_v2.debian13.id
 }
