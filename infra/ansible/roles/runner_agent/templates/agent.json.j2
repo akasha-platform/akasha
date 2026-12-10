@@ -25,5 +25,8 @@
   "runtime_max_sec": runner_agent_job_runtime_max_sec | int,
   "apply_runtime_max_sec": runner_agent_apply_runtime_max_sec | int,
   "heartbeat_url_file": runner_agent_config_dir ~ "/healthchecks-url",
+  "drift_url_file": runner_agent_config_dir ~ "/drift-url",
+  "drift_time": runner_agent_drift_time,
+  "drift_timezone": runner_agent_drift_timezone,
   "poll_seconds": runner_agent_poll_seconds | int,
 } | to_nice_json(indent=2) }}

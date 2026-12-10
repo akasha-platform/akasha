@@ -10,6 +10,15 @@ argument_specs:
       runner_agent_healthchecks_url:
         type: str
         description: Ping URL of the healthchecks.io check akasha-runner-agent (private).
+      runner_agent_drift_url:
+        type: str
+        description: Ping URL of the healthchecks.io check akasha-l2-drift (private).
+      runner_agent_drift_time:
+        type: str
+        description: Local time (HH:MM) of the nightly drift plan.
+      runner_agent_drift_timezone:
+        type: str
+        description: Time zone of runner_agent_drift_time (IANA name).
       runner_agent_lib:
         type: str
         description: Directory of the agent's package (akasha_agent) and of the deployed commit.

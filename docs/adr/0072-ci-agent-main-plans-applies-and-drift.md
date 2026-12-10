@@ -221,3 +221,12 @@ ADR-0068, ADR-0070, ADR-0071.
     answer even when GitHub fails; a job that outlives its limits is an agent error.
   * Deferred (owner): revoking each job's OpenBao token and AWS session when it ends, and the
     agent's previous token on a new login (open question B26).
+* 2026-12-10 (P3 step 3d-6b, part C2, owner's choices): **the drift plan** runs at 03:00 Paris
+  time (time zone from the runner's tzdata, checked at the agent's start and by the role), and
+  once after a start past that hour; it is scheduled inside the agent's loop, so that it never
+  runs beside another job. A drift that stays pings `/fail` every night; healthchecks.io
+  notifies only the changes of state. An agent error is tried again after 10 minutes without a
+  ping: a night without any ping alerts after the check's grace (2 hours). A merge not applied
+  yet shows as a drift, which it is (`main` differs from OpenStack). The check
+  `akasha-l2-drift` (period 1 day, grace 2 hours) and its ping URL in `runner_agent.yml` come
+  with the deployment, step 3d-6c.

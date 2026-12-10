@@ -40,6 +40,10 @@ same sandbox for up to `apply_runtime_max_sec`, with credentials of an hour take
 AppRole login; the result is a check run `tofu-apply · <stack>` and reactions. A restart drops
 the plan and plans `main` again.
 
+Once a night (`drift_time` in `drift_timezone`), a drift plan of `main`'s head, as a pull
+request's (no lock, read-only credentials), never applied: no change pings the healthchecks.io
+check of `drift_url_file`, a change or a failure of tofu its `/fail` with the summary.
+
 After each cycle, and every minute while a job runs, it pings healthchecks.io, or its `/fail`
 with the error.
 

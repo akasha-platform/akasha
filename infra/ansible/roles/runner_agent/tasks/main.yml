@@ -125,6 +125,27 @@
   no_log: true
   diff: false
 
+- name: Write the drift plan's ping URL
+  ansible.builtin.copy:
+    content: "{{ runner_agent_drift_url }}\n"
+    dest: "{{ runner_agent_config_dir }}/drift-url"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  diff: false
+
+- name: Read the drift plan's time zone
+  ansible.builtin.stat:
+    path: /usr/share/zoneinfo/{{ runner_agent_drift_timezone }}
+  register: runner_agent_zone
+
+- name: Check the drift plan's time zone
+  ansible.builtin.assert:
+    that: runner_agent_zone.stat.exists
+    fail_msg: "No tzdata for {{ runner_agent_drift_timezone }}: the agent would not start."
+    quiet: true
+
 - name: Install the sandbox's probe
   ansible.builtin.template:
     src: akasha-agent-probe.j2

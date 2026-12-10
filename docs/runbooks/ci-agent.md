@@ -56,7 +56,29 @@ check `akasha-runner-agent`, or its `/fail` with the error.
 
 The runner off with the lab (night) is "down" too: pause the check before stopping the lab.
 
-## Once: the check and the private file
+## Alert: `akasha-l2-drift` failed or is down
+
+- **Symptom:** Discord: "akasha-l2-drift is DOWN". The check's last ping on healthchecks.io
+  tells which case it is: a `/fail` whose body lists what differs (resource addresses, never
+  values) or names the failed step, or no ping for a day and two hours (the drift plan did not
+  run).
+- **Impact:** none by itself: the drift plan never applies. It means that OpenStack differs
+  from `main` (a change by hand in Horizon or the CLI, a merge not applied yet, a resource
+  deleted), or that the plan of `main` cannot run.
+- **Diagnosis:** the full plan is on the runner (the path is in the ping's body):
+
+  ```bash
+  ssh -o LogLevel=error debian@10.10.0.13 'sudo cat /var/lib/akasha-agent/plans/<unit>/plan.txt'
+  ```
+
+  No ping at all: the agent's journal (`journalctl -u akasha-agent | grep drift`).
+- **Mitigation:** a change made by hand on purpose goes into the code (a pull request), then
+  `/apply`; an unwanted one is undone by applying `main` (the plan of `main` shows it; comment
+  `/plan <main's head SHA>` on the last merged pull request if no plan waits). The next night's
+  plan with no change pings the check up again.
+- **Escalation:** none.
+
+## Once: the checks and the private file
 
 In the healthchecks.io project of ADR-0060: **Add Check**, name `akasha-runner-agent`, period
 **5 minutes**, grace **25 minutes** (a job and a provider download may take 23 minutes without
@@ -67,6 +89,15 @@ private file, read without echo; never paste it in a chat:
 f=~/akasha-private/runner_agent.yml; test ! -e "$f" && (umask 077
   read -rs -p 'Ping URL of akasha-runner-agent: ' hc; echo
   printf 'runner_agent_healthchecks_url: %s\n' "$hc" > "$f") && grep -c '^runner_agent_healthchecks_url: https://hc-ping[.]com/' "$f"   # 1
+```
+
+The drift plan's check (step 3d-6c): **Add Check**, name `akasha-l2-drift`, period **1 day**,
+grace **2 hours**, the Discord integration on; its ping URL into the same file:
+
+```bash
+f=~/akasha-private/runner_agent.yml; ! grep -q '^runner_agent_drift_url:' "$f" && (umask 077
+  read -rs -p 'Ping URL of akasha-l2-drift: ' hc; echo
+  printf 'runner_agent_drift_url: %s\n' "$hc" >> "$f") && grep -c '^runner_agent_drift_url: https://hc-ping[.]com/' "$f"   # 1
 ```
 
 Then back up the laptop (runbook `backups.md`, "Back up").
@@ -152,6 +183,16 @@ is tried again every 10 minutes: read the next one with care.
 | `tofu-apply · l2` `Applied: …` (success) | applied | the next plan of `main` should show no change |
 | `tofu-apply · l2` `tofu apply failed` | OpenTofu failed, maybe half-way | `apply.log`; read the new plan |
 | `tofu-apply · l2` `Agent error` | OpenBao, AWS, GitHub or Keystone failed | the journal; not retried |
+
+## The nightly drift plan (ADR-0072)
+
+At 03:00 Paris time (`runner_agent_drift_time`, `runner_agent_drift_timezone`), and once after a
+start past that hour, the agent plans `main`'s head like a pull request: no lock, the read-only
+credentials (`tofu-pr`, `runner-pr`), a Keystone token revoked after the job. It never applies
+and reports no check run. No change pings `akasha-l2-drift`; a change or a failure of tofu pings
+its `/fail` with the summary, every night until it is gone (Discord only hears of the changes of
+state). An error of the agent (OpenBao, AWS, GitHub) is tried again after 10 minutes without a
+ping. The plan is kept like the others (`plans/akasha-job-l2-drift-*`).
 
 ## Turn it off
 

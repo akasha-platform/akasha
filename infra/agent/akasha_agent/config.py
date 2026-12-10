@@ -1,7 +1,9 @@
 """The agent's configuration: one JSON file written by Ansible (role runner_agent)."""
 
 import json
+import re
 from dataclasses import dataclass
+from zoneinfo import ZoneInfo
 
 JOB_CREDENTIALS_SECONDS = 900  # the tofu-pr token role's maximum and the pull-request AWS session
 APPLY_CREDENTIALS_SECONDS = 3600  # tofu-main's maximum, the main AWS session's, a Keystone token's
@@ -51,6 +53,13 @@ class Config:
     apply_runtime_max_sec: int  # an apply of main's plan (ADR-0072: 45 minutes)
     heartbeat_url_file: str
     poll_seconds: int
+    drift_url_file: str  # the healthchecks.io check akasha-l2-drift (ADR-0072)
+    drift_time: str  # "HH:MM", local time of the nightly drift plan
+    drift_timezone: str  # its IANA time zone, from the system's tzdata
+
+    @property
+    def zone(self):
+        return ZoneInfo(self.drift_timezone)
 
     @property
     def repository_name(self):
@@ -77,4 +86,7 @@ def load(path):
     # (job.STOP_SECONDS) and the end of the apply (the state written, encrypted) must fit too.
     if not 0 < cfg.apply_runtime_max_sec <= APPLY_CREDENTIALS_SECONDS - 600:
         raise ValueError(f"apply_runtime_max_sec must be at most {APPLY_CREDENTIALS_SECONDS - 600}")
+    if not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", cfg.drift_time):
+        raise ValueError("drift_time must be HH:MM")
+    cfg.zone  # an unknown time zone fails the start, not the night (ZoneInfoNotFoundError)
     return cfg

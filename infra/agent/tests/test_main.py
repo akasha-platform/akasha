@@ -17,7 +17,8 @@ CFG = config.Config(
     github_key="github-app", openstack_credential="kv/data/x", keystone_url="https://ks", aws_config="/c",
     aws_dir="/d", tofu="/usr/local/bin/tofu", tofu_cli_config="/etc/akasha/tofurc", mirror="/m", work_dir="/w",
     plans_dir="/p", sandbox_allow=(), sandbox_hidden=(), s3_region="eu-west-3", memory_max="300M",
-    runtime_max_sec=780, apply_runtime_max_sec=2700, heartbeat_url_file="/h", poll_seconds=60)
+    runtime_max_sec=780, apply_runtime_max_sec=2700, heartbeat_url_file="/h", poll_seconds=60,
+    drift_url_file="/dh", drift_time="03:00", drift_timezone="Europe/Paris")
 
 
 def sha(n):
@@ -73,6 +74,7 @@ class Loop(unittest.TestCase):
         agent.planned = []
         agent.ping = lambda failure=None: None
         agent.main_head = {STACK.name: gh.head}  # main is not what these tests look at
+        agent.watch_drift = lambda: None
 
         def plan(number, head, stack):
             agent.planned.append(number)
@@ -201,6 +203,7 @@ class Main(unittest.TestCase):
         self.agent = main.Agent(cfg)
         self.agent.gh = self.gh
         self.agent.ping = lambda failure=None: None
+        self.agent.watch_drift = lambda: None
         self.agent.clean = lambda unit, work: shutil.rmtree(os.path.join(main.STATE_ROOT, unit), ignore_errors=True)
         self.jobs = []
         self.failed_step = None
@@ -483,6 +486,76 @@ class Run(unittest.TestCase):
         self.assertEqual(self.agent.bao.calls, [])  # refused before any credential
 
 
+def paris(text):
+    """A time in seconds from Paris's local time "YYYY-MM-DD HH:MM" (December: UTC+1)."""
+    from datetime import datetime, timedelta, timezone
+    return (datetime.fromisoformat(text).replace(tzinfo=timezone(timedelta(hours=1)))).timestamp()
+
+
+class Drift(unittest.TestCase):
+    """The nightly drift plan with its job replaced by what tofu would leave behind."""
+
+    def setUp(self):
+        self.agent = main.Agent(CFG)
+        self.agent.gh = FakeGitHub([])
+        self.pings, self.jobs, self.result = [], [], ("none", 0)
+        self.agent.ping = lambda failure=None, url_file=None, limit=1000, body="ok": self.pings.append(
+            (url_file, "fail" if failure else "ok", failure or body))
+        self.agent.clean = lambda unit, work: None
+
+        def drift(head, stack):
+            self.jobs.append(head)
+            kind, value = self.result
+            if kind == "error":
+                raise RuntimeError("OpenBao answered 503")
+            return value
+
+        self.agent.drift = drift
+
+    def test_once_a_night_after_the_hour(self):
+        self.result = ("ok", None)
+        self.agent.watch_drift(paris("2026-12-11 02:59"))
+        self.assertEqual(self.jobs, [])
+        self.agent.watch_drift(paris("2026-12-11 03:00"))
+        self.agent.watch_drift(paris("2026-12-11 23:59"))
+        self.assertEqual(len(self.jobs), 1)
+        self.assertEqual(self.pings, [("/dh", "ok", f"No change at main {sha(1000)[:12]}.")])
+        self.agent.watch_drift(paris("2026-12-12 03:01"))
+        self.assertEqual(len(self.jobs), 2)
+
+    def test_a_change_fails_the_check_every_night(self):
+        self.result = ("change", "l2, main abc: Plan: 0 to add, 1 to change, 0 to destroy.")
+        self.agent.watch_drift(paris("2026-12-11 03:00"))
+        self.agent.watch_drift(paris("2026-12-12 03:00"))
+        self.assertEqual([(url, state) for url, state, _ in self.pings], [("/dh", "fail"), ("/dh", "fail")])
+        self.assertIn("1 to change", self.pings[0][2])
+
+    def test_agent_error_tried_again_without_a_ping(self):
+        self.result = ("error", None)
+        start = time.time()
+        self.agent.watch_drift(start)
+        self.agent.watch_drift(start + 60)  # within RETRY_AFTER
+        self.assertEqual((len(self.jobs), self.pings), (1, []))
+        self.agent.drift_retry = 0
+        self.result = ("ok", None)
+        self.agent.watch_drift(start + 120)
+        self.assertEqual(len(self.jobs), 2)
+
+    def test_drift_of_a_stack(self):
+        agent = main.Agent(CFG)
+        agent.clean = lambda unit, work: None
+        agent.run = lambda kind, unit, head, stack, work: self.jobs.append(kind) or 0
+        outcomes = iter([(None, {"resource_changes": []}, 0, "/p/u1"),
+                         (None, {"resource_changes": [{"address": "a.b", "change": {"actions": ["update"]}}]}, 2,
+                          "/p/u2"),
+                         ("plan", None, None, "/p/u3")])
+        agent.outcome = lambda unit, status: next(outcomes)
+        self.assertIsNone(agent.drift(sha(1), STACK))
+        self.assertIn("~ a.b", agent.drift(sha(1), STACK))
+        self.assertIn("tofu plan failed", agent.drift(sha(1), STACK))
+        self.assertEqual(self.jobs, ["pr", "pr", "pr"])  # the pull requests' credentials: no lock, read-only
+
+
 class Settings(unittest.TestCase):
     def test_runtime_must_fit_the_credentials(self):
         import json
@@ -500,6 +573,15 @@ class Settings(unittest.TestCase):
             json.dump(raw, file)
         with self.assertRaises(ValueError):
             config.load(file.name)
+        raw["apply_runtime_max_sec"] = 2700
+        for key, value in (("drift_time", "3:00"), ("drift_time", "24:00"), ("drift_timezone", "Mars/Olympus")):
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
+                json.dump({**raw, key: value}, file)
+            with self.assertRaises(Exception, msg=value):  # ValueError, ZoneInfoNotFoundError
+                config.load(file.name)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as file:
+            json.dump(raw, file)
+        self.assertEqual(config.load(file.name).drift_time, "03:00")
 
 
 if __name__ == "__main__":
