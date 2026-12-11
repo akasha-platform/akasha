@@ -286,3 +286,17 @@ On 2026-11-17:
     * OpenBao was unsealed with two shares, and one backup run succeeded;
     * the OOM order reported `changed=0`, with scores 300 (router) to 1000 (os-cmp02);
     * the router's chrony read stratum 4, `Normal`.
+* 2026-12-11: an unplanned reboot of `insa` by the owner, by mistake, with the lab running
+  (step 3d-6c paused), recovered with runbook `host-reboot.md`, sections 3 to 4.
+  * The snapshot of `infra/scripts/insa-state.sh`, compared with the last `-after` one
+    (2026-11-27), differs only in `boot_id`, the login sessions (a local desktop session was
+    open), and what came after that date: the units of `akasha-memory-alert` (step 3d-3b) and
+    the VM `runner`, neither autostarted nor saved. Same kernel, no reboot waiting. Bridges,
+    routes, `inet akasha` and Tailscale unchanged.
+  * `host.yml` (without `oom`) reported `changed=3` in its dry run (the firewall's temporary
+    file) and `changed=0` for real, once both private files were given: the runbook's command
+    lacked `host_memory_alert.yml` since step 3d-3b, fixed the same day.
+  * `lab-start.sh`: the seven VMs `running` (29 756 MiB available, 27 186 MiB to start).
+    OpenBao unsealed with two shares; one backup `success`; OOM order `changed=0`;
+    `lab-health.sh` five minutes later: all checks passed. The CI agent failed its cycles
+    while OpenBao was sealed (HTTP 503 at login) and none after the unseal.

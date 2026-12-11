@@ -51,7 +51,7 @@ Proxmox layer, so Kubernetes VMs run at nesting level 2 ([ADR-0005](../adr/0005-
 | router | Edge router/firewall (nftables, no NAT), DNS (Unbound), NTP (chrony, UTC over NTP); Debian 13 ([ADR-0028](../adr/0028-lab-edge-router-debian.md), [ADR-0029](../adr/0029-lab-time-source.md), [ADR-0036](../adr/0036-router-time-over-ntp.md)) | 1 → E-core | 0.5 GB | 8 G |
 | bastion | Runs OpenTofu/Ansible/Kolla from the laptop's sessions | 1 → E-cores | 0.75 GiB (768 MiB) + 1 GiB guest swap | 20 G |
 | core | OpenBao (secrets, PKI, SSH CA, JWT auth) + versitygw (in-lab S3) | 1 → E-cores | 0.6 GiB (614 MiB) | 20 G + 30 G data |
-| runner | CI agent: polls GitHub, runs `tofu` for L2/L3 in a sandbox ([ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md), [ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md)); the agent comes in P3 step 3d | 1 → E-cores | 0.5 GiB (512 MiB) + 512 MiB guest swap | 20 G |
+| runner | CI agent: polls GitHub, runs `tofu` for L2/L3 in a sandbox ([ADR-0068](../adr/0068-ci-pull-based-tofu-agent.md), [ADR-0069](../adr/0069-runner-memory-and-insa-minimum.md)); the agent runs since P3 step 3d-5 ([ADR-0071](../adr/0071-ci-agent-pull-request-plans.md), [ADR-0072](../adr/0072-ci-agent-main-plans-applies-and-drift.md)) | 1 → E-cores | 0.5 GiB (512 MiB) + 512 MiB guest swap | 20 G |
 | os-ctl01 | OpenStack control plane, API VIP (HAProxy/keepalived), Cinder LVM, OVN gateway | 4 → P-cores | 8 GiB; 9 GiB from P2 step 8 ([ADR-0061](../adr/0061-controller-memory-and-horizon.md)) | 60 G + 120 G raw LV |
 | os-cmp01 | Nova compute + OVN gateway chassis (AZ a) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
 | os-cmp02 | Nova compute + OVN gateway chassis (AZ b) | 6 → P-cores | 7.6 GiB (7 782 MiB) | 100 G |
@@ -124,8 +124,9 @@ and platform services). Cut-downs, if needed, are chosen after measurement from 
 - Access: the bastion reaches the OpenStack nodes with 8-hour SSH certificates signed by
   OpenBao's SSH CA ([ADR-0050](../adr/0050-bastion-ssh-certificates-from-openbao.md)).
 - OpenTofu states: L0 (all VMs on the host, applied by the owner) in one AWS S3 bucket
-  (ADR-0031); L2 and L3 (applied by CI, which runs `tofu` on the bastion) in a second one
-  (ADR-0032); all encrypted client-side and locked with `use_lockfile`.
+  (ADR-0031); L2 and L3 (applied by the CI agent on the runner, ADR-0068, replacing the
+  bastion of ADR-0032) in a second one (ADR-0032, ADR-0067); all encrypted client-side (L2's
+  with OpenBao Transit) and locked with `use_lockfile`.
 - Data and backups: K3s etcd snapshots, CloudNativePG backups and OpenBao raft snapshots go
   to the in-lab S3 (versitygw on `core`); restic copies the critical data off-site to AWS S3
   Standard with Object Lock. VM disks are rebuilt from code.

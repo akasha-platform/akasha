@@ -5,7 +5,7 @@ OpenStack as the IaaS layer, Kubernetes on top, GitOps delivery, CI/CD running i
 cluster, and security, monitoring and operations treated as first-class concerns — all on a
 single school-provided machine.
 
-> **Status:** design complete, implementation started.
+> **Status:** P0–P2 done (host, OpenStack); P3 (OpenStack resources and their CI) in progress.
 > See the [roadmap](docs/roadmap.md) for the current étape.
 
 ## Architecture
@@ -15,9 +15,10 @@ flowchart TB
     dev[Operator laptop] -- Tailscale --> host
     gh[GitHub Actions / GHCR] -. pull-based GitOps .-> argocd
     subgraph host["Physical host (libvirt/KVM)"]
-        opn[OPNsense edge firewall]
-        bastion[Bastion: OpenTofu / Ansible / Kolla]
-        core[core: OpenBao + in-lab S3]
+        router[Edge router: Debian, nftables, DNS, NTP]
+        bastion[Bastion: Kolla-Ansible]
+        core[core: OpenBao, later in-lab S3]
+        runner[runner: CI agent, OpenTofu L2/L3]
         subgraph openstack["OpenStack 2026.1 (Kolla-Ansible)"]
             ctl[Controller]
             cmp1[Compute 1]
@@ -30,11 +31,12 @@ flowchart TB
     end
     cmp1 --> k8s
     cmp2 --> k8s
+    runner -. polls, outbound only .-> gh
 ```
 
 | Layer | What | Tooling |
 |---|---|---|
-| L0 Host | libvirt VMs, Linux bridges, nftables, OPNsense, bastion, OpenBao | OpenTofu, Ansible |
+| L0 Host | libvirt VMs, Linux bridges, nftables, edge router, bastion, OpenBao, CI runner | OpenTofu, Ansible |
 | L1 OpenStack | 1 controller + 2 computes, ML2/OVN, Octavia, Cinder | Kolla-Ansible 2026.1 |
 | L2 Cloud resources | projects, users, networks, images, flavors | OpenTofu |
 | L3 Kubernetes | K3s on Nova with OCCM and Cinder CSI | OpenTofu, Ansible |
