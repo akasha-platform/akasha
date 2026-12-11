@@ -97,15 +97,16 @@ finding:
   `host-firewall.md`);
 * Tailscale not advertising both lab routes.
 
-Then the host's roles, dry run first. `oom` comes after the VMs (its checks need them). The dry
+Then the host's roles, dry run first. Every run of `host.yml` takes both private files: the
+firewall's and the memory alert's (each role checks its own input, step 3d-3b). `oom` comes after the VMs (its checks need them). The dry
 run's diff shows the firewall's whole rule file, including the campus prefix of the private
 file: leave that part out of anything shared. In a dry run, `changed=3` is the temporary file
 that `nft` checks, not a change.
 
 ```bash
 cd infra/ansible
-uv run --locked ansible-playbook playbooks/host.yml -K --check --diff --skip-tags oom -e "@$HOME/akasha-private/host_firewall.yml"
-uv run --locked ansible-playbook playbooks/host.yml -K --skip-tags oom -e "@$HOME/akasha-private/host_firewall.yml"   # changed=0
+uv run --locked ansible-playbook playbooks/host.yml -K --check --diff --skip-tags oom -e "@$HOME/akasha-private/host_firewall.yml" -e "@$HOME/akasha-private/host_memory_alert.yml"
+uv run --locked ansible-playbook playbooks/host.yml -K --skip-tags oom -e "@$HOME/akasha-private/host_firewall.yml" -e "@$HOME/akasha-private/host_memory_alert.yml"   # changed=0
 cd ../..
 ```
 
@@ -125,7 +126,7 @@ runs, and waits for each to report its state. A start that meets a stale systemd
 again. Each line should say `running`; the script stops when the router or core does not.
 `degraded` names a failed unit: run `systemctl --failed` on that VM. Then:
 1. Unseal OpenBao with two shares (runbook `core.md`, "Unseal").
-2. The OOM order: `cd infra/ansible && uv run --locked ansible-playbook playbooks/host.yml -K --tags oom; cd ../..`
+2. The OOM order: `cd infra/ansible && uv run --locked ansible-playbook playbooks/host.yml -K --tags oom -e "@$HOME/akasha-private/host_firewall.yml" -e "@$HOME/akasha-private/host_memory_alert.yml"; cd ../..`
    should report `changed=0` once the timer has run (runbook `host-oom-order.md`).
 3. One backup:
    `ssh -o LogLevel=error debian@10.10.0.12 'sudo systemctl start akasha-openbao-backup; systemctl show -P Result akasha-openbao-backup.service'`
