@@ -63,7 +63,7 @@ wheels = [
 
 [[package]]
 name = "ansible-core"
-version = "2.20.10"
+version = "2.20.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cryptography" },
@@ -72,9 +72,9 @@ dependencies = [
     { name = "pyyaml" },
     { name = "resolvelib" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c5/c5/6056b49d3ed3a350031ddde9946ce57140097723b0408d302d27a0571b62/ansible_core-2.20.10.tar.gz", hash = "sha256:577b8d3c18e4228310a4e5180c3e133bb3955b378367077bfc643f3c21ebee5c", size = 3351936, upload-time = "2026-10-05T15:09:44.014Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e2/0d/3c1e5d5124cc289da8b30dc8160e8c1209ab0b817d1636b3c0bd6cbb165c/ansible_core-2.20.12.tar.gz", hash = "sha256:49954cde5a65aea3066dbad29c579288644d9117c075a5d027790d963a820541", size = 3366131, upload-time = "2026-11-30T18:55:20.838Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c2/e9/0d5b27b4fd8be3fafc76ec0c94e8b338d7ff308391f94894d7ba74651f65/ansible_core-2.20.10-py3-none-any.whl", hash = "sha256:2c7a88ff9bf36a9cfb3bc3838fa6222ea54feedf7f7d94ef9a2ae7591345bfdc", size = 2430672, upload-time = "2026-10-05T15:09:41.885Z" },
+    { url = "https://files.pythonhosted.org/packages/75/f5/e1e40c8aa49a5fe39bb5f73ed2ff8d301e4c88ddbdb5b423f99fcc5dc5cd/ansible_core-2.20.12-py3-none-any.whl", hash = "sha256:10689282a47d85ba5c304a4518e3afce645d318e2c5ef900253a5ad05cf07d58", size = 2422163, upload-time = "2026-11-30T18:55:18.862Z" },
 ]
 
 [[package]]
