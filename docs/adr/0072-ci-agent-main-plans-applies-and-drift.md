@@ -230,3 +230,15 @@ ADR-0068, ADR-0070, ADR-0071.
   yet shows as a drift, which it is (`main` differs from OpenStack). The check
   `akasha-l2-drift` (period 1 day, grace 2 hours) and its ping URL in `runner_agent.yml` come
   with the deployment, step 3d-6c.
+* 2026-12-12 (P3 step 3d-6c, owner's choice): **the App gets pull requests write.** The first
+  plan of `main` on the lab could not post its comment on the merged pull request: HTTP 403
+  with `issues: write` and `pull_requests: read`. GitHub's own permission data lists the
+  endpoint under both permissions as "any one of" (VERIFIED, `github/docs`,
+  `server-to-server-permissions.json`); on a pull request it is the pull requests permission
+  that counts (INFERRED from the refusal; the agent logged only the status). Options: pull
+  requests write, as Atlantis, HCP Terraform and Spacelift ask; or the plan and `/apply` on a
+  dedicated issue, which keeps the App narrower but moves the command away from the change and
+  changes more code. Chosen: pull requests write. The App may then also edit, close and review
+  pull requests; the agent calls none of those endpoints, and without contents write it can
+  neither push nor merge. A refusal of GitHub now carries its message and the
+  `X-Accepted-GitHub-Permissions` header into the agent's journal.
