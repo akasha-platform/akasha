@@ -59,5 +59,22 @@ class Web(unittest.TestCase):
         self.assertNotIn("token", str(raised.exception))
 
 
+class GitHubRefusal(unittest.TestCase):
+    def test_reason_in_the_error(self):
+        response = web.Response(403, {"content-type": "application/json; charset=utf-8",
+                                      "x-accepted-github-permissions": "issues=write; pull_requests=write"},
+                                json.dumps({"message": "Resource not accessible by integration"}).encode())
+        self.assertEqual(github.why(response), " (Resource not accessible by integration; "
+                                               "accepted permissions: issues=write; pull_requests=write)")
+
+    def test_no_reason(self):
+        self.assertEqual(github.why(web.Response(502, {}, b"<html>bad gateway</html>")), "")
+        self.assertEqual(github.why(web.Response(404, {}, b"")), "")
+
+    def test_comments_on_pull_requests(self):
+        self.assertEqual(github.PERMISSIONS["pull_requests"], "write")
+        self.assertEqual(github.PERMISSIONS["contents"], "read")  # never able to push or merge
+
+
 if __name__ == "__main__":
     unittest.main()

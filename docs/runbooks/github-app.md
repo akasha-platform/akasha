@@ -11,7 +11,7 @@ installation token narrowed to the task, and never holds the key.
 |---|---|
 | App | `akasha-ci-agent`, App ID `6134469`, owned by `akasha-platform`, installable on this account only |
 | Installation | `190882048`, repository `akasha-platform/akasha` only |
-| Permissions | metadata, contents, pull requests: read; checks, issues: write; no events, webhook off |
+| Permissions | metadata, contents: read; checks, issues, pull requests: write; no events, webhook off |
 
 The IDs are not secrets (`inventories/lab/host_vars/runner.yml`). The key is.
 
@@ -19,15 +19,36 @@ The IDs are not secrets (`inventories/lab/host_vars/runner.yml`). The key is.
 
 In the organisation's settings, Developer settings, GitHub Apps, New GitHub App: name
 `akasha-ci-agent`, homepage the repository, no callback, no user authorization, no device flow,
-no setup URL, **webhook not active**, the five repository permissions above and nothing else, no
-event, "Only on this account". Then Generate a private key (Brave downloads the `.pem`), and
-Install App on `akasha-platform`, only the repository `akasha`. Move the key at once:
+no setup URL, **webhook not active**, the five repository permissions above (pull requests read
+at first, see below) and nothing else, no event, "Only on this account". Then Generate a
+private key (Brave downloads the `.pem`), and Install App on `akasha-platform`, only the
+repository `akasha`. Move the key at once:
 
 ```bash
 mv ~/Downloads/akasha-ci-agent.*.private-key.pem ~/akasha-private/ && chmod 600 ~/akasha-private/akasha-ci-agent.*.private-key.pem
 ```
 
 Do not back up `~/akasha-private` while the `.pem` is there.
+
+## Change a permission (pull requests write, 2026-12-12)
+
+The agent comments `main`'s plans on pull requests (ADR-0072), which needs pull requests write.
+Order matters: the agent asks for its permissions by name when it mints a token, and GitHub
+refuses a token that asks for more than the installation has; so the installation accepts the
+new permission before the agent that asks for it is deployed.
+
+1. Organisation settings, Developer settings, GitHub Apps, `akasha-ci-agent`, Permissions &
+   events, Repository permissions: Pull requests **Read and write**; nothing else changes. Save
+   changes (GitHub asks the installation's owner to accept).
+2. Organisation settings, GitHub Apps (installed), `akasha-ci-agent`: Review request, Accept
+   new permissions.
+3. Read it back from the laptop:
+
+```bash
+gh api /orgs/akasha-platform/installations --jq '.installations[] | select(.app_id==6134469) | .permissions'
+```
+
+4. Deploy the agent (runbook [ci-agent.md](ci-agent.md), "Install or change it").
 
 ## Import the key into Transit, then destroy the `.pem`
 

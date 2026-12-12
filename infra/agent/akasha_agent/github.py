@@ -11,9 +11,11 @@ from . import web
 
 API_VERSION = "2022-11-28"
 # What the agent's cycle needs: read pull requests, their files and comments, download a
-# commit, write check runs; issues write covers the conversation's comments and reactions
+# commit, write check runs; comments on a pull request's conversation need pull requests write
+# (issues write is not enough there: HTTP 403, 2026-12-12), reactions need issues write
 # (main's plan, /apply, ADR-0072).
-PERMISSIONS = {"metadata": "read", "contents": "read", "pull_requests": "read", "issues": "write", "checks": "write"}
+PERMISSIONS = {"metadata": "read", "contents": "read", "pull_requests": "write", "issues": "write",
+               "checks": "write"}
 TARBALL_LIMIT = 50 * 1024 * 1024  # the repository's tarball is under 1 MiB (2026-12)
 
 
@@ -35,6 +37,22 @@ def app_jwt(app_id, sign, now=None):
     claims = _b64url(json.dumps({"iat": now - 60, "exp": now + 540, "iss": str(app_id)}).encode())
     signing_input = f"{header}.{claims}"
     return f"{signing_input}.{_b64url(sign(signing_input.encode()))}"
+
+
+def why(response):
+    """GitHub's reason for a refusal, for the journal: its message and the permissions the
+    endpoint accepts (X-Accepted-GitHub-Permissions). Neither holds a secret."""
+    parts = []
+    try:
+        message = response.json().get("message")
+    except (ValueError, AttributeError):
+        message = None
+    if isinstance(message, str):
+        parts.append(message[:200])
+    accepted = response.headers.get("x-accepted-github-permissions")
+    if accepted:
+        parts.append(f"accepted permissions: {accepted[:200]}")
+    return f" ({'; '.join(parts)})" if parts else ""
 
 
 class GitHub:
@@ -60,7 +78,7 @@ class GitHub:
                                    self._headers(jwt), {"repositories": [self.repository.split("/", 1)[1]],
                                                         "permissions": PERMISSIONS})
             if response.status != 201:
-                raise GitHubError(f"installation token refused: HTTP {response.status}")
+                raise GitHubError(f"installation token refused: HTTP {response.status}{why(response)}")
             data = response.json()
             self._token = data["token"]
             self._token_expires = datetime.fromisoformat(data["expires_at"].replace("Z", "+00:00")).timestamp()
@@ -79,7 +97,7 @@ class GitHub:
         if conditional and response.status == 304:
             return self._etags[url][1]
         if response.status >= 400:
-            raise GitHubError(f"{method} {url.split('?')[0]}: HTTP {response.status}", response.status)
+            raise GitHubError(f"{method} {url.split('?')[0]}: HTTP {response.status}{why(response)}", response.status)
         data = response.json() if response.body and response.headers.get("content-type", "").startswith(
             "application/json") else response.body
         if conditional and "etag" in response.headers:
