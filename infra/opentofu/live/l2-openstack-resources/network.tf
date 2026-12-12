@@ -28,8 +28,9 @@ resource "openstack_networking_subnet_v2" "ext" {
 }
 
 resource "openstack_networking_network_v2" "k8s" {
-  name      = "k8s-net"
-  tenant_id = openstack_identity_project_v3.k8s.id
+  name        = "k8s-net"
+  description = "The K3s cluster's network, behind k8s-router (ADR-0066)"
+  tenant_id   = openstack_identity_project_v3.k8s.id
 }
 
 resource "openstack_networking_subnet_v2" "k8s" {
@@ -42,6 +43,7 @@ resource "openstack_networking_subnet_v2" "k8s" {
 
 resource "openstack_networking_router_v2" "k8s" {
   name                = "k8s-router"
+  description         = "SNAT from k8s-net to the lab's ext network (ADR-0066)"
   tenant_id           = openstack_identity_project_v3.k8s.id
   external_network_id = openstack_networking_network_v2.ext.id
   enable_snat         = true
