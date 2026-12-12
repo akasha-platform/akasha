@@ -367,8 +367,13 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
      * ✅ 3d-6a 2026-12-10: ADR-0072 (a check on every pull request, plans of `main` kept 24
        hours, drift with narrow credentials, the image out of the applied stack, Renovate kept
        to its branches);
-     * 3d-6b: the agent's code, L2's image lookup and the upload script, tests, a review;
-     * 3d-6c: deployment, the first apply by the agent, the emergency runbook;
+     * ✅ 3d-6b 2026-12-10: the agent's code (plans of `main`, `/apply`, `/plan`, the nightly
+       drift plan), L2's image lookup and the upload script, 79 unit tests, an independent
+       review (PRs #196 to #199);
+     * ✅ 3d-6c 2026-12-12: deployment; the App's pull requests write (the first plan of `main`
+       could not comment: HTTP 403, PR #201); the first apply by the agent (`/apply` on #201:
+       the image forgotten by the state, then "No changes."), the state copied off AWS before
+       and after; the emergency runbook;
      * 3d-6d: the rulesets and the Confirmation of ADR-0072;
    * 3d-7: the Confirmation of ADR-0068 and the runner's memory during an apply (A25).
 

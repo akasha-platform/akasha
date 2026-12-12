@@ -15,7 +15,7 @@ item here.
 | A10 | KSM A/B: profit, ksmd CPU, Galera/RabbitMQ/etcd latency with KSM on vs off | No published nested benchmark | P7 |
 | A11 | Live migration of a K3s VM between computes; evacuation; expected "No valid host" for hard anti-affinity | Failure drills | P7 |
 | A12 | Restore drills: etcd snapshot, CloudNativePG PITR, OpenBao raft snapshot, restic from AWS | A backup is only real once restored | P7 |
-| A25 | Memory of the runner VM (512 MiB, ADR-0069) during a sandboxed `tofu` apply with the OpenStack provider, and insa's memory gate before creating it (minimum 1.5 GiB) | A plan of L2 measured (ADR-0071, 2026-12-10): a job's peak 66–146 MiB under `MemoryMax=300M`, the agent 35 MiB, the runner 107 MiB of its 464 at rest; an apply not yet | P3 |
+| A25 | Memory of the runner VM (512 MiB, ADR-0069) during a sandboxed `tofu` apply with the OpenStack provider, and insa's memory gate before creating it (minimum 1.5 GiB) | A plan of L2 measured (ADR-0071, 2026-12-10): a job's peak 66–146 MiB under `MemoryMax=300M`, the agent 35 MiB, the runner 107 MiB of its 464 at rest. The first apply by the agent (2026-12-12, one resource forgotten, no API call to change anything) peaked at 55.9 MiB, the plan after it at 64.7 MiB: a lower bound; an apply that creates resources not yet | P3 |
 
 ## B. Decisions deliberately deferred
 

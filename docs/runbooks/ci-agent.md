@@ -194,6 +194,36 @@ its `/fail` with the summary, every night until it is gone (Discord only hears o
 state). An error of the agent (OpenBao, AWS, GitHub) is tried again after 10 minutes without a
 ping. The plan is kept like the others (`plans/akasha-job-l2-drift-*`).
 
+## Emergency: apply from the laptop
+
+Only when the agent cannot apply (the runner, GitHub or the agent broken) and the change cannot
+wait, or to repair what a broken apply left. What is applied is still `main`'s head (ADR-0068):
+a fix goes through a pull request first, even if it is merged before its plan is read here.
+
+1. Pause the check `akasha-runner-agent` on healthchecks.io (and `akasha-l2-drift` if the
+   repair may last past 03:00).
+2. Make sure no apply runs, then stop the agent:
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.13 'systemctl list-units --no-legend "akasha-job-*"; sudo systemctl stop akasha-agent; systemctl is-active akasha-agent'
+# no unit listed (or wait until the apply ends); then: inactive
+```
+
+   The state's lock would keep the two writers apart, but the agent's waiting plan would be
+   stale after the laptop's apply, and its nightly drift plan would run beside it.
+3. From an unmodified checkout of `main`, pulled: the L2 session of runbook
+   [opentofu-l2.md](opentofu-l2.md) ("The stack", "Every session"), its `tofu plan -out`, read
+   the plan, `tofu apply` of that file. A lock left by a killed apply: `force-unlock` above.
+4. The off-AWS copy of the state (runbook [opentofu-l2.md](opentofu-l2.md), B14).
+5. Start the agent again; it plans `main`'s head, which should show no change:
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.13 'sudo systemctl start akasha-agent; sleep 90; sudo journalctl -o cat -u akasha-agent --since -2min | grep -E "main |error"'
+# main <sha> l2: planning, then: main <sha> l2: No changes.
+```
+
+6. Resume the checks on healthchecks.io.
+
 ## Turn it off
 
 ```bash

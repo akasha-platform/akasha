@@ -242,3 +242,11 @@ ADR-0068, ADR-0070, ADR-0071.
   pull requests; the agent calls none of those endpoints, and without contents write it can
   neither push nor merge. A refusal of GitHub now carries its message and the
   `X-Accepted-GitHub-Permissions` header into the agent's journal.
+* 2026-12-12 (P3 step 3d-6c): **deployed, and the first apply by the agent.** After the fix of
+  the App's permissions above, the agent planned `main` (`4f648e5`, "1 to forget"), commented
+  the plan on #201; the owner's `/apply` got 👀, the check run `tofu-apply · l2` "Applied: 0
+  added, 0 changed, 0 destroyed, 1 forgotten." (4 seconds), 🚀, and the next plan of `main`
+  "No changes.". The apply's job peaked at 55.9 MiB, under its 300 MiB. The drift plan that ran
+  at the start reported the unapplied change to `akasha-l2-drift` (`/fail`), as designed. The
+  state was copied off AWS before and after the apply (B14). The runbook `ci-agent.md` gained
+  the emergency path: apply from the laptop with the agent stopped.
