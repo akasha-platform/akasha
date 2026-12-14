@@ -61,7 +61,8 @@ The runner off with the lab (night) is "down" too: pause the check before stoppi
 - **Symptom:** Discord: "akasha-l2-drift is DOWN". The check's last ping on healthchecks.io
   tells which case it is: a `/fail` whose body lists what differs (resource addresses, never
   values) or names the failed step, or no ping for a day and two hours (the drift plan did not
-  run).
+  run). Discord shows that body's first 1000 characters as "Last Ping Body"; it notifies a
+  change of state only, so a drift that stays sends no new message.
 - **Impact:** none by itself: the drift plan never applies. It means that OpenStack differs
   from `main` (a change by hand in Horizon or the CLI, a merge not applied yet, a resource
   deleted), or that the plan of `main` cannot run.

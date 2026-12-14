@@ -250,3 +250,10 @@ ADR-0068, ADR-0070, ADR-0071.
   at the start reported the unapplied change to `akasha-l2-drift` (`/fail`), as designed. The
   state was copied off AWS before and after the apply (B14). The runbook `ci-agent.md` gained
   the emergency path: apply from the laptop with the agent stopped.
+* 2026-12-14 (P3 step 3d-6d, owner's choice): **the drift report reaches Discord.** The drift
+  plan of 2026-12-13 caught the description of `k8s-net` changed by hand, but Discord showed
+  only "received a failure signal": healthchecks.io leaves out of its Discord message a body
+  that holds ```` ``` ```` (`hc/integrations/slack/transport.py`, VERIFIED), and the report
+  reused the check run's Markdown fences. The drift report now drops those fence lines; the
+  check runs keep them. Options: the fix, or Discord as a bare signal with the details in the
+  check's events on healthchecks.io.
