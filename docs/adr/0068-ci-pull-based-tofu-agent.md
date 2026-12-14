@@ -222,3 +222,20 @@ ADR-0067.
   carries the check (`skipped` when L2 is untouched), a plan of `main` waits 24 hours at most,
   the drift plan uses the pull requests' credentials without the state lock, and the Debian
   image leaves the stack the runner applies.
+* 2026-12-14 (P3 step 3d-7): **the Confirmation**, item by item ("lab" was shown on the lab,
+  "unit" rests on the agent's unit tests, by the owner's choice):
+  * a fork's pull request gets no plan: unit, with the journal's reason (step 3d-5e);
+  * a pull request's plan without OpenStack credentials: replaced (Updates, step 3d-5) by a
+    Keystone token per job, revoked after it, inside a sandbox reaching only DNS, OpenBao, the
+    S3 ranges and the API VIP: lab, the sandbox's probe (step 3d-5e);
+  * a check of the same name from another source: lab for a commit status (refused,
+    ADR-0072 Updates); another App's check run not tried, the ruleset naming the App's
+    `integration_id`;
+  * `/apply` with another SHA, another plan or edited: lab (ADR-0072 Updates); from another
+    user, older than the plan, deleted before the apply, or on a plan made stale by a state
+    change: unit;
+  * the App's key out of reach: lab, export refused (step 3d-4d above);
+  * a drift made by hand alerted the next night, and a stopped agent alerted: lab (ADR-0072
+    Updates, step 3d-5e);
+  * the runner's memory during plans and applies: lab ([ADR-0069](0069-runner-memory-and-insa-minimum.md)
+    Updates, open question A25 answered).

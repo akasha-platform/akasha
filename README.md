@@ -5,7 +5,7 @@ OpenStack as the IaaS layer, Kubernetes on top, GitOps delivery, CI/CD running i
 cluster, and security, monitoring and operations treated as first-class concerns — all on a
 single school-provided machine.
 
-> **Status:** P0–P2 done (host, OpenStack); P3 (OpenStack resources and their CI) in progress.
+> **Status:** P0–P3 done (host, OpenStack, its resources applied by a CI agent); P4 (K3s) next.
 > See the [roadmap](docs/roadmap.md) for the current étape.
 
 ## Architecture
