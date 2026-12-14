@@ -374,7 +374,10 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        could not comment: HTTP 403, PR #201); the first apply by the agent (`/apply` on #201:
        the image forgotten by the state, then "No changes."), the state copied off AWS before
        and after; the emergency runbook;
-     * 3d-6d: the rulesets and the Confirmation of ADR-0072;
+     * ✅ 3d-6d 2026-12-14: the rulesets (`main` requires `tofu-plan · l2` from the App; Renovate
+       kept to `renovate/**`); the Confirmation of ADR-0072 on the lab: `/apply` refusals, a
+       forged status refused by the ruleset, an apply, a drift made by hand alerted at 03:00 and
+       undone; the drift report shown on Discord (PRs #203, #206);
    * 3d-7: the Confirmation of ADR-0068 and the runner's memory during an apply (A25).
 
 ## P4 — L3 Kubernetes
