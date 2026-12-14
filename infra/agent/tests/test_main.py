@@ -551,7 +551,9 @@ class Drift(unittest.TestCase):
                          ("plan", None, None, "/p/u3")])
         agent.outcome = lambda unit, status: next(outcomes)
         self.assertIsNone(agent.drift(sha(1), STACK))
-        self.assertIn("~ a.b", agent.drift(sha(1), STACK))
+        report = agent.drift(sha(1), STACK)
+        self.assertIn("\n~ a.b\n", report)
+        self.assertNotIn("`", report)  # Discord shows no body holding ``` (healthchecks.io)
         self.assertIn("tofu plan failed", agent.drift(sha(1), STACK))
         self.assertEqual(self.jobs, ["pr", "pr", "pr"])  # the pull requests' credentials: no lock, read-only
 

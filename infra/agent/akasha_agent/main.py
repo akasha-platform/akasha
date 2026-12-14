@@ -371,6 +371,9 @@ class Agent:
         if exit_code == 0:
             return None
         _, summary = job.summarize(plan, exit_code)
+        # healthchecks.io leaves a body holding ``` out of its Discord message (its Slack
+        # transport): the report drops the check run's Markdown fences (addresses hold no `).
+        summary = "\n".join(line for line in summary.splitlines() if line != "```")
         return f"{stack.name}, main {head[:12]}: {summary}\nThe full plan is on the runner: {kept}"
 
     # --- One job ----------------------------------------------------------------------------
