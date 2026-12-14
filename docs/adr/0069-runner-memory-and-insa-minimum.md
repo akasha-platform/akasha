@@ -143,3 +143,13 @@ Related: ADR-0016, ADR-0027, ADR-0030, ADR-0043, ADR-0061, ADR-0064, ADR-0068.
     of swap. Its QEMU process: 566 MiB RSS.
   * `infra/scripts/lab-health.sh` checks seven domains, the minimum of 1 536 MiB, the new OOM
     order and the runner's state; every check passed. `lab-start.sh` starts the runner last.
+* 2026-12-14 (P3 step 3d-7): **open question A25 answered**, after the agent's first three
+  applies (2026-12-12 and 14) and its plans since the runner's boot on 2026-12-11:
+  * a job's peak under `MemoryMax=300M`: applies 55.9 to 57.9 MiB, plans 64 to 146 MiB (138.3
+    MiB for the first job after a night idle, INFERRED: the binaries read again into the page
+    cache, which the unit's peak counts);
+  * in the runner since its boot: no OOM kill, 628 pages swapped out and 13 in, memory pressure
+    `full` 0.22 s in all; idle, 129 MiB used and 334 MiB available of 464;
+  * on `insa`: the runner's QEMU peaked at 601 MiB RSS (`VmHWM`), within the 512 + 103 MiB the
+    gate counts; `MemAvailable` 12 823 MiB with every lab VM running, no swap used.
+  The 512 MiB hold for L2. The applies of L3 (P4) are measured again in P4's Confirmation.

@@ -321,7 +321,7 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
      password;
    * ✅ 3c-4: the Confirmation of ADR-0066, its test VM as `dhuy21`; Horizon's domain
      drop-down.
-4. ⏳ 3d: CI applies L2 through a pull-based agent on a runner VM
+4. ✅ 3d 2026-12-14: CI applies L2 through a pull-based agent on a runner VM
    ([ADR-0068](adr/0068-ci-pull-based-tofu-agent.md), replacing the bastion wrapper of
    ADR-0032), in steps each planned and validated on its own:
    * ✅ 3d-1 2026-12-08: experiment, a `reader` credential cannot plan L2; a plan without
@@ -378,7 +378,11 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
        kept to `renovate/**`); the Confirmation of ADR-0072 on the lab: `/apply` refusals, a
        forged status refused by the ruleset, an apply, a drift made by hand alerted at 03:00 and
        undone; the drift report shown on Discord (PRs #203, #206);
-   * 3d-7: the Confirmation of ADR-0068 and the runner's memory during an apply (A25).
+   * ✅ 3d-7 2026-12-14: the Confirmation of ADR-0068 (ADR-0068 Updates); A25 answered: the
+     runner's memory during plans and applies, its QEMU process and `insa`'s memory
+     (ADR-0069 Updates).
+
+**P3 done on 2026-12-14.**
 
 ## P4 — L3 Kubernetes
 
