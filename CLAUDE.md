@@ -19,6 +19,14 @@ and Kubernetes platform, built on one school-provided physical host.
   exact actions, **blast radius**, **what can go wrong**, verification, rollback (ADR-0027).
   Wait for approval, execute, verify, then ask for validation before starting the next étape.
   Never bundle étapes.
+- **Big picture first**: the owner easily gets lost in long étapes. Open every étape, every
+  resume after a break and every step with commands by saying where we are, what we just did,
+  how, and what it means; then why the next step is needed, what happens if we skip it, and
+  its purpose. Only then questions, tool calls or commands. Explain fully, simply and
+  logically, straight to the point, no detours.
+- **Explain code before asking approval**: for any code or config (script, JSON, YAML),
+  explain each field or line — what it does, a concrete "who can / cannot do what" example,
+  and what changes for the owner day to day.
 - **Blast radius**: one row per action — action · touches · owner of it · what else depends
   on it · effect if it fails · rollback. A row not owned by akasha is a question for the owner.
 - **What can go wrong**: unverified assumptions (tagged INFERRED) and failure modes
@@ -31,6 +39,15 @@ and Kubernetes platform, built on one school-provided physical host.
   Use multiple-choice questions. Conversation language: Vietnamese.
 - Research seriously before deciding: official docs and source code first,
   tag claims VERIFIED / INFERRED / ESTIMATED, cite URLs.
+- **Research requests**: the owner's standard research message targets the topic just
+  discussed. The deliverable is the written answer — industry practice for that exact topic
+  and a review of our code — in full first; a choice question may follow it, never replace it.
+- **Compare with industry practice**: for every option, show how production teams do it (named
+  tools, docs) and its concrete costs (what breaks, what becomes manual). Say plainly when a
+  recommendation is stricter or looser than industry practice; never present the strictest
+  design as "production".
+- Write and code like a careful human student, not like an AI: logical, to the point, no
+  detours, no filler.
 - Irreversible actions (deleting VMs, partitioning disks, transferring repos,
   force-pushes) need explicit confirmation inside the étape.
 - Propose every architecture change individually (options, recommendation, how professional
