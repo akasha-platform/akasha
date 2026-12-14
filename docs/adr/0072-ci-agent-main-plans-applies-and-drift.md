@@ -90,7 +90,7 @@ Chosen by the owner on 2026-12-10, each first option above.
   `skipped` ("does not change L2") otherwise, in progress while one of Renovate's waits for the
   owner's `/plan`. The check is required in `main`'s ruleset with the App's `integration_id`;
   a pull request the agent did not report (a fork that changes L2, an agent down) stays
-  blocked. "Strict" stays off: the plan that is applied is the one made after the merge.
+  blocked. "Strict" was to be turned off; the owner kept it on (Updates, 2026-12-12).
 * **Plans of `main`.** When `main`'s head changes, the agent plans it (refresh, state lock,
   `tofu-main` token, `runner-main` AWS session, a Keystone token revoked after the job) into an
   encrypted plan file kept root-only on the runner with its commit, time and hash. It keeps
@@ -257,3 +257,32 @@ ADR-0068, ADR-0070, ADR-0071.
   reused the check run's Markdown fences. The drift report now drops those fence lines; the
   check runs keep them. Options: the fix, or Discord as a bare signal with the details in the
   check's events on healthchecks.io.
+* 2026-12-12 (P3 step 3d-6d, owner's choices): **the rulesets.** `main` (id 27051489) requires
+  `tofu-plan · l2` from the App (`integration_id` 6134469) beside `lint` (15368); "strict" is
+  kept on, as since ADR-0025: a pull request is merged up to date with `main`, and the plan
+  that is applied is still the one of `main` after the merge. A new ruleset `branches` (id
+  29358318) restricts creations, updates and deletions on every branch but `main` and
+  `renovate/**`, bypassed always by the organisation's admins (the owner's pushes print
+  "Bypassed rule violations"; GitHub's deletion of a merged branch passes too). Read back from
+  the API: the rules of `feat/x` and `docs/y` hold the three, those of `renovate/x` none; the
+  ten open pull requests of Renovate stayed mergeable.
+* 2026-12-14 (P3 step 3d-6d): **the Confirmation, on the lab.**
+  * A pull request that does not change L2 merges with `tofu-plan · l2` skipped (#202, #206).
+  * With the agent stopped, `lint` green and a commit status `tofu-plan · l2` set by the
+    owner, a pull request stayed `BLOCKED`; the agent's skipped check made it `CLEAN` (#204,
+    closed unmerged). A check run of that name from another App was not tried: the ruleset
+    names the App's `integration_id`.
+  * On #203 (the descriptions of `k8s-net` and `k8s-router`): `/apply` with another commit and
+    with another plan ID was refused with a reply; an edited comment and the right command on
+    an older pull request (#201) got no reaction; the right command applied "0 added, 2
+    changed, 0 destroyed", then "No changes.". `/apply` from another user, older than the plan,
+    after 24 hours or deleted, and a plan made stale by a state change, rest on the unit tests
+    (owner's choice).
+  * A drift made by hand (the description of `k8s-net`, from the bastion as the admin) pinged
+    `/fail` at the next 03:00 with `~ openstack_networking_network_v2.k8s`; after the fix
+    above, `/apply` of `main` on #206 undid it ("0 added, 1 changed"), and the drift plan of the
+    restarted agent pinged the check up again ("No change at main dc58c86698f4.").
+  * Memory (A25): the two applies 56.9 and 57.9 MiB; the plans of `main` and the drift plans
+    64–65 MiB, but 138.3 MiB for the first job after a night idle (INFERRED: the page cache
+    counted in the unit's peak); all under `MemoryMax=300M`.
+  * Not tried: Renovate pushing outside `renovate/**` (the ruleset's rules read back above).

@@ -188,12 +188,36 @@ is tried again every 10 minutes: read the next one with care.
 ## The nightly drift plan (ADR-0072)
 
 At 03:00 Paris time (`runner_agent_drift_time`, `runner_agent_drift_timezone`), and once after a
-start past that hour, the agent plans `main`'s head like a pull request: no lock, the read-only
-credentials (`tofu-pr`, `runner-pr`), a Keystone token revoked after the job. It never applies
+start past that hour, the agent plans `main`'s head like a pull request: no lock, the pull
+requests' credentials (`tofu-pr`, `runner-pr`: the state read-only), a Keystone token revoked
+after the job (the project admin's, as for an apply: OpenStack has no read-only role that can
+plan L2; the job's fixed script holds no apply). It never applies
 and reports no check run. No change pings `akasha-l2-drift`; a change or a failure of tofu pings
 its `/fail` with the summary, every night until it is gone (Discord only hears of the changes of
 state). An error of the agent (OpenBao, AWS, GitHub) is tried again after 10 minutes without a
 ping. The plan is kept like the others (`plans/akasha-job-l2-drift-*`).
+
+## The rulesets (ADR-0025, ADR-0072)
+
+| Ruleset | Refs | Rules | Bypass |
+|---|---|---|---|
+| `main` (27051489) | `main` | pull request, signed commits, linear history, no force push or deletion; checks `lint` (GitHub Actions, 15368) and `tofu-plan · l2` (the App, 6134469), up to date with `main` | none |
+| `branches` (29358318) | every branch but `main` and `renovate/**` | no creation, update or deletion | organisation admins, always |
+| `release tags` (27051490) | `refs/tags/v*` | no deletion, update or force push | none |
+
+* **The lab off is a merge freeze.** `tofu-plan · l2` comes from the agent only, even for a
+  pull request that does not change L2: while the runner is off, every pull request waits. A
+  commit status of that name does not count (another source than the App).
+* A fork's pull request that changes L2 is never planned, so it never merges.
+* The owner pushes other branches as an admin ("Bypassed rule violations" in the push's
+  output); anyone else, and Renovate outside `renovate/**`, is refused.
+* Emergency (ADR-0025): set the ruleset's enforcement to `disabled`, fix, enable it again; the
+  change stays in the ruleset's history.
+
+```bash
+gh api repos/akasha-platform/akasha/rulesets --jq '.[] | [.id, .name, .enforcement] | @tsv'
+gh api repos/akasha-platform/akasha/rules/branches/<branch> --jq '.[].type'   # the rules that apply to a branch
+```
 
 ## Emergency: apply from the laptop
 
