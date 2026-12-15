@@ -27,12 +27,13 @@ RUN_DIR = "/run/akasha-agent"
 STATE_ROOT = "/var/lib/private/akasha-job"
 UNIT_PREFIX = "akasha-job-"
 STATE_POLICY = "tofu-l2-state"  # tofu-main's policies without its read of tofu-l2's credential
+REVOKE_POLICY = "token-revoke-self"  # so that a job's token revokes itself at the end (B26)
 # A job's credentials: token role, its policies, the token's TTL, the AWS profile and session.
 KINDS = {
     "pr": ("tofu-pr", None, None, "pr", config.JOB_CREDENTIALS_SECONDS),
-    "main": ("tofu-main", (STATE_POLICY,), f"{config.JOB_CREDENTIALS_SECONDS}s", "main",
+    "main": ("tofu-main", (STATE_POLICY, REVOKE_POLICY), f"{config.JOB_CREDENTIALS_SECONDS}s", "main",
              config.JOB_CREDENTIALS_SECONDS),
-    "apply": ("tofu-main", (STATE_POLICY,), f"{config.APPLY_CREDENTIALS_SECONDS}s", "main",
+    "apply": ("tofu-main", (STATE_POLICY, REVOKE_POLICY), f"{config.APPLY_CREDENTIALS_SECONDS}s", "main",
               config.APPLY_CREDENTIALS_SECONDS),
 }
 SCRIPTS = {"pr": job.SCRIPT, "main": job.MAIN_SCRIPT, "apply": job.APPLY_SCRIPT}
@@ -93,6 +94,10 @@ class Agent:
     # --- One cycle --------------------------------------------------------------------------
 
     def cycle(self):
+        try:
+            self.bao.revoke_retired()  # no job runs between cycles
+        except Exception as error:
+            log(f"revoking the agent's earlier token failed: {type(error).__name__}: {error}")
         try:
             self.watch_main()
         except Exception as error:  # main's trouble never stops the pull requests' plans
@@ -426,15 +431,16 @@ class Agent:
         if kind == "apply":
             self.bao.relogin()  # the job's token dies with the agent's: a whole hour ahead
         state_token, _ = self.bao.child_token(role, ttl=ttl, policies=policies)
-        session = aws.session(cfg.aws_config, cfg.aws_dir, profile, seconds)
-        with open(stack.backend, encoding="utf-8") as file:
-            backend = file.read()
-        reader, _ = self.bao.child_token("tofu-main", uses=1, ttl="60s")
-        credential = self.bao.read_kv(cfg.openstack_credential, reader)
-        os_token = keystone.issue_token(cfg.keystone_url, credential["id"], credential["secret"])  # the last step
-        del credential, reader
+        os_token = None
         secrets_dir = os.path.join(RUN_DIR, unit)
-        try:
+        try:  # from the job's first token on, so that a failure before the job revokes it too
+            session = aws.session(cfg.aws_config, cfg.aws_dir, profile, seconds)
+            with open(stack.backend, encoding="utf-8") as file:
+                backend = file.read()
+            reader, _ = self.bao.child_token("tofu-main", uses=1, ttl="60s")
+            credential = self.bao.read_kv(cfg.openstack_credential, reader)
+            os_token = keystone.issue_token(cfg.keystone_url, credential["id"], credential["secret"])  # the last step
+            del credential, reader
             job.write_credentials(secrets_dir, {
                 "BAO_TOKEN": state_token, "OS_TOKEN": os_token, "backend": backend,
                 "AWS_ACCESS_KEY_ID": session["AccessKeyId"], "AWS_SECRET_ACCESS_KEY": session["SecretAccessKey"],
@@ -448,7 +454,7 @@ class Agent:
             # The job first (an interrupted apply finishes its calls with its token), then the
             # token, before anything is published.
             subprocess.run(["systemctl", "stop", unit], capture_output=True, check=False)
-            self.revoke(os_token)
+            self.revoke(os_token, state_token)
             shutil.rmtree(secrets_dir, ignore_errors=True)
 
     def wait(self, argv, timeout):
@@ -507,11 +513,18 @@ class Agent:
         if os.path.islink(link):
             os.unlink(link)
 
-    def revoke(self, os_token):
+    def revoke(self, os_token, state_token):
+        """The job's Keystone token, then its OpenBao token; a failure is logged and the token
+        left to expire (B26: the AWS session cannot be revoked alone, it expires)."""
         try:
-            keystone.revoke_token(self.cfg.keystone_url, os_token)
+            if os_token is not None:
+                keystone.revoke_token(self.cfg.keystone_url, os_token)
         except Exception as error:
             log(f"revoking the job's Keystone token failed: {type(error).__name__}")
+        try:
+            self.bao.revoke_self(state_token)
+        except Exception as error:
+            log(f"revoking the job's OpenBao token failed: {type(error).__name__}: {error}")
 
     def prune_plans(self):
         """Keep the newest KEEP_PLANS kept plans."""

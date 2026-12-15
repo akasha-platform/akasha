@@ -20,6 +20,7 @@ class OpenBao:
         self.min_left = min_left  # seconds: a job's token dies with the agent's (ADR-0070)
         self._token = None
         self._expires = 0.0
+        self._retired = []  # earlier tokens of the agent, revoked between jobs (B26)
 
     def _call(self, method, path, token=None, body=None):
         headers = {"X-Vault-Token": token} if token else {}
@@ -46,21 +47,35 @@ class OpenBao:
             if response.status != 200:
                 raise OpenBaoError(f"AppRole login refused: HTTP {response.status}")
             auth = response.json()["auth"]
-            self._token = auth["client_token"]
-            self._expires = time.time() + auth["lease_duration"]
+            token, expires = auth["client_token"], time.time() + auth["lease_duration"]
+            if self._token is not None:
+                self._retired.append(self._token)
+            self._token, self._expires = token, expires
         return self._token
 
     def relogin(self):
         """Log in again now: a child token dies with the agent's, so an apply's token must come
         from a token with its whole hour ahead (ADR-0072)."""
-        self._token = None
+        self._expires = 0.0
         return self.token()
+
+    def revoke_self(self, token):
+        """Revoke a token, and its children, with the token itself (auth/token/revoke-self)."""
+        response = self._call("POST", "auth/token/revoke-self", token)
+        if response.status != 204:
+            raise OpenBaoError(f"revocation refused: HTTP {response.status}")
+
+    def revoke_retired(self):
+        """Revoke the agent's earlier tokens. Between jobs only: a token's revocation takes its
+        children, the jobs' tokens, with it (B26). One that fails is left to expire."""
+        while self._retired:
+            self.revoke_self(self._retired.pop())
 
     def child_token(self, role, uses=None, ttl=None, policies=None):
         """A token from a token role (tofu-pr, tofu-main): (token, accessor). `uses`, `ttl` and
         `policies` narrow it further: the agent's own read of the OpenStack credential takes a
-        token of one use and a minute, since a job token cannot revoke itself (ADR-0070); a job
-        of main gets tofu-main without its read of that credential."""
+        token of one use and a minute (ADR-0070); a job of main gets tofu-main without its read
+        of that credential. A job's token revokes itself when the job ends (B26)."""
         body = {}
         if uses is not None:
             body["num_uses"] = uses
