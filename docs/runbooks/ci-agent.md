@@ -23,8 +23,12 @@ so that the check can be required on every pull request.
 The plan runs in a transient unit `akasha-job-*` (dynamic user, IP allow-list, secrets as
 credentials) and ends as the check run `tofu-plan · l2` on the commit: counts and resource
 addresses. The full text and logs stay on the runner in `/var/lib/akasha-agent/plans/<unit>/`
-(root-only, the newest 100). After each cycle and each job the agent pings the healthchecks.io
-check `akasha-runner-agent`, or its `/fail` with the error.
+(root-only, the newest 100). Once the unit stops, the agent revokes the job's Keystone and
+OpenBao tokens (the AWS session expires: 15 minutes, an hour for an apply); a failure shows in
+the journal as `revoking the job's … token failed`. Its own token replaced by a new login is
+revoked at the start of the next cycle (`revoking the agent's earlier token failed`). A killed
+agent revokes nothing: the tokens expire. After each cycle and each job the agent
+pings the healthchecks.io check `akasha-runner-agent`, or its `/fail` with the error.
 
 | Check run | Meaning | What to do |
 |---|---|---|

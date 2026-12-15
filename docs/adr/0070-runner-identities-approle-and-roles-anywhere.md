@@ -223,3 +223,19 @@ the AWS SDK for Go v2's process credentials provider.
     check sends AWS such a certificate (five minutes, issued by the admin) and expects a
     refusal. The `server` role, like `aws-runner` before this fix, lets its caller choose an
     expiry; only the admin can use it.
+* 2026-12-14 (after P3, owner's choice, open question B26): **the jobs' OpenBao tokens are
+  revoked when their job ends**, as HCP Terraform revokes its Vault token at the end of a run
+  (its policy grants `auth/token/revoke-self`). A new policy `token-revoke-self` (that path
+  only) joins both token roles, since their tokens have no `default` policy; after the job's
+  unit stops, the agent revokes the job's token with the token itself, as it does its Keystone
+  token, also when the job fails before it starts. The agent's own earlier token, replaced by a
+  new login while still valid (one refused with 403 is dropped), is revoked with itself at the
+  start of the next cycle: never during a job, since a token's revocation takes its children.
+  A failed revocation is logged and the token left to expire, as are the tokens of an agent
+  killed during a job. The AWS sessions keep their
+  expiry (15 minutes, one hour) as their only bound: AWS revokes no single session, only
+  every session of a role issued before a time, which would give the agent
+  `iam:PutRolePolicy`. Options: the revocation with the token itself; the agent revoking by
+  accessor (`auth/token/revoke-accessor`, which reaches any token whose accessor is known);
+  the expiry alone. The policy is applied (stack `openbao`) before the agent that asks for it
+  is deployed, else OpenBao refuses the tokens of `main`'s jobs.

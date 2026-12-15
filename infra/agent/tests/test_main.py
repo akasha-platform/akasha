@@ -89,6 +89,19 @@ class Loop(unittest.TestCase):
         agent.cycle()
         self.assertEqual(agent.planned, [1])
 
+    def test_earlier_agent_token_revoked_before_any_job(self):
+        agent = self.agent(FakeGitHub([pull(1)]))
+        order = []
+
+        def revoke_retired():
+            order.append("revoke")
+            raise RuntimeError("OpenBao answered 503")  # logged; the cycle goes on
+
+        agent.bao.revoke_retired = revoke_retired
+        agent.plan = lambda number, head, stack: order.append(number) or True
+        agent.cycle()
+        self.assertEqual(order, ["revoke", 1])
+
     def test_renovate_waits_then_plans_on_plan(self):
         gh = FakeGitHub([pull(2, RENOVATE)])
         agent = self.agent(gh)
@@ -391,17 +404,21 @@ class Main(unittest.TestCase):
 
 class FakeBao:
     def __init__(self):
-        self.calls = []
+        self.calls, self.issued = [], 0
 
     def relogin(self):
         self.calls.append("relogin")
 
     def child_token(self, role, uses=None, ttl=None, policies=None):
         self.calls.append((role, uses, ttl, policies))
-        return "token", "accessor"
+        self.issued += 1
+        return f"token{self.issued}", "accessor"
 
     def read_kv(self, path, token):
         return {"id": "i", "secret": "s"}
+
+    def revoke_self(self, token):
+        self.calls.append(("revoke-self", token))
 
 
 class Run(unittest.TestCase):
@@ -451,13 +468,15 @@ class Run(unittest.TestCase):
 
     def test_pull_request(self):
         self.agent.run("pr", "u1", sha(1), self.stack, os.path.join(self.tmp, "work", "u1"))
-        self.assertEqual(self.agent.bao.calls, [("tofu-pr", None, None, None), ("tofu-main", 1, "60s", None)])
+        self.assertEqual(self.agent.bao.calls, [("tofu-pr", None, None, None), ("tofu-main", 1, "60s", None),
+                                                ("revoke-self", "token1")])  # the job's token, not the reader's (B26)
         self.assertIn(("aws", "pr", 900), self.events)
         self.assertEqual(self.events[-3:], [("wait", 780 + job.STOP_SECONDS + 60, False), "systemctl stop", "revoke"])
 
     def test_main_plan(self):
         self.agent.run("main", "u2", sha(1), self.stack, os.path.join(self.tmp, "work", "u2"))
-        self.assertEqual(self.agent.bao.calls[0], ("tofu-main", None, "900s", ("tofu-l2-state",)))
+        self.assertEqual(self.agent.bao.calls[0], ("tofu-main", None, "900s", ("tofu-l2-state", "token-revoke-self")))
+        self.assertEqual(self.agent.bao.calls[-1], ("revoke-self", "token1"))
         self.assertIn(("aws", "main", 900), self.events)
 
     def test_apply(self):
@@ -470,11 +489,23 @@ class Run(unittest.TestCase):
                            plan=(plan, job.sha256(b"encrypted")))
         finally:
             os.umask(old)
-        self.assertEqual(self.agent.bao.calls[:2], ["relogin", ("tofu-main", None, "3600s", ("tofu-l2-state",))])
+        self.assertEqual(self.agent.bao.calls[:2], ["relogin", ("tofu-main", None, "3600s",
+                                                                ("tofu-l2-state", "token-revoke-self"))])
+        self.assertEqual(self.agent.bao.calls[-1], ("revoke-self", "token1"))
         self.assertIn(("aws", "main", 3600), self.events)
         self.assertIn(("wait", 2700 + job.STOP_SECONDS + 60, True), self.events)
         copied = os.path.join(self.stack_dir, job.APPLY_PLAN)
         self.assertEqual(stat.S_IMODE(os.stat(copied).st_mode), 0o644)  # the job's dynamic user reads it
+
+    def test_failure_before_the_job_revokes_its_token(self):
+        def refused(*args):
+            raise RuntimeError("AWS refused")
+
+        main.aws.session = refused
+        with self.assertRaises(RuntimeError):
+            self.agent.run("pr", "u5", sha(1), self.stack, os.path.join(self.tmp, "work", "u5"))
+        self.assertEqual(self.agent.bao.calls, [("tofu-pr", None, None, None), ("revoke-self", "token1")])
+        self.assertNotIn("revoke", self.events)  # no Keystone token was issued
 
     def test_apply_refuses_a_changed_plan_file(self):
         plan = os.path.join(self.tmp, "l2.tfplan")

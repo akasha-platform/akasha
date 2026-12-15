@@ -17,6 +17,17 @@ resource "vault_policy" "tofu_l2_openstack_read" {
   EOT
 }
 
+# A job's token revokes itself when its job ends (B26, ADR-0070 Updates): the job tokens have no
+# `default` policy, which holds this path among others.
+resource "vault_policy" "token_revoke_self" {
+  name   = "token-revoke-self"
+  policy = <<-EOT
+    path "auth/token/revoke-self" {
+      capabilities = ["update"]
+    }
+  EOT
+}
+
 resource "vault_policy" "runner_agent" {
   name   = "runner-agent"
   policy = <<-EOT
@@ -77,12 +88,13 @@ resource "vault_generic_endpoint" "role_aws_runner" {
   })
 }
 
-# A pull request's plan (ADR-0068): decrypt the L2 state, nothing else, 15 minutes at most.
+# A pull request's plan (ADR-0068): decrypt the L2 state and revoke itself, nothing else, 15
+# minutes at most.
 # Children of the agent's token (revoked with it), without `default`, not renewable, from the
 # runner only. With no policies in the request, a token gets exactly allowed_policies.
 resource "vault_token_auth_backend_role" "tofu_pr" {
   role_name               = "tofu-pr"
-  allowed_policies        = [vault_policy.tofu_l2_state.name]
+  allowed_policies        = [vault_policy.tofu_l2_state.name, vault_policy.token_revoke_self.name]
   token_no_default_policy = true
   orphan                  = false
   renewable               = false
@@ -92,10 +104,12 @@ resource "vault_token_auth_backend_role" "tofu_pr" {
 }
 
 # The plans, applies and drift plans of main: the L2 state and tofu-l2's OpenStack credential,
-# one hour at most.
+# revoke itself, one hour at most.
 resource "vault_token_auth_backend_role" "tofu_main" {
-  role_name               = "tofu-main"
-  allowed_policies        = [vault_policy.tofu_l2_state.name, vault_policy.tofu_l2_openstack_read.name]
+  role_name = "tofu-main"
+  allowed_policies = [
+    vault_policy.tofu_l2_state.name, vault_policy.tofu_l2_openstack_read.name, vault_policy.token_revoke_self.name,
+  ]
   token_no_default_policy = true
   orphan                  = false
   renewable               = false

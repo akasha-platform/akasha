@@ -4,7 +4,7 @@ import json
 import unittest
 import urllib.request
 
-from akasha_agent import aws, github, web
+from akasha_agent import aws, github, openbao, web
 
 
 def part(segment):
@@ -74,6 +74,51 @@ class GitHubRefusal(unittest.TestCase):
     def test_comments_on_pull_requests(self):
         self.assertEqual(github.PERMISSIONS["pull_requests"], "write")
         self.assertEqual(github.PERMISSIONS["contents"], "read")  # never able to push or merge
+
+
+class OpenBaoTokens(unittest.TestCase):
+    """B26: a token replaced by a new login is revoked between jobs, with itself."""
+
+    def setUp(self):
+        self.calls, self.logins = [], 0
+        self.saved = openbao.web.request
+
+        def request(method, url, headers=None, body=None):
+            path = url.split("/v1/", 1)[1]
+            self.calls.append((path, (headers or {}).get("X-Vault-Token")))
+            if path == "auth/approle/login":
+                self.logins += 1
+                return web.Response(200, {}, json.dumps({"auth": {"client_token": f"t{self.logins}",
+                                                                  "lease_duration": 3600}}).encode())
+            if path == "auth/token/revoke-self":
+                return web.Response(204 if headers["X-Vault-Token"] != "bad" else 403)
+            raise AssertionError(path)
+
+        openbao.web.request = request
+        self.bao = openbao.OpenBao("https://bao", "/a")
+        self.bao._read = lambda name: name
+
+    def tearDown(self):
+        openbao.web.request = self.saved
+
+    def test_relogin_retires_the_earlier_token(self):
+        self.assertEqual(self.bao.token(), "t1")
+        self.assertEqual(self.bao.relogin(), "t2")
+        self.assertEqual(self.bao.token(), "t2")
+        self.bao.revoke_retired()
+        self.bao.revoke_retired()  # once only
+        self.assertEqual([call for call in self.calls if call[0] != "auth/approle/login"],
+                         [("auth/token/revoke-self", "t1")])
+
+    def test_first_login_retires_nothing(self):
+        self.bao.token()
+        self.bao.revoke_retired()
+        self.assertEqual(self.calls, [("auth/approle/login", None)])
+
+    def test_refusal_raises(self):
+        self.bao.revoke_self("t1")
+        with self.assertRaises(openbao.OpenBaoError):
+            self.bao.revoke_self("bad")
 
 
 if __name__ == "__main__":
