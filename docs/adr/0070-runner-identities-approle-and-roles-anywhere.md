@@ -239,3 +239,14 @@ the AWS SDK for Go v2's process credentials provider.
   accessor (`auth/token/revoke-accessor`, which reaches any token whose accessor is known);
   the expiry alone. The policy is applied (stack `openbao`) before the agent that asks for it
   is deployed, else OpenBao refuses the tokens of `main`'s jobs.
+* 2026-12-15 (B26 on the lab, #210 at `26bd908`): the stack `openbao` was applied first (1
+  added, 2 changed; the state shows `token-revoke-self` in the allowed policies of both
+  roles), then the agent was deployed (a second run changed nothing). OpenBao's audit log on
+  `core` shows the revocations, each request answered without error:
+  * the job tokens (policies `tofu-l2-state`, `token-revoke-self`) at 10:44:41 UTC, the
+    second the check run of main's plan completed ("No changes."), and at 10:44:47, after
+    the catch-up drift plan ("none");
+  * the agent's earlier tokens (`default`, `runner-agent`) about every 51 minutes, at the
+    start of the cycle after a new login;
+  * the journal shows no failed revocation since the restart. The revocations of the
+    runner's AWS certificate timer (every 6 hours, same policies) predate B26.
