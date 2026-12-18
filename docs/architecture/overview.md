@@ -35,7 +35,7 @@ production **guarantees** (HA control planes, Ceph, N+2 capacity).
 L5 App        NovaShop (frontend, API, PostgreSQL) — namespaces dev / prod
 L4 Platform   Argo CD · Traefik + Gateway API · cert-manager · External Secrets · Kyverno
               CloudNativePG · kube-prometheus-stack · Loki · Alloy · ARC runners
-L3 K8s        K3s: 1 server + 2 workers + 1 CI node, on Nova VMs
+L3 K8s        K3s: 1 server + 2 workers, on Nova VMs (a CI node is decided in P5)
 L2 Resources  OpenStack projects, users, app credentials, networks, images, flavors (OpenTofu)
 L1 OpenStack  Kolla-Ansible 2026.1 · 1 controller + 2 computes · ML2/OVN · Octavia (OVN provider)
 L0 Host       libvirt/KVM VMs (OpenTofu) · Linux bridges · nftables · edge router · bastion · core
@@ -106,7 +106,7 @@ Passwords and TLS material come from OpenBao. Details: [ADR-0004](../adr/0004-ko
 |---|---|---|---|
 | k3s-server-1 | K3s server, embedded etcd, snapshots to S3 | 2.5 GB | B |
 | k3s-worker-1/2 | Workloads | 3–3.5 GB each | A |
-| k3s-ci-1 | Tainted node for ARC runners and BuildKit | 2–2.5 GB | B |
+| k3s-ci-1 | Tainted node for ARC runners and BuildKit; only if P5 chooses it (open question B28) | 2–2.5 GB | B |
 
 Total guest RAM available ≈ 10–12 GB *est.*; platform working set ≈ 10.3 GB steady,
 ≈ 12.3 GB during image builds *est.* (the app itself is only ~0.5 GB; most of it is OS + K3s

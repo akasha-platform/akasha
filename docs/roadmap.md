@@ -386,8 +386,23 @@ Split by the owner on 2026-12-07: the content first, applied by hand from the la
 
 ## P4 — L3 Kubernetes
 
-K3s (1 server + 2 workers + 1 CI node) on Nova with anti-affinity, OCCM, Cinder CSI,
-Octavia-OVN load balancer, etcd snapshots to S3 with a tested restore.
+K3s (1 server + 2 workers) on Nova with anti-affinity, OCCM, Cinder CSI, Octavia-OVN load
+balancer, etcd snapshots to S3 with a tested restore. The CI node first planned here is decided
+in P5 (open question B28). Steps approved by the owner on 2026-12-18:
+
+* ✅ 4a 2026-12-18 — design: root disks and metadata, how the cluster's API is reached, who
+  applies L3 ([ADR-0074](adr/0074-k3s-vms-disks-access-and-first-apply.md)).
+* 4b — identities and paths: the application credentials of `tofu-l3` and `k3s-cloud` in
+  OpenBao, the router's opening from `ext` to the OpenStack APIs.
+* 4c — the L3 stack: server groups, ports, security groups, the three VMs.
+* 4d — K3s with Ansible, pinned; a second run changes nothing.
+* 4e — the cloud integration: a test application with a Cinder volume and a load balancer
+  (B24).
+* 4f — etcd snapshots to S3, and a cluster rebuilt from one (A4).
+* 4g — failure tests, the cluster in the home node's monitoring, and the memory measured: the
+  cuts of B1 are chosen from it before P5.
+* 4h — L3 handed to the CI agent, with its own credential: plans of pull requests, `/apply`,
+  drift.
 
 ## P5 — L4 platform
 

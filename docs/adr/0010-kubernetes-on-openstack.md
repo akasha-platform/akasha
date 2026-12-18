@@ -49,3 +49,9 @@ two environments, and integrate with the cloud like production clusters.
 ## More Information
 
 [research/05-kubernetes-on-openstack.md](../research/05-kubernetes-on-openstack.md)
+
+## Updates
+
+* 2026-12-18 ([ADR-0074](0074-k3s-vms-disks-access-and-first-apply.md)): the root disks are local
+  to the computes, the metadata comes from the metadata service (was open question B8). The CI
+  node is not created in P4; P5 decides whether it exists (open question B28).
