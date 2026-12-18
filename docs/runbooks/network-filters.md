@@ -45,18 +45,19 @@ nic router 52:54:00:0a:00:01 | sed '/<filterref/,/<\/filterref>/d' | lv update-d
 
 ## Check
 
-A forged address gets no answer. `10.10.0.99` belongs to no one; the target is `core`, or the
-bastion (`10.10.0.10`) when the VM is `core` itself:
+A forged address gets no answer. The target is `core`, or the bastion (`10.10.0.10`) when the VM is
+`core` itself. **Take a new unused address each time** (`10.10.0.80`–`.99`): the target remembers
+the MAC address of the last VM that used it, and its answers then go there.
 
 ```bash
-forge() {   # forge <VM's address> <target>
+forge() {   # forge <VM's address> <target> <unused address>
   ssh -o LogLevel=error "debian@$1" "d=\$(ip -o route get $2 | sed -n 's/.* dev \([^ ]*\).*/\1/p')
-    sudo ip addr add 10.10.0.99/32 dev \$d
-    echo \"forged: \$(ping -q -c 3 -W 1 -I 10.10.0.99 $2 | grep received)\"
-    sudo ip addr del 10.10.0.99/32 dev \$d
+    sudo ip addr add $3/32 dev \$d
+    echo \"forged: \$(ping -q -c 3 -W 1 -I $3 $2 | grep received)\"
+    sudo ip addr del $3/32 dev \$d
     echo \"own:    \$(ping -q -c 3 -W 1 $2 | grep received)\""
 }
-forge 10.10.0.13 10.10.0.12    # without the filter: 3 and 3 received; with it: 0 and 3
+forge 10.10.0.13 10.10.0.12 10.10.0.91    # without the filter: 3 and 3 received; with it: 0 and 3
 ```
 
 `lab-health.sh` counts the bindings, not the rules. `nft flush ruleset` on `insa`, or Debian's

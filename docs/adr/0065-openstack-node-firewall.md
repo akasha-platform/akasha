@@ -89,7 +89,8 @@ that the back ends no longer answer the bastion or `core`.
   tables are never touched.
 * Bad, because **it does not stop a root user on a host of `br-mgmt` who forges a node's
   address** (ARP spoofing on the shared layer 2), nor a compromised router forging
-  `10.255.255.1`: the rules trust source addresses. Anti-spoofing is open question B23.
+  `10.255.255.1`: the rules trust source addresses. Anti-spoofing: ADR-0073 (was open
+  question B23).
 * Bad, because `10.255.255.1` is every process on `insa` as well as the tailnet
   (`host_vars/core.yml`): the ports opened to it (SSH, the APIs, the exporters) are open to the
   school's host too, as on the other lab VMs.
@@ -149,4 +150,4 @@ that the back ends no longer answer the bastion or `core`.
   https://docs.openstack.org/security-guide/networking/securing-services.html
 * OpenStack default ports: https://docs.openstack.org/install-guide/firewalls-default-ports.html
 * Related: ADR-0008, ADR-0027, ADR-0037, ADR-0039, ADR-0053, ADR-0054, ADR-0058, ADR-0059;
-  open questions B18, B23.
+  ADR-0073; open question B18.

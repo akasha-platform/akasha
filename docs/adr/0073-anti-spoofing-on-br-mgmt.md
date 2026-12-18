@@ -14,7 +14,7 @@ address: the OpenStack nodes accept everything from one another
 `10.10.0.13` ([ADR-0070](0070-runner-identities-approle-and-roles-anywhere.md)) and the operator's
 password to the bastion ([ADR-0050](0050-bastion-ssh-certificates-from-openbao.md)). Nothing
 checks that a frame comes from the VM it names: root on any of the VMs can take another's address
-(open question B23).
+(was open question B23).
 
 What that gives: Kolla opens OVN's northbound database with `ptcp:6641:0.0.0.0`, without TLS or a
 password (VERIFIED, Kolla-Ansible stable/2026.1, `ansible/roles/ovn-db/tasks/bootstrap-db.yml`).
@@ -85,6 +85,24 @@ OVN's databases.
 * On the lab, per VM: an unused address of `10.10.0.0/24` added to the VM gets answers before the
   filter and none after; the VM's services work; a second plan shows no change.
 * `lab-health.sh` passes, with its check that the four filters are in place.
+
+## Updates
+
+* 2026-12-18 (B23): **confirmed, applied on the four VMs** (#212), in the order runner, bastion,
+  router, `core`; each restarted once, and each second plan showed no change.
+  * Three pings from an unused address of `10.10.0.0/24`: 3 answers without the filter, 0 with it,
+    on each VM; its own address always got 3. On the bastion, "with it" was measured with the same
+    filter added by hand.
+  * The runner reused the address `10.10.0.99` before the bastion did, and the bastion's first
+    test got no answer even without a filter. `core` probably still had the address at the
+    runner's MAC address (INFERRED); a new address for each test gave the expected results.
+  * The router, tried live then restarted: DNS, the Internet and NTP from the bastion, its address
+    on `br-ext`, and SSH from the tailnet to the seven VMs worked before and after, also once its
+    neighbour table was flushed.
+  * `core`: the data disk mounted, OpenBao unsealed, answering the bastion and the runner.
+  * `insa`'s table `bridge nat` holds the four jumps; `lab-health.sh` passed its 42 other checks.
+    Its two failures, the home node's targets and alerts, predate the change: the home node had
+    not reached `insa` since 2026-12-17 23:50 (Paris), about ten hours before the first restart.
 
 ## More Information
 

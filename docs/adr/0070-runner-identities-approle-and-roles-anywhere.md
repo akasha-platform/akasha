@@ -147,7 +147,7 @@ the AWS SDK for Go v2's process credentials provider.
     again before a `tofu-main` job when less than an hour is left (step 3d-5), or an apply
     stops halfway with its lock in S3;
   * the address binding trusts source addresses on `br-mgmt`: root on another VM there could
-    take `10.10.0.13` and use a leaked token (open question B23);
+    take `10.10.0.13` and use a leaked token (closed by ADR-0073);
   * OpenBao's lockout also covers AppRole, by role ID: whoever knows the role ID and reaches
     port 8200 (the bastion, the runner) can lock the agent out for 15 minutes with wrong
     secret IDs (a denial of service only).
