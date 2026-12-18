@@ -191,6 +191,9 @@ Never stop or redeploy the agent during an apply (the journal says `applying`); 
 `runner_agent` refuses to deploy while a unit `akasha-job-*-apply-*` runs. A stop of the agent,
 or the apply's 45 minutes reached, sends OpenTofu its interrupt (SIGINT): it ends the calls
 under way, writes the state and releases the lock, within 5 minutes; then the unit is killed.
+The agent waits for it (`systemctl stop` may take up to 7 minutes), revokes the job's tokens and
+keeps `apply.log`, which says what was changed; the check run stays "in progress" until the
+agent starts again, then says `Interrupted`.
 A crash or a kill of the runner during an apply can leave resources half made and the state's
 lock in S3: the next plan of `main` fails on the lock (`Error acquiring the state lock`, with
 its ID). From the laptop's L2 session (runbook [opentofu-l2.md](opentofu-l2.md)), once sure

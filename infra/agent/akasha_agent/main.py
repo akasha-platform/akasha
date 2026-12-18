@@ -80,9 +80,11 @@ class Agent:
 
     def clean_start(self):
         """Nothing survives a stop: jobs, their secrets, work and state directories, main's plan
-        (planned again). A check run still "in progress" is closed when its commit is looked at
-        (there is only one agent)."""
+        (planned again). Only the log of an apply left by a killed agent is kept (B27). A check
+        run still "in progress" is closed when its commit is looked at (there is only one agent)."""
         subprocess.run(["systemctl", "stop", f"{UNIT_PREFIX}*"], capture_output=True, check=False)
+        for path in glob.glob(f"{STATE_ROOT}/{UNIT_PREFIX}*-apply-*"):
+            self.keep(os.path.basename(path))
         for pattern in (f"{RUN_DIR}/*", f"{self.cfg.work_dir}/*", f"{STATE_ROOT}/*", f"{JOB_LINKS}/*",
                         f"{self.cfg.main_dir}/*"):
             for path in glob.glob(pattern):
@@ -285,14 +287,13 @@ class Agent:
         try:
             check_id = self.gh.create_check(sha, stack.apply_name, "Applying",
                                             f"{ID} is applying main's plan of `{stack.path}`.")
-            status = self.run("apply", unit, sha, stack, work, plan=(pending["path"], pending["digest"]))
-            state_dir = os.path.join(STATE_ROOT, unit)
-            failed, title = job.read_applied(state_dir)
+            try:
+                status = self.run("apply", unit, sha, stack, work, plan=(pending["path"], pending["digest"]))
+            finally:
+                kept = self.keep(unit)  # an interrupted apply too: its log says what it changed (B27)
+            failed, title = job.read_applied(os.path.join(STATE_ROOT, unit))
             if failed is None and status != 0:
                 failed = f"job (exit {status})"
-            kept = os.path.join(self.cfg.plans_dir, unit)
-            job.keep(state_dir, kept)
-            self.prune_plans()
             if failed:
                 self.gh.complete_check(check_id, "failure", f"tofu {failed} failed",
                                        f"`tofu {failed}` failed. It is not retried: main is planned again. "
@@ -478,10 +479,14 @@ class Agent:
         failed, plan, exit_code = job.read_outputs(state_dir)
         if failed is None and status != 0:
             failed = f"job (exit {status})"
+        return failed, plan, exit_code, self.keep(unit)
+
+    def keep(self, unit):
+        """Copy a job's logs out of its state directory, which clean() removes; returns the copy."""
         kept = os.path.join(self.cfg.plans_dir, unit)
-        job.keep(state_dir, kept)
+        job.keep(os.path.join(STATE_ROOT, unit), kept)
         self.prune_plans()
-        return failed, plan, exit_code, kept
+        return kept
 
     def report(self, check_id, failed, plan, exit_code, kept):
         """Complete a plan's check run; returns (title, summary)."""
