@@ -79,3 +79,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0070](0070-runner-identities-approle-and-roles-anywhere.md) | The runner's identities: an OpenBao AppRole with token roles, and IAM Roles Anywhere | accepted |
 | [0071](0071-ci-agent-pull-request-plans.md) | The CI agent's pull-request plans: a standard-library Python service with sandboxed jobs | accepted |
 | [0072](0072-ci-agent-main-plans-applies-and-drift.md) | The CI agent on `main`: plans after a merge, `/apply`, the nightly drift plan and the ruleset | accepted |
+| [0073](0073-anti-spoofing-on-br-mgmt.md) | Anti-spoofing on `br-mgmt`: libvirt network filters on the router, the bastion, `core` and the runner | accepted |

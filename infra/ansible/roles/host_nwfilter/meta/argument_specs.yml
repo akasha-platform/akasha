@@ -1,0 +1,5 @@
+---
+argument_specs:
+  main:
+    short_description: libvirt network filter of the router's NIC on br-mgmt (ADR-0073)
+    options: {}

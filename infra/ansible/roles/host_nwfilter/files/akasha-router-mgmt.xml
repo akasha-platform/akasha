@@ -1,0 +1,24 @@
+<!--
+  The router's NIC on br-mgmt (ADR-0073), as libvirt's clean-traffic, but for a VM that routes:
+  it sends only with its own MAC address and only as 10.10.0.1 among the addresses of br-mgmt;
+  packets it forwards (the tailnet, br-ext, the Internet) keep their source.
+  IP: the router's own addresses, the only ones its ARP may announce.
+-->
+<filter name='akasha-router-mgmt' chain='root'>
+  <uuid>5d0c1c8e-6b1f-4f0a-9a52-0a0a00010b23</uuid>
+  <filterref filter='no-mac-spoofing'/>
+  <filterref filter='no-arp-spoofing'/>
+  <rule action='accept' direction='inout' priority='-500'>
+    <mac protocolid='arp'/>
+  </rule>
+  <rule action='accept' direction='out' priority='-480'>
+    <ip srcipaddr='10.10.0.1'/>
+  </rule>
+  <rule action='drop' direction='out' priority='-470'>
+    <ip srcipaddr='10.10.0.0' srcipmask='24'/>
+  </rule>
+  <rule action='accept' direction='inout' priority='-460'>
+    <mac protocolid='ipv4'/>
+  </rule>
+  <filterref filter='no-other-l2-traffic'/>
+</filter>

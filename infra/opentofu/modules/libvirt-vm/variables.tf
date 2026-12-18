@@ -44,11 +44,18 @@ variable "base_volume_path" {
 }
 
 variable "interfaces" {
-  description = "NICs in order: host bridge, fixed MAC (matched by cloud-init's network-config), optional MTU."
+  description = <<-EOT
+    NICs in order: host bridge, fixed MAC (matched by cloud-init's network-config), optional MTU,
+    optional libvirt network filter with the addresses the VM may send from (ADR-0073).
+  EOT
   type = list(object({
     bridge = string
     mac    = string
     mtu    = optional(number)
+    filter = optional(object({
+      name = string
+      ips  = list(string)
+    }))
   }))
 }
 

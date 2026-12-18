@@ -58,6 +58,8 @@ for n in router core bastion os-ctl01 os-cmp01 os-cmp02 runner; do
   a="$a $(cat "/proc/$(pgrep -f "[g]uest=$n,")/oom_score_adj" 2>/dev/null)"
 done
 echo "oom=$(echo $a)"
+# The VMs' network filters on br-mgmt (ADR-0073), as <filter>:<how many NICs>.
+echo "filters=$(virsh -c qemu:///system nwfilter-binding-list 2>/dev/null | awk '$2 ~ /^(clean-traffic|akasha-router-mgmt)$/{print $2}' | sort | uniq -c | awk '{print $2 ":" $1}' | paste -sd' ' -)"
 EOF
 )
 up=0
@@ -66,6 +68,7 @@ t "insa: lab domains running" "$up of 7" eq "$up" 7
 t "insa: linux2024 off" "$(v linux2024 "$h")" eq "$(v linux2024 "$h")" shut_off
 t "insa: memory available" "$(v avail "$h") MiB, floor 1536 (ADR-0069)" ge "$(v avail "$h")" 1536
 t "insa: OOM order" "$(v oom "$h") for router to runner (runbook host-oom-order.md)" eq "$(v oom "$h")" "300 350 400 440 640 820 1000"
+t "insa: network filters" "$(v filters "$h") (ADR-0073)" eq "$(v filters "$h")" "akasha-router-mgmt:1 clean-traffic:3"
 
 # --- router
 r=$(on debian@10.10.0.1 <<<"$COMMON

@@ -42,7 +42,11 @@ module "core" {
   qemu_gid         = local.qemu_gid
   data_disk_path   = libvirt_volume.core_data.path
 
-  interfaces = [{ bridge = "br-mgmt", mac = "52:54:00:0a:00:0c" }]
+  interfaces = [{
+    bridge = "br-mgmt"
+    mac    = "52:54:00:0a:00:0c"
+    filter = { name = "clean-traffic", ips = ["10.10.0.12"] } # ADR-0073
+  }]
 
   user_data = templatefile("${path.module}/templates/user-data.yaml.tftpl", {
     hostname = "core"

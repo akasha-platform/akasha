@@ -1,0 +1,31 @@
+---
+# The network filter of the router's NIC on br-mgmt (ADR-0073), defined in libvirt on the L0
+# host. Defining it filters nothing: a filter acts only on the NICs that name it, which is set
+# in OpenTofu (live/l0-host). Once the router uses it, a changed filter is applied to the
+# running router at once. The other VMs use libvirt's own clean-traffic.
+
+- name: Copy the filter
+  ansible.builtin.copy:
+    src: akasha-router-mgmt.xml
+    dest: /etc/akasha/akasha-router-mgmt.xml
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read the filter libvirt has
+  ansible.builtin.command: virsh -c qemu:///system nwfilter-dumpxml akasha-router-mgmt
+  register: host_nwfilter_before
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Define the filter
+  ansible.builtin.command: virsh -c qemu:///system nwfilter-define /etc/akasha/akasha-router-mgmt.xml
+  changed_when: false # the next task compares
+  when: not ansible_check_mode
+
+- name: Compare the filter libvirt has now
+  ansible.builtin.command: virsh -c qemu:///system nwfilter-dumpxml akasha-router-mgmt
+  register: host_nwfilter_after
+  changed_when: host_nwfilter_after.stdout != host_nwfilter_before.stdout
+  when: not ansible_check_mode

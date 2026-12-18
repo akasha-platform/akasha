@@ -155,6 +155,11 @@ resource "libvirt_domain" "this" {
         model  = { type = "virtio" }
         source = { bridge = { bridge = nic.bridge } }
         mtu    = nic.mtu == null ? null : { size = nic.mtu }
+        # Frames with another source address are dropped on the host, at the VM's port (ADR-0073).
+        filter_ref = nic.filter == null ? null : {
+          filter     = nic.filter.name
+          parameters = [for ip in nic.filter.ips : { name = "IP", value = ip }]
+        }
       }
     ]
 
