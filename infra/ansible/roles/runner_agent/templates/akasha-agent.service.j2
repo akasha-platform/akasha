@@ -15,8 +15,9 @@ ExecStart=/usr/bin/python3 -E -s -B -m akasha_agent {{ runner_agent_config_dir }
 Restart=always
 RestartSec=30
 # SIGTERM ends the current job: the agent stops its unit, revokes its Keystone token and
-# removes its files before it exits.
-TimeoutStopSec=90
+# removes its files before it exits. A maximum, reached only while a job runs: an apply ends
+# its calls within 300 s (STOP_SECONDS in job.py), each of the two revocations within 30 s.
+TimeoutStopSec=420
 # The jobs' secrets, root-only, on tmpfs.
 RuntimeDirectory=akasha-agent
 RuntimeDirectoryMode=0700

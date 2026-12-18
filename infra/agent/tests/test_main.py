@@ -1,6 +1,8 @@
 """The agent's loop with a fake GitHub and a stubbed job: what gets planned, when, and once."""
 
+import glob
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -352,8 +354,33 @@ class Main(unittest.TestCase):
         self.assertEqual([kind for kind, _, _ in self.jobs], ["main", "main"])
         self.assertEqual(self.gh.reactions, [(7, "eyes")])
 
+    def test_interrupted_apply_keeps_its_log(self):
+        self.planned()
+        unfinished = self.agent.run
+
+        def interrupted(*args, **kwargs):
+            unfinished(*args, **kwargs)
+            raise SystemExit(0)  # the agent's SIGTERM, once the job is stopped
+
+        self.agent.run, self.apply_log = interrupted, "x.y: Creation complete\n"
+        with self.assertRaises(SystemExit):
+            self.command(owner_comment(7, self.apply_cmd()))
+        self.assertEqual(self.kept_logs(), ["x.y: Creation complete\n"])
+        self.assertEqual(os.listdir(main.STATE_ROOT), [])
+
+    def kept_logs(self):
+        logs = []
+        for path in glob.glob(os.path.join(self.tmp, "plans", "*-apply-*", "apply.log")):
+            with open(path) as file:
+                logs.append(file.read())
+        return logs
+
     def test_restart_drops_the_plan(self):
         path = self.planned()["path"]
+        left = os.path.join(main.STATE_ROOT, "akasha-job-l2-apply-abc-1")  # by a killed agent
+        os.makedirs(left)
+        with open(os.path.join(left, "apply.log"), "w") as file:
+            file.write("x.y: Creating...\n")
         saved = main.RUN_DIR, main.JOB_LINKS, main.subprocess.run
         main.RUN_DIR, main.JOB_LINKS = os.path.join(self.tmp, "run"), os.path.join(self.tmp, "links")
         main.subprocess.run = lambda *a, **k: None  # no systemctl in a test
@@ -362,6 +389,7 @@ class Main(unittest.TestCase):
         finally:
             main.RUN_DIR, main.JOB_LINKS, main.subprocess.run = saved
         self.assertFalse(os.path.exists(path))
+        self.assertEqual((self.kept_logs(), os.path.exists(left)), (["x.y: Creating...\n"], False))
 
     def test_main_moves_between_listing_and_apply(self):
         self.planned()
@@ -590,6 +618,12 @@ class Drift(unittest.TestCase):
 
 
 class Settings(unittest.TestCase):
+    def test_the_agent_outlives_the_stop_of_an_apply(self):
+        unit = os.path.join(os.path.dirname(__file__), "../../ansible/roles/runner_agent/templates/akasha-agent.service.j2")
+        with open(unit, encoding="utf-8") as file:
+            seconds = int(re.search(r"^TimeoutStopSec=(\d+)$", file.read(), re.MULTILINE).group(1))
+        self.assertGreaterEqual(seconds, job.STOP_SECONDS + 2 * 30)  # then two revocations (web.request's timeout)
+
     def test_runtime_must_fit_the_credentials(self):
         import json
         import tempfile

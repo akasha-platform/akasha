@@ -286,3 +286,20 @@ ADR-0068, ADR-0070, ADR-0071.
     64–65 MiB, but 138.3 MiB for the first job after a night idle (INFERRED: the page cache
     counted in the unit's peak); all under `MemoryMax=300M`.
   * Not tried: Renovate pushing outside `renovate/**` (the ruleset's rules read back above).
+* 2026-12-18 (open question B27, owner's choice): **the agent outlives the stop of an apply.**
+  `akasha-agent.service` had `TimeoutStopSec=90`, while the apply it stops may take 300 s to end
+  its calls: systemd killed the agent first. The apply itself was not cut (its own unit keeps its
+  300 s, and a new agent waits for it before anything else; VERIFIED with systemd on the laptop,
+  a stand-in agent and job), but its Keystone and OpenBao tokens were left to expire.
+  * Options: 420 s (the apply's 300, two revocations of 30 s at most, a margin) · 90 s and the
+    runbook's rule · let the apply run to its end before stopping. Chosen: 420 s. It is a
+    maximum: without a job the agent still stops at once. A unit test ties it to `STOP_SECONDS`.
+  * Looser than the industry's practice, which lets the job end: GitLab Runner documents
+    `TimeoutStopSec=7200` with `SIGQUIT`; HCP Terraform's agent and Atlantis wait for the
+    operations under way. Here that would hold a stop for up to 45 minutes, and a reboot of the
+    runner would interrupt the apply's own unit all the same.
+  * Not covered: a power cut, or `insa` shutting down by itself (`libvirt-guests` waits 300 s for
+    a guest by default): `tofu force-unlock`, as the runbook says.
+  * **An interrupted apply keeps its log.** The agent removed `apply.log` with the job's state
+    directory when it was stopped during an apply; it now copies it to `plans/<unit>/` first, and
+    does so at its start for an apply left by a killed agent.

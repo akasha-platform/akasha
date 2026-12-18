@@ -56,6 +56,12 @@ Check in it:
 * `libvirt_guests=enabled` with the effective `ON_BOOT=ignore ON_SHUTDOWN=shutdown` (Debian's
   defaults: a host shutdown stops the guests cleanly and never restarts or saves them).
 
+No apply of L2 may be under way (no line printed):
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.13 'systemctl list-units --no-legend "akasha-job-*-apply-*"'
+```
+
 Then stop the lab VMs, the router last. OpenBao seals when `core` stops; the backups resume once
 it is unsealed.
 
