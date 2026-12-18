@@ -139,6 +139,20 @@ ssh -o LogLevel=error debian@10.10.0.13 'cat /usr/local/lib/akasha-agent/COMMIT;
 
 healthchecks.io shows the check "up" with a ping every minute.
 
+The revocations (B26, ADR-0070), in OpenBao's audit log on `core`, after a job; tokens are
+HMACs there, and only the time, the token's policies and the error are printed:
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.12 'sudo grep -F "auth/token/revoke-self" /srv/openbao/audit/audit.log' | python3 -Ic 'import sys,json
+for l in sys.stdin:
+    e=json.loads(l); r=e.get("request") or {}
+    if r.get("path")=="auth/token/revoke-self" and r.get("remote_address")!="127.0.0.1":
+        print(e["time"][:19], e["type"], ",".join((e.get("auth") or {}).get("policies") or []), e.get("error") or "ok")' | tail -12
+# a job's token: tofu-l2-state,token-revoke-self ok, when its check run completes;
+# the agent's earlier token: default,runner-agent ok, about once an hour
+# (the AWS certificate timer's, every 6 hours, has the same policies)
+```
+
 ## Plans
 
 ```bash
