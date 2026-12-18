@@ -30,6 +30,8 @@
       tags: [network]
     - role: host_firewall
       tags: [firewall]
+    - role: host_nwfilter
+      tags: [nwfilter]
     - role: host_oom_order
       tags: [oom]
     - role: host_memory_alert

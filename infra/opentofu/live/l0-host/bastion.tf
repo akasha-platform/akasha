@@ -14,7 +14,11 @@ module "bastion" {
   qemu_uid         = local.qemu_uid
   qemu_gid         = local.qemu_gid
 
-  interfaces = [{ bridge = "br-mgmt", mac = "52:54:00:0a:00:0a" }]
+  interfaces = [{
+    bridge = "br-mgmt"
+    mac    = "52:54:00:0a:00:0a"
+    filter = { name = "clean-traffic", ips = ["10.10.0.10"] } # ADR-0073
+  }]
 
   user_data = templatefile("${path.module}/templates/user-data.yaml.tftpl", {
     hostname = "bastion"

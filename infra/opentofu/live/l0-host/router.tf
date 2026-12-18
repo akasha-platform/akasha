@@ -26,6 +26,12 @@ module "router" {
     for name in ["wan", "mgmt", "ext"] : {
       bridge = local.router_nics[name].bridge
       mac    = local.router_nics[name].mac
+      # On br-mgmt the router may not take another VM's address (ADR-0073). The filter is
+      # defined by Ansible (role host_nwfilter); its addresses are all of the router's own.
+      filter = name != "mgmt" ? null : {
+        name = "akasha-router-mgmt"
+        ips  = [for nic in local.router_nics : split("/", nic.address)[0]]
+      }
     }
   ]
 
