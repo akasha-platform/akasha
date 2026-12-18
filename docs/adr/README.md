@@ -80,3 +80,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0071](0071-ci-agent-pull-request-plans.md) | The CI agent's pull-request plans: a standard-library Python service with sandboxed jobs | accepted |
 | [0072](0072-ci-agent-main-plans-applies-and-drift.md) | The CI agent on `main`: plans after a merge, `/apply`, the nightly drift plan and the ruleset | accepted |
 | [0073](0073-anti-spoofing-on-br-mgmt.md) | Anti-spoofing on `br-mgmt`: libvirt network filters on the router, the bastion, `core` and the runner | accepted |
+| [0074](0074-k3s-vms-disks-access-and-first-apply.md) | The K3s VMs: root disks on the computes, the API through the tailnet, the first applies by hand | accepted |
