@@ -246,7 +246,8 @@ dns akasha-tm 10.20.0.1 none
 tcp akasha-tm 10.10.0.1 22 open                                    # SSH from mgmt
 tcp akasha-te 10.20.0.1 22 closed; tcp akasha-te 10.10.0.1 22 closed   # never from ext
 tcp akasha-tm 10.20.0.250 8080 open                                # mgmt -> ext
-tcp akasha-te 10.10.0.250 8080 closed                              # ext -> mgmt closed (B4)
+tcp akasha-te 10.10.0.250 8080 closed                              # ext -> mgmt closed but for:
+tcp akasha-te 10.10.0.101 5000 open; tcp akasha-te 10.10.0.101 443 closed   # the public APIs (ADR-0066)
 read -r -p "A: laptop: curl -m3 http://10.10.0.250:8080/ and http://10.20.0.250:8080/ (both list an empty directory), then Enter " _ </dev/tty
 ip -n akasha-te addr add 10.10.0.99/32 dev akasha-te-n             # spoofed source from ext
 for i in 1 2 3; do ip netns exec akasha-te curl -s -m2 --interface 10.10.0.99 -o /dev/null https://1.1.1.1; done

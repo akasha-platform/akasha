@@ -111,3 +111,5 @@ Lessons from the lab, for the commands of a runbook or a step:
 * [home-monitoring.md](home-monitoring.md) — Prometheus, Alertmanager and the node exporter on the
   home node: before the first run, run the role, web interfaces over `ssh -L`, targets and
   alerts, bump a release, a target down, x509 errors, a service killed, removal
+* [opentofu-l3.md](opentofu-l3.md) — the K3s cluster's OpenStack identities (create, check and
+  replace the application credentials of `tofu-l3` and `k3s-cloud`) and its path to the APIs

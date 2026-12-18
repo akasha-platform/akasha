@@ -44,3 +44,17 @@ resource "vault_policy" "tofu_l2_state" {
     }
   EOT
 }
+
+resource "vault_policy" "tofu_l3_state" {
+  name   = "tofu-l3-state"
+  policy = <<-EOT
+    # The same for the L3 state (ADR-0074), with its own key: a token of one layer cannot read
+    # the state of the other.
+    path "${vault_mount.transit.path}/datakey/plaintext/${vault_transit_secret_backend_key.tofu_state["tofu-l3"].name}" {
+      capabilities = ["update"]
+    }
+    path "${vault_mount.transit.path}/decrypt/${vault_transit_secret_backend_key.tofu_state["tofu-l3"].name}" {
+      capabilities = ["update"]
+    }
+  EOT
+}

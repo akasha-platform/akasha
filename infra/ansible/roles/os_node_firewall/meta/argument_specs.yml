@@ -55,6 +55,14 @@ argument_specs:
         type: list
         elements: int
         description: The APIs' ports open to the runner (no Horizon, no noVNC).
+      os_node_firewall_instance_sources:
+        type: list
+        elements: str
+        description: Networks (CIDR) the instances' traffic comes from (ADR-0066).
+      os_node_firewall_instance_ports:
+        type: list
+        elements: int
+        description: The APIs' ports open to the instances on the public endpoints' VIP.
       os_node_firewall_monitoring_sources:
         type: list
         elements: str

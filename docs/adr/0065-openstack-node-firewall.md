@@ -141,6 +141,8 @@ that the back ends no longer answer the bastion or `core`.
   `10.10.0.101` only, on the APIs' ports its jobs use (Keystone 5000, Nova 8774, Cinder 8776,
   Glance 9292, Neutron 9696, Octavia 9876); not Horizon, noVNC, Placement nor the internal VIP
   ([ADR-0071](0071-ci-agent-pull-request-plans.md) Updates).
+* 2026-12-18 (P4 step 4b): `os-ctl01` accepts `10.20.0.0/24` on the public API VIP, on five ports,
+  for the K3s cluster ([ADR-0066](0066-l2-openstack-resources.md) Updates).
 
 ## More Information
 
