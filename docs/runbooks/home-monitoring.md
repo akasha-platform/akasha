@@ -188,6 +188,18 @@ versions with the pinned ones.
 
 - **`InsaUnreachable`** while the home node reaches the Internet: `insa` is down or its tailscaled
   is. The work laptop's `ping` to `insa` and `tailscale status` tell which.
+- **`InsaUnreachable` while the work laptop reaches both `insa` and the home node** (2026-12-17 to
+  18, 10 hours): the home node sends to a Tailscale relay that `insa` has left. Bug
+  [tailscale#22379](https://github.com/tailscale/tailscale/issues/22379), fixed in 1.106.0.
+  - **Diagnosis**, on the home node: `tailscale status` shows `insa` on another relay than the
+    laptop does, with `tx` but `rx 0`;
+    `sudo journalctl -u tailscaled --since -10min | grep -c 'does not know about peer'` counts
+    hundreds of lines.
+  - **Mitigation:** restart the home node's tailscaled. Over SSH the session drops for a few
+    seconds, so start it detached, when someone can reach the keyboard if it does not come back:
+    `ssh -t akasha-home 'sudo systemd-run --on-active=3 systemctl restart tailscaled'`.
+    The laptop can have the same fault towards `insa`: `sudo systemctl restart tailscaled` there.
+  - The OpenStack exporter, scraped every 5 minutes, comes back last.
 
 ### A service does not start or is killed
 
