@@ -272,6 +272,27 @@ Chosen by the owner on 2026-12-03 (the options in bold).
     * `rules_test.yml` replays that night, and the role runs it at every run.
   * **The gaps are recorded as open question B21** (an agent on `insa`), to be decided with more
     days of data.
+* 2026-12-18 (open question B21, owner's choice): **the gaps stay until P5.** Measured on the home
+  node's Prometheus from 2026-12-04 to 2026-12-18 (14.1 days, 2 minutes' resolution):
+
+  | Cause | Gaps | Minutes | Would a collector in the lab fill them? |
+  |---|---|---|---|
+  | `insa` unreachable from the home node, without the next row | 21 | 324 (1.6 %) | yes, each under 2 hours |
+  | the stale Tailscale relay of 2026-12-17 (runbook `home-monitoring.md`; fixed in 1.106) | 1 | 632 | only its end |
+  | the lab down, `insa` up (the reboot of 2026-12-11, ADR-0008) | 5 | 776 | no, it would be down too |
+  | the home node or its Prometheus off | 2 | 120 | yes |
+
+  * Options: keep the gaps and decide again with P5's collector · a Prometheus agent in the lab
+    now · keep them for good. Chosen: the first.
+  * An agent now would fill little, take memory from the lab just before K3s, and be reviewed
+    again with P5's collector (Alloy). It buffers about two hours by its documentation (its
+    flags' default: four at most). The home node's Prometheus, on 127.0.0.1 today, would have to
+    listen on the tailnet, authenticate the sender and accept late samples
+    (`out_of_order_time_window`).
+  * Looser than upstream's advice (a collector in the lab's failure domain), as before. The
+    alerts do not depend on it: Discord had `InsaUnreachable` two minutes after the link dropped.
+  * Decided again earlier if the link is down over 5 % of a month, or if an incident cannot be
+    explained for lack of metrics.
 
 ## More Information
 
