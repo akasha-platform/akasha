@@ -39,6 +39,13 @@ os_node_firewall_runner_sources:
 os_node_firewall_runner_vip: 10.10.0.101
 os_node_firewall_runner_ports: [5000, 8774, 8776, 9292, 9696, 9876]
 
+# Instances (ADR-0066), seen from their floating IP or their router's SNAT: the APIs that the
+# K3s cluster's cloud provider and Cinder CSI driver call (Keystone, Nova, Cinder, Neutron,
+# Octavia), on the external VIP. The edge router has the same list (role router_firewall).
+os_node_firewall_instance_sources:
+  - 10.20.0.0/24
+os_node_firewall_instance_ports: [5000, 8774, 8776, 9696, 9876]
+
 # The home node's Prometheus (ADR-0059), seen as the tailnet's address: each node's exporters
 # (role home_monitoring, home_monitoring_lab_jobs), and the OpenStack exporter behind the
 # internal VIP on the controllers.

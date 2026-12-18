@@ -264,3 +264,5 @@ test object was removed.
   * the boot file is `/etc/akasha/firewall.nft`, loaded by `akasha-firewall.service` (no flush,
     no `ExecStop`);
   * `nftables.service` must stay off, and the role stops if it is enabled.
+* 2026-12-18 (P4 step 4b): the router lets `ext` reach the public API VIP on five ports,
+  for the K3s cluster ([ADR-0066](0066-l2-openstack-resources.md) Updates).

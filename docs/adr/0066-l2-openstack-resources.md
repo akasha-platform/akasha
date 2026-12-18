@@ -205,3 +205,16 @@ applies it (ADR-0032 Updates):
   will apply L2, has neither the file nor the Internet. `scripts/fetch_image.py` uploads it
   from the laptop after checking its SHA-512; L2 looks it up by name and `os_hash_value`, and a
   `removed` block takes the current image out of the state without deleting it (step 3d-6b).
+* 2026-12-18 (P4 step 4b, plan approved by the owner): **the cluster's credentials and its path to
+  the APIs.**
+  * `infra/scripts/k8s_credential.py` creates the application credentials of `tofu-l3` and
+    `k3s-cloud`, as `tofu_l2_credential.py` did for `tofu-l2`: the admin sets a random password,
+    kept nowhere, the script logs in as the user, and the secret goes straight to OpenBao
+    (`kv/openstack/<user>`). They hold the user's roles on `k8s` and cannot create others. No
+    expiry: looser than the usual rotation; replacing one is in the runbook `opentofu-l3.md`.
+  * The router and `os-ctl01` let `10.20.0.0/24` reach `10.10.0.101` on 5000, 8774, 8776, 9696
+    and 9876 only: the services that cloud-provider-openstack 1.37.1 calls (VERIFIED in its
+    source). The whole range, since an instance's source is its floating IP or the project
+    router's address, both given by Neutron; only instances have addresses there. Pods share
+    that path; without a credential they get nothing from it, and P5 restricts them.
+  * OpenBao gets the policy `tofu-l3-state`: the L3 state has its own Transit key.

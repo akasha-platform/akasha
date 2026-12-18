@@ -55,7 +55,9 @@ table inet akasha {
 		iifname {{ wan }} ip saddr {{ router_firewall_tailnet_source }} oifname { {{ mgmt }}, {{ ext }} } accept
 		# Management reaches the floating-IP network (bastion → instances, ADR-0037).
 		iifname {{ mgmt }} oifname {{ ext }} accept
-		# ext → mgmt stays closed until open question B4 (API VIPs) is decided.
+		# Instances reach the public endpoints of the OpenStack APIs the K3s cluster uses, and
+		# nothing else of mgmt (ADR-0066): ext is their source, floating IP or router's SNAT.
+		iifname {{ ext }} ip saddr {{ router_firewall_ext_net }} oifname {{ mgmt }} ip daddr {{ router_firewall_api_vip }} tcp dport { {{ router_firewall_api_ports | join(', ') }} } accept
 
 		limit rate {{ router_firewall_log_rate }}/minute burst 10 packets log prefix "akasha drop forward: "
 		counter drop

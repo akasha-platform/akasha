@@ -32,6 +32,13 @@ argument_specs:
       router_firewall_tailnet_source:
         type: str
         description: Source address of tailnet and host traffic (the host's transit address).
+      router_firewall_api_vip:
+        type: str
+        description: The VIP of the OpenStack APIs' public endpoints, open to instances.
+      router_firewall_api_ports:
+        type: list
+        elements: int
+        description: The APIs' ports open to instances.
       router_firewall_rollback_seconds:
         type: int
         description: Seconds before a newly loaded rule set is rolled back unless confirmed.

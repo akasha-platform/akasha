@@ -17,6 +17,13 @@ router_firewall_ext_address: 10.20.0.1
 # masquerades tailnet → lab traffic to the host's transit address (ADR-0008, step 4c).
 router_firewall_tailnet_source: 10.255.255.1
 
+# What instances may reach on the management network (ADR-0066): the public endpoints' VIP
+# (ADR-0053), on the APIs that the K3s cluster's cloud provider and Cinder CSI driver call:
+# Keystone, Nova, Cinder, Neutron, Octavia. The controller's own firewall has the same list
+# (role os_node_firewall).
+router_firewall_api_vip: 10.10.0.101
+router_firewall_api_ports: [5000, 8774, 8776, 9696, 9876]
+
 # Seconds after which a newly loaded rule set is rolled back unless Ansible reaches the router
 # again over a new SSH connection ("commit confirmed").
 router_firewall_rollback_seconds: 180
