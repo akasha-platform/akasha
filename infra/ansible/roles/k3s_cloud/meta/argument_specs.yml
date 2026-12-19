@@ -1,0 +1,36 @@
+---
+argument_specs:
+  main:
+    short_description: The K3s cluster's link to OpenStack (ADR-0076), run on the server
+    options:
+      k3s_cloud_occm_chart_version:
+        type: str
+        description: Version of the chart openstack-cloud-controller-manager.
+      k3s_cloud_occm_chart_sha256:
+        type: str
+        description: SHA-256 of the chart's archive.
+      k3s_cloud_occm_image_tag:
+        type: str
+        description: Tag and digest of the cloud provider's image.
+      k3s_cloud_cluster_name:
+        type: str
+        description: Name of the cluster in OpenStack's load balancers.
+      k3s_cloud_auth_url:
+        type: str
+        description: Keystone's public URL.
+      k3s_cloud_region:
+        type: str
+        description: OpenStack region.
+      k3s_cloud_ca_file:
+        type: path
+        description: Certificate of the CA that signs the OpenStack APIs, on the laptop.
+      k3s_cloud_credential_id:
+        type: str
+        description: ID of the application credential; empty to keep the cluster's Secret.
+      k3s_cloud_credential_secret:
+        type: str
+        no_log: true
+        description: Secret of the application credential.
+      k3s_cloud_has_credential:
+        type: bool
+        description: Whether this run brings the credential.

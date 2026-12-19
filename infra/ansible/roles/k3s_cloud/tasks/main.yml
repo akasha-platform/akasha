@@ -1,0 +1,85 @@
+---
+# The credentials first, then the cloud provider that reads them, then its effect on the server's
+# node. A worker's K3s waits for this effect before it reports its own start (ADR-0075).
+
+- name: Look for the credentials' Secret
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl -n kube-system get secret cloud-config --ignore-not-found
+      -o jsonpath={.metadata.resourceVersion}
+  register: k3s_cloud_secret_before
+  changed_when: false
+
+- name: Check that the cluster has the credentials, or gets them now
+  ansible.builtin.assert:
+    that: k3s_cloud_secret_before.stdout | length > 0 or k3s_cloud_has_credential | bool
+    fail_msg: >-
+      The cluster has no Secret cloud-config: export K3S_CLOUD_CREDENTIAL_ID and
+      K3S_CLOUD_CREDENTIAL_SECRET from OpenBao first (runbook k3s.md, "The link to OpenStack").
+    quiet: true
+
+# Through the API, so that only etcd holds it, encrypted: never in a file on the server.
+# Server-side, so that no annotation repeats the content.
+- name: Write the credentials' Secret
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl apply --server-side --force-conflicts --field-manager=akasha-ansible
+      -f - -o jsonpath={.metadata.resourceVersion}
+    stdin: "{{ lookup('ansible.builtin.template', 'cloud-config.yaml.j2') }}"
+  register: k3s_cloud_secret_after
+  changed_when: k3s_cloud_secret_after.stdout != k3s_cloud_secret_before.stdout
+  when: k3s_cloud_has_credential | bool
+  no_log: true
+  notify: Restart the cloud provider
+
+# --- The cloud provider ----------------------------------------------------------------------
+
+- name: Create the charts' directory
+  ansible.builtin.file:
+    path: /etc/rancher/k3s/charts
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the cloud provider's chart, checked against its pinned SHA-256
+  ansible.builtin.get_url:
+    url: "https://github.com/kubernetes/cloud-provider-openstack/releases/download/openstack-cloud-controller-manager-\
+      {{ k3s_cloud_occm_chart_version }}/openstack-cloud-controller-manager-{{ k3s_cloud_occm_chart_version }}.tgz"
+    dest: "/etc/rancher/k3s/charts/occm-{{ k3s_cloud_occm_chart_version }}.tgz"
+    checksum: "sha256:{{ k3s_cloud_occm_chart_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read the chart
+  ansible.builtin.slurp:
+    src: "/etc/rancher/k3s/charts/occm-{{ k3s_cloud_occm_chart_version }}.tgz"
+  register: k3s_cloud_occm_chart
+
+# K3s applies every file of this directory, at once and at each start.
+- name: Give K3s the cloud provider to install
+  ansible.builtin.template:
+    src: occm.yaml.j2
+    dest: /var/lib/rancher/k3s/server/manifests/akasha-occm.yaml
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Restart the cloud provider after new credentials
+  ansible.builtin.meta: flush_handlers
+
+# --- Checks ----------------------------------------------------------------------------------
+
+- name: Wait until OpenStack's cloud provider has initialised the server's node
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl get node {{ ansible_facts['hostname'] }}
+      -o jsonpath='{.spec.providerID} {.spec.taints[*].key}'
+  register: k3s_cloud_node
+  changed_when: false
+  until: >-
+    k3s_cloud_node.stdout is match('openstack:///[0-9a-f-]{36} ')
+    and 'node.cloudprovider.kubernetes.io/uninitialized' not in k3s_cloud_node.stdout
+  retries: 40
+  delay: 6

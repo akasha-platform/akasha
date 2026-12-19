@@ -1,0 +1,22 @@
+---
+# What connects the K3s cluster to OpenStack (ADR-0076), run on the server. K3s installs the Helm
+# charts itself, from the manifests this role writes: a cluster built again gets them back.
+
+# The cloud provider (nodes, load balancers), of the cluster's Kubernetes minor version. The
+# chart's SHA-256 is checked; the image is named by its digest.
+k3s_cloud_occm_chart_version: 2.37.1
+k3s_cloud_occm_chart_sha256: 4ae1087addedf3d6efbcae2132c3cc27907a58ddb0645480d3438a8f56bf4deb
+k3s_cloud_occm_image_tag: v1.37.1@sha256:5b1bf75c418ec59b61d6b817329b780a1004b891fca725a2b3898dc4e67b732f
+
+# The name that marks the load balancers of this cluster in OpenStack.
+k3s_cloud_cluster_name: akasha
+k3s_cloud_auth_url: https://api.akasha.internal:5000/v3
+k3s_cloud_region: RegionOne
+# The CA that signs the OpenStack APIs' certificate (ADR-0053), public.
+k3s_cloud_ca_file: "{{ playbook_dir }}/../../pki/akasha-root-ca.crt"
+
+# The application credential of the user k3s-cloud (runbook k3s.md), from the environment of the
+# laptop's shell. Empty on ordinary runs: the cluster keeps the Secret it has.
+k3s_cloud_credential_id: "{{ lookup('ansible.builtin.env', 'K3S_CLOUD_CREDENTIAL_ID') }}"
+k3s_cloud_credential_secret: "{{ lookup('ansible.builtin.env', 'K3S_CLOUD_CREDENTIAL_SECRET') }}"
+k3s_cloud_has_credential: "{{ k3s_cloud_credential_id | length > 0 and k3s_cloud_credential_secret | length > 0 }}"

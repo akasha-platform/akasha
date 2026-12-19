@@ -1,0 +1,80 @@
+---
+status: accepted
+date: 2026-12-19
+decision-makers: dhuy21
+---
+
+# The K3s cluster's link to OpenStack: how it is installed, its credential, its firewall
+
+## Context and Problem Statement
+
+The cluster of [ADR-0075](0075-k3s-installation-and-hardening.md) does not know that it runs on
+OpenStack: its nodes wait to be initialised, CoreDNS is `Pending`, and no application can get a
+volume or an address. [ADR-0010](0010-kubernetes-on-openstack.md) chose the two programs that do
+this, both from `kubernetes/cloud-provider-openstack`: the cloud controller manager (nodes, load
+balancers through Octavia's OVN provider) and the Cinder CSI driver (volumes). Open points:
+* who installs their Helm charts, before any GitOps tool exists (Argo CD comes in P5 and needs
+  CoreDNS, which needs the first program);
+* how the credential of `k3s-cloud` ([ADR-0066](0066-l2-openstack-resources.md)) gets from OpenBao to
+  the cluster;
+* who opens the workers' firewall for the load balancers.
+
+Goals served (architecture overview §0): OpenStack in the place of a paid public cloud. None is left.
+
+## Considered Options
+
+* **Installation:** **K3s' own Helm controller** · Helm from the laptop.
+* **The load balancers' openings:** **OpenTofu, the NodePort range from known sources** · the cloud
+  provider, one security group per service.
+
+## Decision Outcome
+
+Chosen by the owner on 2026-12-19 (the options in bold). Three steps: 4e-1 the cloud provider, 4e-2
+the volumes, 4e-3 the load balancers.
+
+* **Installation.** The role `k3s_cloud` writes `HelmChart` manifests in K3s' manifests directory. The
+  charts' archives are downloaded by Ansible against a pinned SHA-256 and put into the manifests;
+  images are named by digest. `bootstrap: true` lets the first chart install itself on nodes that are
+  not initialised, which is what this K3s field is for.
+* **The credential** goes from OpenBao to the playbook through two environment variables of the
+  laptop's shell, then through the Kubernetes API into the Secret `kube-system/cloud-config`, encrypted
+  in etcd. No file holds it, on the laptop or on the server. A run without the variables keeps the
+  Secret; a first install without them stops and says so. The names are not OpenStack's usual
+  `OS_*`, which may still hold another user's credential.
+* **The order** is server, cloud provider, workers: a K3s agent tells systemd that it is up only once
+  its node is initialised. The workers' unit is back to K3s' own `Type=notify` (ADR-0075).
+* **DNS.** The pods use the node's resolver, not CoreDNS, which cannot run before them.
+* **The firewall** stays in OpenTofu (4e-3). With `manage-security-groups`, the cloud provider would
+  add groups to ports whose groups OpenTofu sets: the next apply would remove them and cut the
+  application. With OVN it would also open each service to everyone unless the service says otherwise
+  (VERIFIED in its source).
+
+### Consequences
+
+* Good, because a cluster built from zero gets its cloud provider back with one command.
+* Good, because the cluster does not need OpenStack's APIs to run: without them, only new volumes,
+  load balancers and nodes wait.
+* Bad, because the credential can delete everything in the project `k8s`, and whoever is root on the
+  server reads it. The CSI driver's chart also mounts it on the workers (step 4e-2).
+* Bad, because a Nova server deleted by mistake also disappears from Kubernetes' nodes: the usual
+  behaviour of a cloud provider.
+* Compared with the industry: RKE2, Rancher and Cluster API also install the cloud provider when the
+  cluster is created, before GitOps (INFERRED for the details). Large clouds let the provider manage
+  the firewall; keeping it in code is usual where a tool already owns it.
+
+### Confirmation
+
+Before the lab, on two throwaway VMs with a stand-in for Keystone, Nova and Neutron: from the state of
+the lab today, and from zero (65 s); nodes initialised, CoreDNS running, cluster and lab names resolved
+by a pod; a run without credentials refused on a cluster that has none, harmless on one that has;
+new credentials restart the provider; the secret found in no log and no file; with the APIs stopped and
+both machines rebooted, the cluster comes back and the provider retries.
+
+On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
+
+## More Information
+
+* The cloud provider's options:
+  https://github.com/kubernetes/cloud-provider-openstack/blob/v1.37.1/docs/openstack-cloud-controller-manager/using-openstack-cloud-controller-manager.md
+* K3s' Helm controller: https://docs.k3s.io/add-ons/helm
+* Related: ADR-0010, ADR-0057, ADR-0066, ADR-0074, ADR-0075; open question B24.

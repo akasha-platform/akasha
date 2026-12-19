@@ -1,7 +1,8 @@
 # The K3s cluster
 
 Design: [ADR-0010](../adr/0010-kubernetes-on-openstack.md),
-[ADR-0075](../adr/0075-k3s-installation-and-hardening.md). The VMs:
+[ADR-0075](../adr/0075-k3s-installation-and-hardening.md),
+[ADR-0076](../adr/0076-k3s-link-to-openstack.md). The VMs:
 [opentofu-l3.md](opentofu-l3.md).
 
 | Part | Where |
@@ -9,7 +10,8 @@ Design: [ADR-0010](../adr/0010-kubernetes-on-openstack.md),
 | K3s' version and checksums | `infra/ansible/roles/k3s_node/defaults/main.yml` |
 | The cluster's configuration | `infra/ansible/inventories/lab/group_vars/k3s_cluster.yml` |
 | Admission and audit policies | `infra/ansible/roles/k3s_node/files/` |
-| The playbook | `infra/ansible/playbooks/k3s.yml`, tags `base`, `k3s`, `verify`, `kubeconfig` |
+| The link to OpenStack | `infra/ansible/roles/k3s_cloud/` |
+| The playbook | `infra/ansible/playbooks/k3s.yml`, tags `base`, `k3s`, `cloud`, `verify`, `kubeconfig` |
 
 **Never add `--diff` or `-v` to a real run**: the join tokens go through these tasks.
 
@@ -55,8 +57,7 @@ kubectl get pods -A
 ```
 
 `~/.kube/akasha.yaml` is the cluster's admin: never in the repository nor in a message. Lost or
-outdated: run the playbook with `--tags kubeconfig`. Until step 4e, CoreDNS, metrics-server and the
-Gateway API job are `Pending`.
+outdated: run the playbook with `--tags kubeconfig`.
 
 6443 is for the laptop only: `open` from it, `closed` from the bastion.
 
@@ -64,6 +65,38 @@ Gateway API job are `Pending`.
 timeout 4 bash -c '</dev/tcp/10.20.0.162/6443' && echo "laptop: open"
 ssh -o LogLevel=error debian@10.10.0.10 "timeout 4 bash -c '</dev/tcp/10.20.0.162/6443' 2>/dev/null && echo 'bastion: OPEN (wrong)' || echo 'bastion: closed'"
 ```
+
+## The link to OpenStack
+
+The cloud provider logs in as `k3s-cloud` ([opentofu-l3.md](opentofu-l3.md)). Its credential is needed
+for a first install and to replace it, not on ordinary runs. In an OpenBao session
+([opentofu-l2.md](opentofu-l2.md), "Every session", which gives `$ADMIN`), in the shell that will run
+the playbook:
+
+```bash
+eval "$(BAO_TOKEN="$ADMIN" bao kv get -format=json kv/openstack/k3s-cloud | python3 -c 'import json,shlex,sys; d=json.load(sys.stdin)["data"]["data"]; print("export K3S_CLOUD_CREDENTIAL_ID=" + shlex.quote(d["id"]) + " K3S_CLOUD_CREDENTIAL_SECRET=" + shlex.quote(d["secret"]))')"
+test -n "$K3S_CLOUD_CREDENTIAL_SECRET" && echo "credential ok"
+# then the playbook ("Install, or apply a change"), and:
+unset K3S_CLOUD_CREDENTIAL_ID K3S_CLOUD_CREDENTIAL_SECRET
+```
+
+Check:
+
+```bash
+kubectl get nodes -o custom-columns='NAME:.metadata.name,ID:.spec.providerID,TAINTS:.spec.taints[*].key'   # openstack:///<id>; no "uninitialized"
+kubectl get pods -A                                                                                        # CoreDNS Running
+kubectl -n kube-system logs ds/openstack-cloud-controller-manager --tail=20
+```
+
+- **Symptom:** nodes stay `uninitialized`, or the playbook stops at "Wait until OpenStack's cloud
+  provider has initialised the server's node".
+- **Diagnosis:** the logs above. `401`: wrong credential. `connection refused` or a timeout: OpenStack's
+  APIs or the path to them ([opentofu-l3.md](opentofu-l3.md), "The path from the cluster to the APIs").
+  Instance not found: the node's name is not the Nova server's. No pod at all:
+  `kubectl -n kube-system logs job/helm-install-openstack-cloud-controller-manager`.
+
+A new version of the cloud provider has the minor version of Kubernetes: change the chart's version and
+SHA-256 and the image's digest in the role's defaults, together with K3s' minor version.
 
 ## The server's token in OpenBao (once, after the install)
 
