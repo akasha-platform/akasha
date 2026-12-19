@@ -90,3 +90,19 @@ In step 4g: a reboot of `os-ctl01` leaves the nodes `Ready`, and the server is l
 * Already seen in the lab: a live migration with a volume attached, and the metadata service
   ([ADR-0065](0065-openstack-node-firewall.md) Updates).
 * Related: ADR-0010, ADR-0028, ADR-0066, ADR-0068, ADR-0072; open questions B1, B24, B28.
+
+## Updates
+
+* 2026-12-19 (P4 step 4c, plan approved by the owner): the stack `l3-k8s`.
+  * **Between the nodes, only the ports K3s documents** (owner's choice, over opening everything
+    between them as the OpenStack nodes do, ADR-0065): 6443 to the server, 8472/UDP (Flannel) and
+    10250 (kubelet) between all, 22 from the server to the workers. Cluster API's OpenStack
+    provider also opens port by port. The cost: a component that listens on a node may need a
+    rule of its own.
+  * **A new image is ignored.** The provider 3.5.1 answers it with a Nova rebuild, planned as an
+    update in place (VERIFIED in its source): the three root disks, etcd included, would be wiped
+    under "0 to destroy". A VM is replaced on purpose, one at a time.
+  * The workers' server group is hard (`anti-affinity`, ADR-0010): a worker cannot be migrated to
+    the other compute, where 6 GiB of workers would not fit anyway (ADR-0055).
+  * Fixed addresses on `k8s-net` (`.11`, `.21`, `.22`); Neutron picks the floating one, since
+    choosing it takes the role `manager`. No user data at all.

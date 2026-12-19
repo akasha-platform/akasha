@@ -1,4 +1,4 @@
-# L3: the K3s cluster's identities and path to OpenStack
+# L3: the K3s cluster's identities, path to OpenStack and VMs
 
 Design: [ADR-0066](../adr/0066-l2-openstack-resources.md) (users, roles, network),
 [ADR-0074](../adr/0074-k3s-vms-disks-access-and-first-apply.md) (VMs, access, who applies).
@@ -96,4 +96,116 @@ EOF'
 # the first five open, the last four closed
 ```
 
-The whole path is tested from the cluster's VMs (step 4c).
+The whole path is tested from the cluster's VMs ("Check the VMs" below).
+
+## The stack `l3-k8s`: the cluster's VMs (step 4c)
+
+`infra/opentofu/live/l3-k8s` holds the three VMs, their ports, security groups and server group,
+the SSH key and the server's floating IP. The owner applies it from the laptop until step 4h. Its
+state is in the bucket of L2, encrypted with the Transit key `tofu-l3`.
+
+Once, the private backend configuration (as for L2, [aws-ci-state.md](aws-ci-state.md) §6), then a
+restic backup of `~/akasha-private` ([backups.md](backups.md)):
+
+```bash
+. ~/akasha-private/aws-ci-state.env
+(umask 077; printf 'bucket       = "%s"\nkey          = "%s"\nregion       = "eu-west-3"\nuse_lockfile = true\n' \
+  "$BUCKET" "$KEY_L3" > ~/akasha-private/l3.s3.tfbackend)
+sed "s/$BUCKET/<bucket>/" ~/akasha-private/l3.s3.tfbackend
+```
+
+### Every session
+
+In a new terminal (never one where the admin's token is exported):
+
+```bash
+cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)" && set -o pipefail
+unset VAULT_TOKEN BAO_TOKEN
+aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # when the session has expired
+export AWS_PROFILE=akasha-l0 AWS_REGION=eu-west-3 BAO_ADDR=http://127.0.0.1:8200
+export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
+ssh -f -N -o ExitOnForwardFailure=yes -o BatchMode=yes -L 127.0.0.1:8200:127.0.0.1:8200 debian@10.10.0.12
+P=~/akasha-private/openbao; AGE=$(mise which age)
+ADMIN=$("$AGE" -d -i $P/identity.age $P/admin-password.age \
+  | ssh -o BatchMode=yes debian@10.10.0.12 'BAO_ADDR=http://127.0.0.1:8200 bao login -method=userpass -token-only -no-store username=admin password=-')
+L3_TOKEN=$(BAO_TOKEN="$ADMIN" bao token create -policy=tofu-l3-state -no-default-policy -ttl=1h -field=token)
+eval "$(BAO_TOKEN="$ADMIN" bao kv get -format=json kv/openstack/tofu-l3 | python3 -c 'import json,shlex,sys; d=json.load(sys.stdin)["data"]["data"]; print("export OS_APPLICATION_CREDENTIAL_ID=" + shlex.quote(d["id"]) + " OS_APPLICATION_CREDENTIAL_SECRET=" + shlex.quote(d["secret"]))')"
+test -n "$ADMIN" && test -n "$L3_TOKEN" && test -n "$OS_APPLICATION_CREDENTIAL_SECRET" && echo "session ok"
+```
+
+```bash
+cd infra/opentofu/live/l3-k8s
+BAO_TOKEN=$L3_TOKEN tofu init -input=false -backend-config="$HOME/akasha-private/l3.s3.tfbackend"   # once per checkout
+BAO_TOKEN=$L3_TOKEN tofu plan -input=false -out=l3.plan
+BAO_TOKEN=$L3_TOKEN tofu apply l3.plan
+BAO_TOKEN=$L3_TOKEN tofu plan -input=false          # No changes.
+```
+
+After every apply, the copy off AWS (B14), then restic:
+
+```bash
+. ~/akasha-private/aws-ci-state.env
+aws s3 cp --only-show-errors "s3://$BUCKET/$KEY_L3" ~/akasha-private/backups/l3-terraform.tfstate.$(date -u +%Y%m%dT%H%M%SZ)
+```
+
+End:
+
+```bash
+printf 'X-Vault-Token: %s\n' "$ADMIN" | curl -sS -H @- -X POST -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8200/v1/auth/token/revoke-self   # 204
+unset ADMIN L3_TOKEN BAO_ADDR OS_APPLICATION_CREDENTIAL_ID OS_APPLICATION_CREDENTIAL_SECRET
+pkill -f -- '-L 127.0.0.1:8200:127.0.0.1:8200 debian@10.10.0.12'
+```
+
+### Check the VMs
+
+In the session, from the repository's root:
+
+```bash
+V="uv run --isolated --locked --only-group openstack --quiet python infra/scripts/k3s_vms.py"
+$V        # three VMs ACTIVE, the workers on two computes; any line "WRONG" is a failure
+$V --known-hosts > /tmp/k3s-hosts && ssh-keygen -lf /tmp/k3s-hosts && cat /tmp/k3s-hosts >> ~/.ssh/known_hosts
+S=$(cd infra/opentofu/live/l3-k8s && BAO_TOKEN=$L3_TOKEN tofu output -raw server_floating_ip)
+ssh -o LogLevel=error debian@$S 'hostname; echo "from ${SSH_CLIENT%% *}"; cloud-init status; free -m | sed -n 2p'   # from 10.255.255.1
+for w in 192.168.10.21 192.168.10.22; do ssh -o LogLevel=error -J debian@$S debian@$w 'hostname; cloud-init status'; done
+```
+
+The host keys come from the console, which Nova hands over TLS: no key is accepted on trust. Read
+them soon after the first boot; the console keeps a limited history.
+
+From the bastion and the home node, 22 and 6443 of the server must stay closed:
+
+```bash
+for h in debian@10.10.0.10 akasha-home; do ssh -o LogLevel=error $h "for p in 22 6443; do timeout 4 bash -c '</dev/tcp/$S/'\$p 2>/dev/null && echo \"\$(hostname) \$p OPEN (wrong)\" || echo \"\$p closed\"; done"; done
+```
+
+The path to the APIs, whole this time (router, `os-ctl01`), from the server (its floating IP as
+the source) and a worker (the project router's address):
+
+```bash
+cat > /tmp/ports.py <<'EOF'
+import socket
+for port in (5000, 8774, 8776, 9696, 9876, 443, 6080, 9292, 22):
+    s = socket.socket(); s.settimeout(2)
+    try: s.connect(("10.10.0.101", port)); r = "open"
+    except OSError: r = "closed"
+    print(port, r, end="; ")
+print()
+EOF
+ssh -o LogLevel=error debian@$S python3 - < /tmp/ports.py
+ssh -o LogLevel=error -J debian@$S debian@192.168.10.21 python3 - < /tmp/ports.py
+# both: the first five open, the last four closed
+```
+
+### Replace one VM, or give it a new Debian image
+
+The stack ignores a new image: the provider would apply it as a **Nova rebuild, shown as a change
+in place ("0 to destroy")**, which wipes the root disks of the three VMs at once. A VM takes the
+image of `images.json` when it is replaced on purpose, one at a time, and keeps its address:
+
+```bash
+BAO_TOKEN=$L3_TOKEN tofu plan -input=false -replace='openstack_compute_instance_v2.node["k3s-worker-1"]' -out=l3.plan   # 1 to add, 1 to destroy
+```
+
+Once K3s runs, drain a worker first; replacing the server loses etcd, which must then be restored
+from a snapshot (step 4f). Afterwards remove the old host key
+(`ssh-keygen -R 192.168.10.21`) and read the new one as above.
