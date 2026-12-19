@@ -118,6 +118,11 @@ If the play stops between steps 4 and 6, wait 3 minutes. The timer restores the 
 and turns forwarding off if they hold no `inet akasha` table. The boot file was not touched, so
 fix the role and run it again.
 
+`Timeout (12s) waiting for privilege escalation prompt` is a slow link from the laptop, not the
+firewall (2026-12-19: packets lost, answers after seconds). Measure first, `ping -i 0.5 -c 30
+10.10.0.1`: no loss and a maximum below 500 ms; otherwise change network. `-T 30` lets Ansible
+wait longer and still confirm well before the 180 s.
+
 ```bash
 sudo nft list ruleset                       # one table, inet akasha
 systemctl is-active nftables akasha-forwarding   # active active

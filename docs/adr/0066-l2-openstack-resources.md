@@ -218,3 +218,12 @@ applies it (ADR-0032 Updates):
     router's address, both given by Neutron; only instances have addresses there. Pods share
     that path; without a credential they get nothing from it, and P5 restricts them.
   * OpenBao gets the policy `tofu-l3-state`: the L3 state has its own Transit key.
+* 2026-12-19 (P4 step 4b done on the lab):
+  * Both application credentials log in on `k8s` with their user's roles only (`reader` too,
+    implied by `member`); listing the cloud's users answers 403.
+  * A token with `tofu-l3-state` gets a data key of `tofu-l3`; it is refused `tofu-l2` and
+    `kv/openstack/k3s-cloud`.
+  * From the router, with its address on `ext` as the source: the five ports were closed while
+    only the router's rules were loaded, open once `os-ctl01` had its own; 443, 6080, 9292 and
+    22 stay closed. `lab-health.sh` passed. The router's own rule is tested by the cluster's VMs
+    in step 4c: no machine on `ext` exists before.
