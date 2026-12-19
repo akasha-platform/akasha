@@ -392,8 +392,9 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
 
 * ✅ 4a 2026-12-18 — design: root disks and metadata, how the cluster's API is reached, who
   applies L3 ([ADR-0074](adr/0074-k3s-vms-disks-access-and-first-apply.md)).
-* 4b — identities and paths: the application credentials of `tofu-l3` and `k3s-cloud` in
-  OpenBao, the router's opening from `ext` to the OpenStack APIs.
+* ✅ 4b 2026-12-19 — identities and paths: the application credentials of `tofu-l3` and
+  `k3s-cloud` in OpenBao, the policy `tofu-l3-state`, the opening from `ext` to five OpenStack
+  APIs on the router and `os-ctl01` (PR #218, ADR-0066 Updates).
 * 4c — the L3 stack: server groups, ports, security groups, the three VMs.
 * 4d — K3s with Ansible, pinned; a second run changes nothing.
 * 4e — the cloud integration: a test application with a Cinder volume and a load balancer
