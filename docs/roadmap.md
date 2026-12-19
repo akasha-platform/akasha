@@ -395,7 +395,8 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
 * ✅ 4b 2026-12-19 — identities and paths: the application credentials of `tofu-l3` and
   `k3s-cloud` in OpenBao, the policy `tofu-l3-state`, the opening from `ext` to five OpenStack
   APIs on the router and `os-ctl01` (PR #218, ADR-0066 Updates).
-* 4c — the L3 stack: server groups, ports, security groups, the three VMs.
+* ✅ 4c 2026-12-19 — the stack `l3-k8s`: server group, ports, security groups, the three VMs
+  (PR #220); the whole path from the VMs to the OpenStack APIs checked (ADR-0074 Updates).
 * 4d — K3s with Ansible, pinned; a second run changes nothing.
 * 4e — the cloud integration: a test application with a Cinder volume and a load balancer
   (B24).

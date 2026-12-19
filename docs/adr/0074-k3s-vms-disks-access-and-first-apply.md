@@ -106,3 +106,14 @@ In step 4g: a reboot of `os-ctl01` leaves the nodes `Ready`, and the server is l
     the other compute, where 6 GiB of workers would not fit anyway (ADR-0055).
   * Fixed addresses on `k8s-net` (`.11`, `.21`, `.22`); Neutron picks the floating one, since
     choosing it takes the role `manager`. No user data at all.
+* 2026-12-19 (P4 step 4c done on the lab): 18 resources applied by hand, a second plan empty.
+  * No volume, no config drive; the workers run on different computes, the server next to
+    `k3s-worker-1`.
+  * The server sees the laptop as `10.255.255.1` (was INFERRED). SSH works to the server, and to
+    both workers through it; the bastion and the home node are refused on 22. 6443 is closed to
+    them too, but nothing listens there yet: to be tested again in step 4d.
+  * From the server (floating IP) and a worker (the project router's address), the public API VIP
+    answers on 5000, 8774, 8776, 9696 and 9876, and not on 443, 6080, 9292 and 22: the router's
+    rule of step 4b is proven.
+  * Memory before K3s: 269 MiB used on the server, 261 on a worker; `insa` went from 12 271 to
+    9 822 MiB available (ADR-0069).
