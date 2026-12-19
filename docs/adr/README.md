@@ -81,3 +81,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0072](0072-ci-agent-main-plans-applies-and-drift.md) | The CI agent on `main`: plans after a merge, `/apply`, the nightly drift plan and the ruleset | accepted |
 | [0073](0073-anti-spoofing-on-br-mgmt.md) | Anti-spoofing on `br-mgmt`: libvirt network filters on the router, the bastion, `core` and the runner | accepted |
 | [0074](0074-k3s-vms-disks-access-and-first-apply.md) | The K3s VMs: root disks on the computes, the API through the tailnet, the first applies by hand | accepted |
+| [0075](0075-k3s-installation-and-hardening.md) | Installing K3s: the official collection with a pinned K3s, and a first level of hardening | accepted |

@@ -1,0 +1,48 @@
+---
+# Checks of the cluster, run on the server.
+
+- name: Wait until every node is Ready with the pinned version
+  ansible.builtin.command:
+    argv: [k3s, kubectl, get, nodes, --no-headers]
+  register: k3s_node_nodes
+  changed_when: false
+  # NAME STATUS ROLES AGE VERSION; "Ready" alone: not NotReady, nor Ready,SchedulingDisabled.
+  until: >-
+    k3s_node_nodes.rc == 0 and
+    k3s_node_nodes.stdout_lines | select('search', k3s_node_ready) | list | length == k3s_node_count
+  retries: 20
+  delay: 6
+  vars:
+    k3s_node_ready: "^\\S+\\s+Ready\\s.*\\sv{{ k3s_node_version | regex_escape }}$"
+
+- name: Read the state of the encryption, the tokens, the audit log and the Pod Security default
+  ansible.builtin.shell: |
+    set -o pipefail
+    echo "encryption=$(k3s secrets-encrypt status | awk -F': *' '/^Encryption Status/ { print $2 }')"
+    k3s secrets-encrypt status | grep -q XSalsa20-POLY1305 && echo "provider=secretbox"
+    cd /var/lib/rancher/k3s/server
+    cmp -s token agent-token || echo "tokens=distinct"
+    [ -s logs/audit.log ] && echo "audit=written"
+    # A pod on the host network must be refused (the server only simulates its creation).
+    refusal=$(k3s kubectl -n default run akasha-check --image=none --dry-run=server -o name \
+      --overrides='{"spec":{"hostNetwork":true}}' 2>&1)
+    grep -q 'violates PodSecurity .baseline:' <<<"$refusal" && echo "pods=baseline"
+    stat -c 'kubeconfig=%a' /etc/rancher/k3s/k3s.yaml
+    stat -c 'config=%a' /etc/rancher/k3s/config.yaml
+  args:
+    executable: /bin/bash
+  register: k3s_node_cluster
+  changed_when: false
+
+- name: Check the security settings of the cluster
+  ansible.builtin.assert:
+    that:
+      - "'encryption=Enabled' in k3s_node_cluster.stdout_lines"
+      - "'provider=secretbox' in k3s_node_cluster.stdout_lines"
+      - "'tokens=distinct' in k3s_node_cluster.stdout_lines"
+      - "'audit=written' in k3s_node_cluster.stdout_lines"
+      - "'pods=baseline' in k3s_node_cluster.stdout_lines"
+      - "'kubeconfig=600' in k3s_node_cluster.stdout_lines"
+      - "'config=600' in k3s_node_cluster.stdout_lines"
+    fail_msg: "{{ k3s_node_cluster.stdout_lines }}"
+    quiet: true

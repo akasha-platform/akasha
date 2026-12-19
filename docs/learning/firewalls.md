@@ -12,6 +12,12 @@ address: Keystone 5000 (log in), Nova 8774 (attach a disk), Cinder 8776 (create 
 
 The VMs have a third kind: OpenStack's **security groups**, rules attached to a VM's port.
 
+## What "closed" proves
+
+A port looks closed for two reasons: a firewall refuses us, or no program listens behind it. Only a
+port that someone else can open proves the firewall. SSH on the K3s server: the laptop gets in, the
+bastion does not, so the rule works. The Kubernetes port proved nothing before K3s ran.
+
 ## Loading rules without locking ourselves out
 
 Ansible loads a new rule set "commit confirmed":

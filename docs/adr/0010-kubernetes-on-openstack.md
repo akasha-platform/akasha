@@ -55,3 +55,6 @@ two environments, and integrate with the cloud like production clusters.
 * 2026-12-18 ([ADR-0074](0074-k3s-vms-disks-access-and-first-apply.md)): the root disks are local
   to the computes, the metadata comes from the metadata service (was open question B8). The CI
   node is not created in P4; P5 decides whether it exists (open question B28).
+* 2026-12-19 ([ADR-0075](0075-k3s-installation-and-hardening.md)): the collection is kept, at its tag
+  1.3.0; the K3s it installs is pinned by checksum. The tenant MTU is 1500 (ADR-0054), the pods'
+  1450.

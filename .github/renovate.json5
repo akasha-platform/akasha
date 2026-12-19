@@ -46,7 +46,7 @@
       customType: 'regex',
       managerFilePatterns: ['/^infra/ansible/roles/[^/]+/defaults/main\\.yml$/'],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[a-z_]+_version: (?<currentValue>\\S+)',
+        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[a-z0-9_]+_version: (?<currentValue>\\S+)',
       ],
       extractVersionTemplate: '^v(?<version>.+)$', // tag v2.7.3 -> 2.7.3
     },

@@ -1,0 +1,51 @@
+---
+# The K3s cluster (ADR-0010, ADR-0075). Variables without the prefix k3s_node_ belong to the
+# collection k3s.orchestration, which names them.
+
+server_group: k3s_servers
+agent_group: k3s_workers
+
+# Where the nodes reach the Kubernetes API: the server's address on k8s-net. From outside, the
+# name k8s.akasha.internal stands for its floating IP (the laptop's /etc/hosts).
+api_endpoint: "{{ hostvars[groups['k3s_servers'][0]].k3s_node_ip }}"
+k3s_api_name: k8s.akasha.internal
+
+# No host firewall runs on the nodes: OpenStack's security groups filter (ADR-0074).
+manage_firewall: false
+# The admin's kubeconfig: not copied into debian's home, only to the laptop.
+user_kubectl: false
+kubeconfig: "{{ lookup('env', 'HOME') }}/.kube/akasha.yaml"
+k3s_server_config_mode: "0600"
+
+# /etc/rancher/k3s/config.yaml of the server.
+server_config_yaml: |
+  # etcd, not SQLite: snapshots to S3 and a restore (step 4f).
+  cluster-init: true
+  node-ip: {{ k3s_node_ip }}
+  tls-san: [{{ k3s_node_ip }}, {{ ansible_host }}, {{ k3s_api_name }}]
+  # Agents join with a token of their own: the server's is an admin's credential.
+  agent-token-file: /etc/rancher/k3s/agent-token
+  write-kubeconfig-mode: "0600"
+  # Applications never run on the server.
+  node-taint: ["CriticalAddonsOnly=true:NoExecute"]
+  # Replaced by OpenStack's cloud provider and Cinder (step 4e) and by Argo CD's Traefik (P5).
+  disable: [traefik, servicelb, local-storage]
+  disable-cloud-controller: true
+  kubelet-arg: ["cloud-provider=external"]
+  # Security (ADR-0075).
+  secrets-encryption: true
+  secrets-encryption-provider: secretbox
+  protect-kernel-defaults: true
+  kube-apiserver-arg:
+    - admission-control-config-file=/etc/rancher/k3s/admission.yaml
+    - audit-policy-file=/etc/rancher/k3s/audit-policy.yaml
+    - audit-log-path=/var/lib/rancher/k3s/server/logs/audit.log
+    - audit-log-maxage=30
+    - audit-log-maxbackup=10
+    - audit-log-maxsize=100
+
+# The same file on a worker.
+agent_config_yaml: |
+  node-ip: {{ k3s_node_ip }}
+  kubelet-arg: ["cloud-provider=external"]
+  protect-kernel-defaults: true

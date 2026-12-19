@@ -114,3 +114,5 @@ Lessons from the lab, for the commands of a runbook or a step:
 * [opentofu-l3.md](opentofu-l3.md) — the K3s cluster's OpenStack identities (create, check and
   replace the application credentials of `tofu-l3` and `k3s-cloud`), its path to the APIs, and
   its VMs (stack `l3-k8s`: apply, check, replace one)
+* [k3s.md](k3s.md) — the K3s cluster: install or change it, `kubectl` from the laptop, the server's
+  token, the pods' network, upgrade

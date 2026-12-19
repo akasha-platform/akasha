@@ -1,0 +1,21 @@
+# Managed by Ansible (role k3s_node, ADR-0075). Pods of a namespace without labels of its own must
+# meet the Pod Security Standard "baseline": no privileged container, no host network, no host
+# path. "restricted" only warns. A namespace that needs more says so in its labels, in git.
+apiVersion: apiserver.config.k8s.io/v1
+kind: AdmissionConfiguration
+plugins:
+  - name: PodSecurity
+    configuration:
+      apiVersion: pod-security.admission.config.k8s.io/v1
+      kind: PodSecurityConfiguration
+      defaults:
+        enforce: baseline
+        enforce-version: latest
+        audit: restricted
+        audit-version: latest
+        warn: restricted
+        warn-version: latest
+      exemptions:
+        usernames: []
+        runtimeClasses: []
+        namespaces: [kube-system]
