@@ -30,6 +30,11 @@ application: "I need 5 GB" ──► Kubernetes ──► interpreter ──► 
 * the **cloud controller manager** gives each node its identity and asks for load balancers;
 * the **CSI driver** asks for volumes and attaches them to the right machine.
 
+The identity is needed because the same machine has two names: `k3s-worker-1` for Kubernetes, a long ID
+for OpenStack. "Attach this disk to k3s-worker-1" means nothing to OpenStack until Kubernetes knows the
+ID. It never changes while the machine lives (reboot, resize, migration); a machine created again under
+the same name is another one, and must register again.
+
 They log in to OpenStack with the credential `k3s-cloud`. If OpenStack is down, running applications
 go on; only new requests wait.
 

@@ -400,7 +400,7 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
 * ✅ 4d 2026-12-19 — K3s v1.37.3 with the official collection, pinned and hardened (PRs #223,
   #224, ADR-0075); a second run does not restart it. Upgrade to v1.37.4 from 2026-12-22.
 * 4e — the cluster's link to OpenStack ([ADR-0076](adr/0076-k3s-link-to-openstack.md)):
-  * 4e-1 — the cloud provider: nodes initialised, CoreDNS running;
+  * ✅ 4e-1 2026-12-19 — the cloud provider: nodes initialised, CoreDNS running (PR #226);
   * 4e-2 — Cinder volumes: data that follows a pod from one worker to the other;
   * 4e-3 — load balancers: a page opened from the laptop, a worker lost, B24.
 * 4f — etcd snapshots to S3, and a cluster rebuilt from one (A4).

@@ -78,3 +78,10 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
   https://github.com/kubernetes/cloud-provider-openstack/blob/v1.37.1/docs/openstack-cloud-controller-manager/using-openstack-cloud-controller-manager.md
 * K3s' Helm controller: https://docs.k3s.io/add-ons/helm
 * Related: ADR-0010, ADR-0057, ADR-0066, ADR-0074, ADR-0075; open question B24.
+
+## Updates
+
+* 2026-12-19 (P4 step 4e-1 done on the lab): the three nodes have their `openstack:///` identity and
+  their flavor's name, no taint `uninitialized` is left; CoreDNS and metrics-server run. A pod resolves
+  a name of the cluster, `api.akasha.internal` and a name of the Internet. This is the first use of the
+  credential `k3s-cloud` and of the path opened in step 4b by a program of the cluster.
