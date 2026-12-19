@@ -116,7 +116,7 @@ kubectl delete ds/akasha-net
 Once the release is 6 days old: change the version and the two SHA-256 in the role's defaults (the
 binary's from the release's `sha256sum-amd64.txt`, the script's from `install.sh` at the same tag),
 then run the playbook: it restarts the server, then the workers. One minor version at a time, after
-a snapshot of etcd (step 4f). To be tried in step 4g.
+a snapshot of etcd (step 4f). First one: v1.37.3 to v1.37.4, from 2026-12-22 (ADR-0075).
 
 ## Remove K3s
 

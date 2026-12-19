@@ -88,3 +88,9 @@ the laptop and closed from the bastion.
 * Encryption providers: https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
 * Pod Security Standards: https://kubernetes.io/docs/concepts/security/pod-security-standards/
 * Related: ADR-0010, ADR-0022, ADR-0074; open question B1.
+
+## Updates
+
+* 2026-12-19 (owner's choice): the first install uses **v1.37.3** (2026-12-02), the version tested
+  before the lab; v1.37.4 (2026-12-16) is inside the release cooldown (ADR-0022) until 2026-12-22.
+  The upgrade to it then tries the upgrade path while the cluster is empty.
