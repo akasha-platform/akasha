@@ -397,7 +397,8 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
   APIs on the router and `os-ctl01` (PR #218, ADR-0066 Updates).
 * ✅ 4c 2026-12-19 — the stack `l3-k8s`: server group, ports, security groups, the three VMs
   (PR #220); the whole path from the VMs to the OpenStack APIs checked (ADR-0074 Updates).
-* 4d — K3s with Ansible, pinned; a second run changes nothing.
+* ✅ 4d 2026-12-19 — K3s v1.37.3 with the official collection, pinned and hardened (PRs #223,
+  #224, ADR-0075); a second run does not restart it. Upgrade to v1.37.4 from 2026-12-22.
 * 4e — the cloud integration: a test application with a Cinder volume and a load balancer
   (B24); the workers' unit back to `Type=notify` (ADR-0075).
 * 4f — etcd snapshots to S3, and a cluster rebuilt from one (A4).
