@@ -22,3 +22,4 @@ disable_backends = ["asdf", "vfox"] # never run third-party plugin scripts
 "aqua:FiloSottile/age"          = "1.3.2"   # encrypts the offline root CA key and the unseal shares (ADR-0044)
 "aqua:restic/restic"            = "0.20.0"  # off-site backups to AWS S3 with Object Lock (ADR-0048)
 "aqua:openbao/openbao/bao"       = "2.7.3"   # the CLI, same version as core's server; SSH certificates from the bastion (ADR-0050)
+"aqua:kubernetes/kubernetes/kubectl" = "1.37.4"  # same minor as the cluster (ADR-0075)

@@ -1,0 +1,79 @@
+---
+# Prepares a node for the collection k3s.orchestration (ADR-0075): the pinned K3s, the kernel
+# settings the kubelet asks for and, on the server, the files its configuration names.
+
+# The collection's own variable, from the single place where the version is pinned.
+- name: Give the collection the pinned version
+  ansible.builtin.set_fact: # noqa: var-naming[no-role-prefix]
+    k3s_version: "v{{ k3s_node_version }}"
+
+# Certificates and etcd need the right time. Neutron's DHCP names the router's NTP server.
+- name: Read the address and the clock's state
+  ansible.builtin.shell: |
+    set -o pipefail
+    ip -4 -o addr show scope global | awk '{ split($4, a, "/"); print "ip=" a[1] }'
+    echo "ntp=$(timedatectl show --property=NTPSynchronized --value)"
+    echo "swap=$(swapon --show --noheadings | wc -l)"
+  args:
+    executable: /bin/bash
+  register: k3s_node_state
+  changed_when: false
+  check_mode: false
+
+- name: Check the node's address, a synchronised clock and no swap
+  ansible.builtin.assert:
+    that:
+      - ('ip=' ~ k3s_node_ip) in k3s_node_state.stdout_lines
+      - "'ntp=yes' in k3s_node_state.stdout_lines"
+      - "'swap=0' in k3s_node_state.stdout_lines"
+    fail_msg: "{{ k3s_node_state.stdout_lines }}"
+    quiet: true
+
+# K3s runs with protect-kernel-defaults: the kubelet refuses to start on other values instead of
+# changing them itself (K3s' CIS guide).
+- name: Set the kernel parameters the kubelet expects
+  ansible.builtin.copy:
+    src: 90-akasha-kubelet.conf
+    dest: /etc/sysctl.d/90-akasha-kubelet.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Load the kubelet's kernel parameters
+
+- name: Load changed kernel parameters now
+  ansible.builtin.meta: flush_handlers
+
+# --- The pinned K3s --------------------------------------------------------------------------
+
+# A changed binary restarts K3s in the collection's roles, which compare its fingerprint.
+- name: Install the K3s binary, checked against its pinned SHA-256
+  ansible.builtin.get_url:
+    url: "https://github.com/k3s-io/k3s/releases/download/v{{ k3s_node_version | urlencode }}/k3s"
+    dest: /usr/local/bin/k3s
+    checksum: "sha256:{{ k3s_node_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+    timeout: 120
+
+# The collection runs this path, and downloads https://get.k3s.io over it only when the installed
+# K3s is missing or older than the version above.
+- name: Install K3s' install script of the same release, checked against its pinned SHA-256
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/k3s-io/k3s/v{{ k3s_node_version | urlencode }}/install.sh"
+    dest: /usr/local/bin/k3s-install.sh
+    checksum: "sha256:{{ k3s_node_install_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check that the installed K3s is the pinned one, so that the collection downloads nothing
+  ansible.builtin.command: /usr/local/bin/k3s --version
+  register: k3s_node_installed
+  changed_when: false
+  failed_when: k3s_node_installed.rc != 0 or ('k3s version v' ~ k3s_node_version ~ ' ') not in k3s_node_installed.stdout
+  when: not ansible_check_mode
+
+- name: Prepare the server
+  ansible.builtin.include_tasks: server.yml
+  when: k3s_node_is_server

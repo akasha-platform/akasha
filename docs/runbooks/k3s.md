@@ -1,0 +1,125 @@
+# The K3s cluster
+
+Design: [ADR-0010](../adr/0010-kubernetes-on-openstack.md),
+[ADR-0075](../adr/0075-k3s-installation-and-hardening.md). The VMs:
+[opentofu-l3.md](opentofu-l3.md).
+
+| Part | Where |
+|---|---|
+| K3s' version and checksums | `infra/ansible/roles/k3s_node/defaults/main.yml` |
+| The cluster's configuration | `infra/ansible/inventories/lab/group_vars/k3s_cluster.yml` |
+| Admission and audit policies | `infra/ansible/roles/k3s_node/files/` |
+| The playbook | `infra/ansible/playbooks/k3s.yml`, tags `base`, `k3s`, `verify`, `kubeconfig` |
+
+**Never add `--diff` or `-v` to a real run**: the join tokens go through these tasks.
+
+## Install, or apply a change
+
+From the laptop, after `mise install` and the collections
+(`uv run --locked ansible-galaxy collection install -r collections/requirements.yml -p collections`
+in `infra/ansible`). Check the link to the lab first ([router.md](router.md), "Firewall and
+forwarding").
+
+```bash
+cd infra/ansible
+uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --check -e "@$HOME/akasha-private/lab_vms.yml"
+uv run --locked ansible-playbook playbooks/k3s.yml -T 30 -e "@$HOME/akasha-private/lab_vms.yml"
+```
+
+The dry run stops before the workers' K3s: the collection cannot simulate it on an empty machine.
+The playbook ends with its own checks: every node `Ready` in the pinned version, Secrets encrypted,
+two distinct tokens, the audit log written, a pod on the host's network refused.
+
+**A second run** reports `changed=1` on the server and `changed=2` on each worker: the collection
+always runs K3s' install script. What must not change is K3s' start time:
+
+```bash
+for h in k3s-server-1:k3s k3s-worker-1:k3s-agent k3s-worker-2:k3s-agent; do
+  uv run --locked ansible ${h%%:*} -b -m ansible.builtin.command -a "systemctl show ${h##*:} -p ExecMainStartTimestamp -p NRestarts"
+done
+```
+
+If the check of the clock fails (`ntp=no`): the VMs get the router's NTP server from Neutron's DHCP;
+see `timedatectl timesync-status` on the VM and [router.md](router.md), "Check time".
+
+## Access from the laptop
+
+Once, the API's name:
+
+```bash
+grep -qF '# akasha (ADR-0075)' /etc/hosts \
+  || echo '10.20.0.162 k8s.akasha.internal  # akasha (ADR-0075)' | sudo tee -a /etc/hosts >/dev/null
+export KUBECONFIG=~/.kube/akasha.yaml
+kubectl get nodes -o wide
+kubectl get pods -A
+```
+
+`~/.kube/akasha.yaml` is the cluster's admin: never in the repository nor in a message. Lost or
+outdated: run the playbook with `--tags kubeconfig`. Until step 4e, CoreDNS, metrics-server and the
+Gateway API job are `Pending`.
+
+6443 is for the laptop only: `open` from it, `closed` from the bastion.
+
+```bash
+timeout 4 bash -c '</dev/tcp/10.20.0.162/6443' && echo "laptop: open"
+ssh -o LogLevel=error debian@10.10.0.10 "timeout 4 bash -c '</dev/tcp/10.20.0.162/6443' 2>/dev/null && echo 'bastion: OPEN (wrong)' || echo 'bastion: closed'"
+```
+
+## The server's token in OpenBao (once, after the install)
+
+Without it, a snapshot of etcd cannot be restored: it encrypts the cluster's keys. In an OpenBao
+session ([opentofu-l2.md](opentofu-l2.md), "Every session", which gives `$ADMIN`); the token is
+never on the screen:
+
+```bash
+BAO_TOKEN="$ADMIN" bao token capabilities kv/data/k3s/server-token | grep -q create && \
+ssh -o LogLevel=error debian@10.20.0.162 'sudo cat /var/lib/rancher/k3s/server/token' \
+  | python3 -c 'import json,sys; t=sys.stdin.read().strip(); assert t.startswith("K10"); print(json.dumps({"token": t}))' \
+  | BAO_TOKEN="$ADMIN" bao kv put -cas=0 -format=json kv/k3s/server-token - \
+  | python3 -c 'import json,sys; print("kv version", json.load(sys.stdin)["data"]["version"])'
+# the same on both sides:
+ssh -o LogLevel=error debian@10.20.0.162 'sudo cat /var/lib/rancher/k3s/server/token' | tr -d '\n' | sha256sum | cut -c1-12
+BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/server-token | tr -d '\n' | sha256sum | cut -c1-12
+```
+
+## The pods' network between the nodes
+
+Before CoreDNS runs, by address. The pods tolerate every taint, so each node gets one:
+
+```bash
+kubectl apply -f - <<'EOF'
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: akasha-net, namespace: default}
+spec:
+  selector: {matchLabels: {app: akasha-net}}
+  template:
+    metadata: {labels: {app: akasha-net}}
+    spec:
+      tolerations: [{operator: Exists}]
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: web
+          image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028  # 1.37
+          command: [sh, -c, "mkdir -p /tmp/w && hostname > /tmp/w/index.html && exec httpd -f -p 8080 -h /tmp/w"]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+EOF
+kubectl rollout status ds/akasha-net --timeout=120s
+for p in $(kubectl get pods -l app=akasha-net -o name); do for ip in $(kubectl get pods -l app=akasha-net -o jsonpath='{.items[*].status.podIP}'); do
+  echo "$p -> $ip: $(kubectl exec $p -- wget -qO- -T 4 http://$ip:8080/ 2>&1)"; done; done   # nine answers
+kubectl delete ds/akasha-net
+```
+
+## Upgrade K3s
+
+Once the release is 6 days old: change the version and the two SHA-256 in the role's defaults (the
+binary's from the release's `sha256sum-amd64.txt`, the script's from `install.sh` at the same tag),
+then run the playbook: it restarts the server, then the workers. One minor version at a time, after
+a snapshot of etcd (step 4f). To be tried in step 4g.
+
+## Remove K3s
+
+Destroys the cluster and everything in etcd. On the workers first, then the server:
+`sudo k3s-agent-uninstall.sh`, `sudo k3s-uninstall.sh`. Replacing the VMs
+([opentofu-l3.md](opentofu-l3.md)) does the same from a clean system.

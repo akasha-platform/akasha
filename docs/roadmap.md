@@ -399,7 +399,7 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
   (PR #220); the whole path from the VMs to the OpenStack APIs checked (ADR-0074 Updates).
 * 4d — K3s with Ansible, pinned; a second run changes nothing.
 * 4e — the cloud integration: a test application with a Cinder volume and a load balancer
-  (B24).
+  (B24); the workers' unit back to `Type=notify` (ADR-0075).
 * 4f — etcd snapshots to S3, and a cluster rebuilt from one (A4).
 * 4g — failure tests, the cluster in the home node's monitoring, and the memory measured: the
   cuts of B1 are chosen from it before P5.

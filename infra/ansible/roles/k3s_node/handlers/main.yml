@@ -1,0 +1,11 @@
+---
+- name: Load the kubelet's kernel parameters
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/90-akasha-kubelet.conf
+  changed_when: true
+
+# The collection's fingerprint does not cover these files: clear it, so that its server role
+# restarts K3s. On a first install there is none.
+- name: Restart K3s after a changed policy
+  ansible.builtin.file:
+    path: /etc/rancher/k3s/k3s-ansible-restart.state
+    state: absent

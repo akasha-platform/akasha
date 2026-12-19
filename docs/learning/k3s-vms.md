@@ -18,6 +18,13 @@ goes through the server (`ssh -J`).
 * The **applications' data** is on Cinder volumes, network disks kept by OpenStack: a volume survives
   its VM and can be attached to another.
 
+## Why the cluster waits for OpenStack
+
+Every node gets an identity that can never be changed, like a badge. K3s could write its own
+(`k3s://…`), which OpenStack would not recognise. So the nodes are told to wait for OpenStack's: until
+step 4e they are `Ready` but marked "not initialised", and CoreDNS, the cluster's phone book (a
+service's name → its address), is `Pending`: waiting, not broken.
+
 ## A trap in the provider
 
 A new Debian image in the code looks like a small change, "1 to change, 0 to destroy", but the VM is

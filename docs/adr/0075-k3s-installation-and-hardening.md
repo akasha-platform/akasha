@@ -1,0 +1,90 @@
+---
+status: accepted
+date: 2026-12-19
+decision-makers: dhuy21
+---
+
+# Installing K3s: the official collection with a pinned K3s, and a first level of hardening
+
+## Context and Problem Statement
+
+Step 4d installs K3s on the VMs of [ADR-0074](0074-k3s-vms-disks-access-and-first-apply.md).
+[ADR-0010](0010-kubernetes-on-openstack.md) chose the collection `k3s.orchestration`, pinned by
+commit. Reading its version 1.3.0 (VERIFIED in the source) showed two limits:
+* it downloads the current install script from `https://get.k3s.io` and runs it as root, without
+  a checksum;
+* it runs that script at every run and always reports `changed`, so "a second run changes nothing"
+  cannot be read from Ansible's recap.
+
+How much of K3s' security settings to turn on from the first day was open too.
+
+Goals served (architecture overview §0): security, and the cluster in which CI/CD will run. No
+goal is left; ADR-0010 is kept.
+
+## Considered Options
+
+* **Installation:** **the official collection** · a role of our own.
+* **Hardening:** secrets encryption only · **a middle level** · all of K3s' CIS guide.
+
+## Decision Outcome
+
+Chosen by the owner on 2026-12-19 (the options in bold).
+
+* **The collection** comes from git, at the commit of its tag 1.3.0 (it is not on Galaxy).
+* **What it runs is pinned.** It downloads nothing when the wanted K3s is already installed. The
+  role `k3s_node` therefore installs the binary and the install script of the same release first,
+  both checked against a SHA-256 in the repository. The collection is used as it is.
+* **One cluster configuration**, in `inventories/lab/group_vars/k3s_cluster.yml`:
+  * etcd (`cluster-init`), the server's taint, and no Traefik, ServiceLB, local storage or built-in
+    cloud controller, as ADR-0010 decided;
+  * nodes wait for OpenStack's cloud provider (`cloud-provider=external`) from the start: a node's
+    `providerID` cannot be changed afterwards.
+* **Two join tokens.** The workers join with an agent token made on the server: by default they
+  would hold the server's, which is an admin's credential. The server's token also encrypts the
+  cluster's keys in etcd; a copy goes to OpenBao for the restore (step 4f).
+* **The middle level of hardening:**
+  * Secrets encrypted in etcd, with `secretbox` (the default `aescbc` is the weaker provider
+    according to Kubernetes' documentation);
+  * an audit log: who did what, never a request's content; 30 days, 1 GB at most;
+  * `protect-kernel-defaults`;
+  * Pod Security Standard `baseline` enforced in every namespace but `kube-system`, `restricted`
+    as a warning.
+* **The admin's kubeconfig** goes to the laptop only, `~/.kube/akasha.yaml`, mode 600. The API's
+  name is `k8s.akasha.internal`, the server's floating IP in the laptop's `/etc/hosts`.
+
+### Consequences
+
+* Good, because nothing unverified runs as root, and upgrades change three values in one file.
+* Good, because a stolen worker does not give the cluster's admin token.
+* Bad, because a second run reports three `changed` tasks (the install script on each kind of node,
+  the workers' token line). K3s is not restarted: the proof is its start time, not the recap.
+* Bad, because add-ons of P5 that need host access must label their namespace.
+* Bad, because until step 4e CoreDNS and metrics-server stay `Pending`: they do not tolerate the
+  taint `uninitialized` that the cloud provider removes.
+* Compared with the industry: the collection is the common way to install K3s with Ansible, usually
+  with its download as it is; pinning is stricter. `baseline` is looser than the CIS guide
+  (`restricted`) and stricter than the default of managed clouds (nothing enforced).
+
+### Confirmation
+
+Before the lab, on two throwaway VMs on the laptop (the lab's Debian image, K3s v1.37.3): an
+install from zero in 44 s; a second run without a restart; a changed policy restarts the server
+only; both nodes `Ready` after a reboot; pods of the two nodes reach each other; a pod on the
+host's network refused; a Secret's value found neither in etcd's files nor in the audit log; no
+token in Ansible's output.
+
+That test also found that a **K3s agent never reports its start to systemd** before the cloud
+provider has initialised the node, which blocked the collection for ever: the workers' unit uses
+`Type=exec` until step 4e (`group_vars/k3s_workers.yml`).
+
+On the lab: runbook [k3s.md](../runbooks/k3s.md), with the check left from step 4c: 6443 open from
+the laptop and closed from the bastion.
+
+## More Information
+
+* The collection: https://github.com/k3s-io/k3s-ansible/tree/1.3.0
+* K3s tokens: https://docs.k3s.io/cli/token
+* K3s' CIS hardening guide: https://docs.k3s.io/security/hardening-guide
+* Encryption providers: https://kubernetes.io/docs/tasks/administer-cluster/encrypt-data/
+* Pod Security Standards: https://kubernetes.io/docs/concepts/security/pod-security-standards/
+* Related: ADR-0010, ADR-0022, ADR-0074; open question B1.

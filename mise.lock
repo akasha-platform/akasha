@@ -66,6 +66,15 @@ checksum_source = "mise-versions"
 url = "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz"
 url_api = "https://api.github.com/repos/koalaman/shellcheck/releases/assets/279056942"
 
+[[tools."aqua:kubernetes/kubernetes/kubectl"]]
+version = "1.37.4"
+backend = "aqua:kubernetes/kubernetes/kubectl"
+specifiers = ["1.37.4"]
+
+[tools."aqua:kubernetes/kubernetes/kubectl"."platforms.linux-x64"]
+checksum = "sha256:dbb78632a3ce9f64c5dbe98bf4200d3063ef67f806745cdf95caf0e1497f4ca8"
+url = "https://dl.k8s.io/v1.37.4/bin/linux/amd64/kubectl"
+
 [[tools."aqua:openbao/openbao/bao"]]
 version = "2.7.3"
 backend = "aqua:openbao/openbao/bao"

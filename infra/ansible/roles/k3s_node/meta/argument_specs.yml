@@ -1,0 +1,42 @@
+---
+argument_specs:
+  main:
+    short_description: A node of the K3s cluster, before the official collection (ADR-0075)
+    options:
+      k3s_node_version:
+        type: str
+        description: K3s release, without the leading v.
+      k3s_node_sha256:
+        type: str
+        description: SHA-256 of the release's k3s binary (amd64).
+      k3s_node_install_sha256:
+        type: str
+        description: SHA-256 of install.sh at the release's tag.
+      k3s_node_is_server:
+        type: bool
+        description: Whether this node is the K3s server.
+      k3s_node_ip:
+        type: str
+        required: true
+        description: The node's address on k8s-net.
+  verify:
+    short_description: Checks of the K3s cluster, run on the server
+    options:
+      k3s_node_version:
+        type: str
+        description: K3s release, without the leading v.
+      k3s_node_count:
+        type: int
+        required: true
+        description: How many nodes the cluster must have.
+  kubeconfig:
+    short_description: The admin's kubeconfig on the laptop, read from the server
+    options:
+      k3s_node_kubeconfig:
+        type: str
+        required: true
+        description: Where to write it on the laptop.
+      k3s_node_api_url:
+        type: str
+        required: true
+        description: The Kubernetes API as the laptop reaches it.

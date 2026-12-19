@@ -19,6 +19,8 @@ dev = [
   "pre-commit-hooks>=6,<7",
   # OpenTofu state passphrase from the desktop keyring (infra/opentofu/scripts, ADR-0031)
   "keyring>=25.7,<26",
+  # the filter ansible.utils.ipwrap of the collection k3s.orchestration (ADR-0075)
+  "netaddr>=1.3,<2",
 ]
 # Kolla-Ansible 2026.1, installed on the bastion only: `uv sync --locked --group kolla`
 # (ADR-0051). It uses the dev group's ansible-core (Kolla needs >=2.19,!=2.19.0,<2.21).

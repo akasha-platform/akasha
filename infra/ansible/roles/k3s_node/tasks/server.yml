@@ -1,0 +1,35 @@
+---
+# The files that the server's config.yaml names (inventories/lab/group_vars/k3s_cluster.yml).
+
+- name: Create the directories of the configuration and of the audit log
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/rancher/k3s, mode: "0755"}
+    - {path: /var/lib/rancher/k3s/server/logs, mode: "0700"}
+
+- name: Write the admission and the audit configuration
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/etc/rancher/k3s/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: [admission.yaml, audit-policy.yaml]
+  notify: Restart K3s after a changed policy
+
+# Without a token of its own, an agent joins with the server's, which is an admin's credential.
+# Made on the server and kept: a later run changes nothing.
+- name: Make the agents' join token, once
+  ansible.builtin.shell: |
+    set -o pipefail
+    umask 077
+    od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > /etc/rancher/k3s/agent-token.new
+    mv /etc/rancher/k3s/agent-token.new /etc/rancher/k3s/agent-token
+  args:
+    executable: /bin/bash
+    creates: /etc/rancher/k3s/agent-token

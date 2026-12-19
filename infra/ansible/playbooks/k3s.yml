@@ -1,0 +1,92 @@
+---
+# The K3s cluster (ADR-0010, ADR-0075): the VMs' base, then the official collection
+# k3s.orchestration with a K3s that the role k3s_node has pinned. Never add --diff or -v to a
+# real run: the join tokens go through these tasks. Runbook k3s.md:
+#   uv run --locked ansible-playbook playbooks/k3s.yml -e "@$HOME/akasha-private/lab_vms.yml"
+- name: Prepare the nodes
+  hosts: k3s_cluster
+  become: true
+  gather_facts: true
+  environment: &c_locale
+    LC_ALL: C
+    LANGUAGE: C
+  pre_tasks:
+    - name: Check the private input of the VM base
+      ansible.builtin.import_role:
+        name: vm_base
+        tasks_from: check
+      tags: [base]
+  roles:
+    - role: vm_base
+      tags: [base]
+    - role: k3s.orchestration.prereq
+      tags: [k3s]
+    - role: k3s_node
+      tags: [k3s]
+
+- name: Run the K3s server
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  environment: *c_locale
+  pre_tasks:
+    # The collection fetches the admin's kubeconfig there when it finds kubectl on the laptop.
+    - name: Create the laptop's private directory for the kubeconfig
+      ansible.builtin.file:
+        path: "{{ kubeconfig | dirname }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+      tags: [k3s, kubeconfig]
+  roles:
+    - role: k3s.orchestration.k3s_server
+      tags: [k3s]
+  post_tasks:
+    # In its secure form: it holds the hash of the cluster's CA, so that an agent checks the
+    # server before it sends the token.
+    - name: Read the agents' token
+      ansible.builtin.slurp:
+        src: /var/lib/rancher/k3s/server/agent-token
+      register: k3s_agent_token
+      no_log: true
+      when: not ansible_check_mode
+      tags: [k3s]
+
+- name: Join the workers
+  hosts: k3s_workers
+  become: true
+  gather_facts: false
+  environment: *c_locale
+  vars:
+    token: "{{ hostvars[groups['k3s_servers'][0]].k3s_agent_token.content | b64decode | trim }}"
+  roles:
+    # A dry run of this role fails on a worker without K3s (files it has not written).
+    - role: k3s.orchestration.k3s_agent
+      when: not ansible_check_mode
+      tags: [k3s]
+
+- name: Check the cluster and give the owner access
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  environment: *c_locale
+  tasks:
+    - name: Check the cluster
+      ansible.builtin.import_role:
+        name: k3s_node
+        tasks_from: verify
+      vars:
+        k3s_node_count: "{{ groups['k3s_cluster'] | length }}"
+      when: not ansible_check_mode
+      tags: [k3s, verify]
+
+    - name: Write the admin's kubeconfig on the laptop
+      ansible.builtin.import_role:
+        name: k3s_node
+        tasks_from: kubeconfig
+      vars:
+        k3s_node_kubeconfig: "{{ kubeconfig }}"
+        k3s_node_api_url: "https://{{ k3s_api_name }}:6443"
+      when: not ansible_check_mode
+      tags: [k3s, kubeconfig]
