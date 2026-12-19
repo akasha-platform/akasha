@@ -1,0 +1,24 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloud-config
+  namespace: kube-system
+type: Opaque
+stringData:
+  ca.crt: {{ lookup('ansible.builtin.file', k3s_cloud_ca_file) | to_json }}
+  cloud.conf: |
+    [Global]
+    auth-url={{ k3s_cloud_auth_url }}
+    region={{ k3s_cloud_region }}
+    application-credential-id={{ k3s_cloud_credential_id }}
+    application-credential-secret={{ k3s_cloud_credential_secret }}
+    ca-file=/etc/config/ca.crt
+
+    [LoadBalancer]
+    # OVN's load balancers: no amphora VM, this algorithm only (ADR-0057).
+    lb-provider=ovn
+    lb-method=SOURCE_IP_PORT
+    # A worker that stops answering gets no more connections.
+    create-monitor=true
+    # OpenTofu owns the nodes' security groups (ADR-0074, ADR-0076).
+    manage-security-groups=false

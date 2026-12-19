@@ -1,0 +1,36 @@
+# Managed by Ansible (role k3s_cloud, ADR-0076): K3s installs this chart.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: openstack-cloud-controller-manager
+  namespace: kube-system
+spec:
+  targetNamespace: kube-system
+  # Installed while the nodes are still "uninitialized": this chart is what initialises them.
+  bootstrap: true
+  # The archive itself, checked by Ansible: nothing is downloaded by the cluster.
+  chartContent: {{ k3s_cloud_occm_chart.content }}
+  valuesContent: |
+    image:
+      tag: {{ k3s_cloud_occm_image_tag | to_json }}
+    cluster:
+      name: {{ k3s_cloud_cluster_name }}
+    # The Secret comes from the role, not from the chart.
+    secret:
+      create: false
+      name: cloud-config
+    # On the K3s server, which labels itself "true" and keeps applications away with a taint.
+    nodeSelector:
+      node-role.kubernetes.io/control-plane: "true"
+    tolerations:
+      - {key: node.cloudprovider.kubernetes.io/uninitialized, value: "true", effect: NoSchedule}
+      - {key: CriticalAddonsOnly, operator: Exists}
+    # The node's resolver, which knows api.akasha.internal: CoreDNS cannot run before this pod.
+    dnsPolicy: Default
+    # No pod route to program in Neutron: Flannel carries the pods' traffic.
+    enabledControllers: [cloud-node, cloud-node-lifecycle, service]
+    # Directories of kubeadm clusters, absent here.
+    extraVolumes: []
+    extraVolumeMounts: []
+    resources:
+      requests: {cpu: 20m, memory: 48Mi}

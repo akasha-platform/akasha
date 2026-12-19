@@ -21,9 +21,10 @@ goes through the server (`ssh -J`).
 ## Why the cluster waits for OpenStack
 
 Every node gets an identity that can never be changed, like a badge. K3s could write its own
-(`k3s://…`), which OpenStack would not recognise. So the nodes are told to wait for OpenStack's: until
-step 4e they are `Ready` but marked "not initialised", and CoreDNS, the cluster's phone book (a
-service's name → its address), is `Pending`: waiting, not broken.
+(`k3s://…`), which OpenStack would not recognise. So the nodes are told to wait for OpenStack's
+([kubernetes-basics.md](kubernetes-basics.md), "The interpreters"). Until then they are `Ready` but
+marked "not initialised", and CoreDNS, the cluster's phone book (a service's name → its address), is
+`Pending`: waiting, not broken.
 
 ## A trap in the provider
 

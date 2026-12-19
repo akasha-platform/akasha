@@ -104,3 +104,5 @@ the laptop and closed from the bastion.
   * Memory used without any workload: 706 MiB of 1 974 on the server, about 355 of 2 979 on a
     worker; `insa` keeps 7 102 MiB available (9 822 before). For B1.
   * The server's token is in OpenBao, `kv/k3s/server-token`, identical to the server's file.
+* 2026-12-19 ([ADR-0076](0076-k3s-link-to-openstack.md)): the cloud provider is installed before the
+  workers join, so their unit goes back to K3s' own `Type=notify`.

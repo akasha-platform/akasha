@@ -1,7 +1,0 @@
----
-# Until step 4e installs OpenStack's cloud provider, a K3s agent never tells systemd that it is up:
-# its network policy controller waits until the taint node.cloudprovider.kubernetes.io/uninitialized
-# is removed, and `systemctl start` would wait with it, without a limit. With the type `exec`, the
-# start returns at once and the role k3s_node checks that the node is Ready. Remove this in 4e.
-extra_install_envs:
-  INSTALL_K3S_TYPE: exec

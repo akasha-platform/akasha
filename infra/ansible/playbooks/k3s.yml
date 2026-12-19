@@ -24,10 +24,10 @@
     - role: k3s_node
       tags: [k3s]
 
-- name: Run the K3s server
+- name: Run the K3s server and the cluster's link to OpenStack
   hosts: k3s_servers
   become: true
-  gather_facts: false
+  gather_facts: true
   environment: *c_locale
   pre_tasks:
     # The collection fetches the admin's kubeconfig there when it finds kubectl on the laptop.
@@ -52,6 +52,12 @@
       no_log: true
       when: not ansible_check_mode
       tags: [k3s]
+    # Before the workers: their K3s waits for the cloud provider when it starts.
+    - name: Connect the cluster to OpenStack
+      ansible.builtin.import_role:
+        name: k3s_cloud
+      when: not ansible_check_mode
+      tags: [k3s, cloud]
 
 - name: Join the workers
   hosts: k3s_workers
