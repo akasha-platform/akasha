@@ -120,7 +120,7 @@ In a new terminal (never one where the admin's token is exported):
 
 ```bash
 cd ~/Documents/dev/Projets/akasha && eval "$(mise activate bash)" && set -o pipefail
-unset VAULT_TOKEN BAO_TOKEN
+unset VAULT_TOKEN BAO_TOKEN OS_APPLICATION_CREDENTIAL_ID OS_APPLICATION_CREDENTIAL_SECRET   # else "session ok" may come from an old one
 aws login --profile akasha-l0 --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # when the session has expired
 export AWS_PROFILE=akasha-l0 AWS_REGION=eu-west-3 BAO_ADDR=http://127.0.0.1:8200
 export TF_VAR_ssh_public_key="$(cat ~/.ssh/id_ed25519.pub)"
@@ -140,6 +140,12 @@ BAO_TOKEN=$L3_TOKEN tofu plan -input=false -out=l3.plan
 BAO_TOKEN=$L3_TOKEN tofu apply l3.plan
 BAO_TOKEN=$L3_TOKEN tofu plan -input=false          # No changes.
 ```
+
+Check the laptop's link first (runbook [router.md](router.md), "Firewall and forwarding"): an answer
+lost during the apply can leave a VM that the state does not know. If it fails, keep
+`errored.tfstate` (the state that could not be sent) and look before running again. `Saved plan is
+stale` means that the state changed since the plan, often because the apply already went through:
+`tofu state list` and a new plan tell.
 
 After every apply, the copy off AWS (B14), then restic:
 
