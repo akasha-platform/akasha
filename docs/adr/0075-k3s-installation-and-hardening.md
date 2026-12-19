@@ -94,3 +94,13 @@ the laptop and closed from the bastion.
 * 2026-12-19 (owner's choice): the first install uses **v1.37.3** (2026-12-02), the version tested
   before the lab; v1.37.4 (2026-12-16) is inside the release cooldown (ADR-0022) until 2026-12-22.
   The upgrade to it then tries the upgrade path while the cluster is empty.
+* 2026-12-19 (P4 step 4d done on the lab):
+  * The three nodes are `Ready` in v1.37.3; the playbook's checks pass (encryption, distinct
+    tokens, audit log, `baseline`); a second run keeps K3s' start times.
+  * `kubectl` works from the laptop. 6443 is open to it and closed to the bastion and the home
+    node, now that the API listens: the check left from step 4c.
+  * A pod on each node reaches the three pods (nine answers out of nine): the security group's
+    8472/UDP is right.
+  * Memory used without any workload: 706 MiB of 1 974 on the server, about 355 of 2 979 on a
+    worker; `insa` keeps 7 102 MiB available (9 822 before). For B1.
+  * The server's token is in OpenBao, `kv/k3s/server-token`, identical to the server's file.
