@@ -1,0 +1,13 @@
+# Learning notes
+
+Short explanations of how the lab works, written from the owner's questions: one topic per file,
+plain words, an example. They explain; the decisions and their reasons are in the
+[ADRs](../adr/README.md), the commands in the [runbooks](../runbooks/README.md).
+
+| Note | Answers |
+|---|---|
+| [network-path.md](network-path.md) | How does a command typed on the laptop reach `os-ctl01`? What is `tailscale0`? |
+| [credentials.md](credentials.md) | Which key opens what? Who holds the temporary token, and for how long? |
+| [opentofu.md](opentofu.md) | Which files does `tofu` read? What is in a plan file? What is the state? |
+| [firewalls.md](firewalls.md) | Why two firewalls on one path? What happens when a rule set locks us out? |
+| [k3s-vms.md](k3s-vms.md) | What are the server and the workers? Why a floating IP? Where are the disks? |
