@@ -1,0 +1,28 @@
+# The VMs of the K3s cluster
+
+* **Server** (one): the brain. It holds the cluster's database and decides what runs where.
+* **Workers** (two): they run the applications. They never share a compute, so losing one compute
+  leaves a worker.
+* **`kubectl`**: the owner's remote control; it talks to the server on port 6443.
+
+## The way in
+
+The VMs have private addresses, `192.168.10.x`, that the laptop cannot reach. The server also gets a
+**floating IP**, an address of `10.20.0.x` that OpenStack forwards to it. The workers have none: SSH
+goes through the server (`ssh -J`).
+
+## The disks
+
+* The **system disk** (Debian, K3s) is on the compute that runs the VM: fast, lost with the compute,
+  and made again from code.
+* The **applications' data** is on Cinder volumes, network disks kept by OpenStack: a volume survives
+  its VM and can be attached to another.
+
+## A trap in the provider
+
+A new Debian image in the code looks like a small change, "1 to change, 0 to destroy", but the VM is
+**reinstalled and its disk wiped**. The stack ignores image changes; a VM is replaced on purpose, one
+at a time.
+
+Decisions: [ADR-0010](../adr/0010-kubernetes-on-openstack.md),
+[ADR-0074](../adr/0074-k3s-vms-disks-access-and-first-apply.md).

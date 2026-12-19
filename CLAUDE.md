@@ -12,6 +12,7 @@ and Kubernetes platform, built on one school-provided physical host.
 - `docs/architecture/overview.md` — the target design (layers L0–L5, nodes, networks, RAM/disk budgets).
 - `docs/adr/` — every architectural decision with context, options and rationale.
 - `docs/research/` — the sourced research behind the decisions (re-check versions/prices before use).
+- `docs/learning/` — short explanations written from the owner's questions.
 
 ## How the owner wants to work
 
@@ -27,6 +28,14 @@ and Kubernetes platform, built on one school-provided physical host.
 - **Explain code before asking approval**: for any code or config (script, JSON, YAML),
   explain each field or line — what it does, a concrete "who can / cannot do what" example,
   and what changes for the owner day to day.
+- **Goal check**: every étape plan and every recommendation says which goal of
+  `docs/architecture/overview.md` §0 it serves, and names any goal or ADR it departs from.
+  A departure is the owner's choice, never a silent one.
+- **End of a phase**: a subagent that gets the repository, not our reasoning, compares what was
+  built and what is planned with overview §0 and the ADRs; show its findings to the owner before
+  the next phase.
+- **Learning notes**: when a step brought new explanations, add them to `docs/learning/`
+  (English, short, one topic per file) with the docs of that step.
 - **Blast radius**: one row per action — action · touches · owner of it · what else depends
   on it · effect if it fails · rollback. A row not owned by akasha is a question for the owner.
 - **What can go wrong**: unverified assumptions (tagged INFERRED) and failure modes
