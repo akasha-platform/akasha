@@ -212,6 +212,13 @@ image of `images.json` when it is replaced on purpose, one at a time, and keeps 
 BAO_TOKEN=$L3_TOKEN tofu plan -input=false -replace='openstack_compute_instance_v2.node["k3s-worker-1"]' -out=l3.plan   # 1 to add, 1 to destroy
 ```
 
-Once K3s runs, drain a worker first; replacing the server loses etcd, which must then be restored
-from a snapshot (step 4f). Afterwards remove the old host key
-(`ssh-keygen -R 192.168.10.21`) and read the new one as above.
+Once K3s runs, a replaced VM is a new machine under an old name: its OpenStack ID changes, and K3s
+refuses a second machine with the name of a known node. For a worker:
+1. `kubectl drain k3s-worker-1 --ignore-daemonsets --delete-emptydir-data`: its pods move;
+2. the plan above, and its apply;
+3. `kubectl delete node k3s-worker-1`: K3s forgets the old machine and its password;
+4. `ssh-keygen -R 192.168.10.21`, then the new host key as above;
+5. the playbook ([k3s.md](k3s.md)): the new machine joins and gets its new identity.
+
+Not tried yet (step 4g). Replacing the server loses etcd, which must then be restored from a snapshot
+(step 4f).
