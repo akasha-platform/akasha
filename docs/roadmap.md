@@ -402,10 +402,11 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
 * 4e — the cluster's link to OpenStack ([ADR-0076](adr/0076-k3s-link-to-openstack.md)):
   * ✅ 4e-1 2026-12-19 — the cloud provider: nodes initialised, CoreDNS running (PR #226);
   * ✅ 4e-2 2026-12-20 — Cinder volumes: data follows a pod from one worker to the other (PR #228);
-  * 4e-3 — load balancers: a page opened from the laptop, a worker lost.
+  * ✅ 4e-3 2026-12-20 — load balancers: a page opened from the laptop, and no failed request when a
+    worker is cut, with `externalTrafficPolicy: Local` (PR #231).
 * 4f — etcd snapshots to S3, and a cluster rebuilt from one (A4).
-* 4g — failure tests (with a volume: a worker lost, `os-ctl01` restarted), the cluster in the
-  home node's monitoring, and the memory measured: the cuts of B1 are chosen from it before P5.
+* 4g — failure tests (with a volume: a worker lost, `os-ctl01` restarted; behind a load balancer: a
+  worker that hangs), the cluster in the home node's monitoring, and the memory measured: the cuts of B1 are chosen from it before P5.
 * 4h — L3 handed to the CI agent, with its own credential: plans of pull requests, `/apply`,
   drift.
 

@@ -226,6 +226,8 @@ ssh -o LogLevel=error -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -J debia
 sleep 120; kubectl get nodes; kubectl get pods -l app=akasha-web -o wide; sum "$T0"
 ```
 
+On 2026-12-20: `cluster` 11 failed of 99, the last one after 43 s; `local` none of 119.
+
 Start it again from a session of [opentofu-l3.md](opentofu-l3.md) ("Every session"), then back in the
 first terminal, still probing:
 
@@ -235,7 +237,8 @@ $A server start k3s-worker-1
 ```
 
 ```bash
-T1=$(date +%s); kubectl wait node/k3s-worker-1 --for=condition=Ready --timeout=180s; sleep 30
+T1=$(date +%s); kubectl wait node/k3s-worker-1 --for=condition=Ready --timeout=180s
+kubectl rollout status deploy/akasha-web --timeout=120s; sleep 30
 sum "$T1"; kill $P1 $P2; rm -r "${T:?}"
 for ip in $C $L; do for i in $(seq 20); do curl -s -m 3 http://$ip/; done | sort | uniq -c; done
 ```
@@ -244,8 +247,11 @@ Delete everything; nothing of it may stay in OpenStack:
 
 ```bash
 kubectl delete svc/akasha-web-cluster svc/akasha-web-local deploy/akasha-web
-$A floating ip list -f value -c "Floating IP Address" -c Description; $A port list -f value -c Name; $A volume list   # in the session: the server's only
+$A floating ip list --long -f value -c "Floating IP Address" -c Description   # in the session; the server's only
+$A port list -f value -c Name                                                # the three nodes' and two without a name; no ovn-lb-…
 ```
+
+The two ports without a name are Neutron's own: the router's and the metadata service's (INFERRED).
 
 - **Symptom:** the Service stays without an address (`<pending>`).
 - **Diagnosis:** `kubectl describe svc` (a quota error: 3 load balancers), then the cloud provider's log.

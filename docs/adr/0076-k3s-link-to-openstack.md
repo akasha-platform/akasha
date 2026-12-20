@@ -113,8 +113,8 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
     2 s at most between two writes (1 s is the pause of the test), new size seen after 69 s. The
     interruption feared above did not show; one light test, not a busy database.
   * Claim deleted: no PV and no attachment left 30 s later. Seen from the cluster; the list of volumes
-    in Cinder is looked at in step 4e-3.
-* 2026-12-20 (P4 step 4e-3, the load balancers; plan approved by the owner, not yet on the lab):
+    in Cinder, looked at in step 4e-3, was empty.
+* 2026-12-20 (P4 step 4e-3, the load balancers; plan approved by the owner):
   * **The firewall** as chosen above: the NodePort range on the workers, from the laptop and from
     `k8s-net`, where OVN's health checks have an address that Neutron picks. It is the same for every
     Service: without `manage-security-groups`, `loadBalancerSourceRanges` is ignored with OVN (VERIFIED:
@@ -128,3 +128,13 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
     Updates, traffic right): accepted, not reproduced. The workers, the only members, cannot be
     live-migrated (ADR-0074), and the cloud provider does not read this status (VERIFIED in its source).
     To open again with a third compute, or with an alert that reads it.
+* 2026-12-20 (P4 step 4e-3 done on the lab), one page, two pods on two workers, two load balancers:
+  * Addresses given in 11 s; 20 requests on each load balancer, all answered, by both workers; closed
+    from the bastion. The pod sees the laptop as `10.255.255.1`: OVN keeps the client's address.
+  * Worker 1 cut (`poweroff -ff`), one request a second: `Cluster` 11 failed of 99, the last one 43 s
+    after; `Local` 0 of 119. OVN did not need its three missed checks, perhaps because the VM's port
+    leaves the compute with the VM (INFERRED). A worker that hangs with its port still there is not
+    tested: step 4g.
+  * Worker 1 started again: no failed request of 39 on either, both workers answer again.
+  * Services deleted: no load balancer's port and no floating IP left.
+  * For P5: `Local` is the better start for the ingress, with a pod of it on each worker.
