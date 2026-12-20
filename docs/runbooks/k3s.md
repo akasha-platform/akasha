@@ -144,9 +144,11 @@ kubectl delete pod akasha-vol; kubectl delete pvc akasha-vol
 sleep 30; kubectl get pv                                            # none left
 ```
 
-**A bigger volume:** raise `spec.resources.requests.storage` of the claim; it never shrinks. Stop the pod
-first: while a volume is in use, Cinder reloads its iSCSI target, which its source says "will cause IO
-disruption in most cases".
+**A bigger volume:** raise `spec.resources.requests.storage` of the claim; it never shrinks. The
+pod can go on running; it sees the new size after one to two minutes. Cinder's source warns of an "IO
+disruption" at that moment; measured on 2026-12-20 with a small write every second: no error, 2 s
+at most between two writes. A busy database has not been tried: grow its volume at a quiet time, after
+a backup.
 
 - **Symptom:** a claim stays `Pending`, or a pod stays in `ContainerCreating`.
 - **Diagnosis:** `kubectl describe` on the claim and the pod. `WaitForFirstConsumer`: normal, no pod uses

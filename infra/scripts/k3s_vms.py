@@ -42,8 +42,9 @@ def problems(servers):
     for name, server in servers.items():
         if server.status != "ACTIVE":
             wrong.append(f"{name}: {server.status}")
-        if server.attached_volumes:
-            wrong.append(f"{name}: has a volume")
+        # Nova gives no image for a VM that boots from a volume. Other volumes are the pods' (ADR-0076).
+        if not server.image:
+            wrong.append(f"{name}: its root disk is a volume")
         if server.has_config_drive:
             wrong.append(f"{name}: has a config drive")
     workers = [servers[n].host_id for n in NAMES if n in servers and "worker" in n]
