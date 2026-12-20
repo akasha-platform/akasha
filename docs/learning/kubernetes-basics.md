@@ -18,6 +18,19 @@ and starts a copy elsewhere when one dies.
 Helm is to Kubernetes what `apt` is to Ubuntu. K3s has Helm inside: we leave a note on the server
 ("install this chart, with these values") and K3s does it, again if the cluster is rebuilt.
 
+## Why so many pods
+
+A pod is one running program, or a few that work together. Each has one job, so one can fail or be upgraded
+without the others. What `kubectl get pods -n kube-system` shows is of three kinds:
+
+| Kind | Example | Why |
+|---|---|---|
+| **Job**: runs once, then `Completed` | `helm-install-openstack-cinder-csi` | Helm itself, run by K3s to install a chart. Finished, not broken; runs again only if our note changes |
+| **Deployment**: here, one for the cluster | `metrics-server`, `…-controllerplugin` | asking OpenStack for a disk takes one caller |
+| **DaemonSet**: one per machine | `…-nodeplugin` | a disk plugged into worker 1 can only be prepared from worker 1 |
+
+`5/5` counts the programs (containers) in the pod: running / total.
+
 ## The interpreters
 
 K3s runs anywhere, so it does not speak any cloud's language. Two programs translate, day and night,
@@ -47,8 +60,21 @@ pod on worker 1 ──writes──► [volume] ──unplugged from worker 1, pl
 | Word | What it is | Like |
 |---|---|---|
 | **PVC** (claim) | "I need 5 GB" | an order form |
-| **StorageClass** | the kind of disk and its rules: deleted with the claim, can grow | the line in the catalogue |
+| **StorageClass** | the kind of disk and its rules, below | the rules on the shop's wall |
 | **PV** | the disk that was delivered | the delivered item |
+
+The StorageClass is neither a disk nor a program, only rules. Without one, a claim waits: nobody knows who
+must create the disk. Ours, as `kubectl get storageclass` prints it:
+
+| Column | Ours | Meaning |
+|---|---|---|
+| NAME | `cinder (default)` | a claim that names no class gets this one |
+| PROVISIONER | `cinder.csi.openstack.org` | who creates the disk: the Cinder CSI driver |
+| RECLAIMPOLICY | `Delete` | claim deleted: disk and data deleted. Pod deleted: nothing lost |
+| VOLUMEBINDINGMODE | `WaitForFirstConsumer` | the disk is created when a pod uses the claim, where that pod runs |
+| ALLOWVOLUMEEXPANSION | `true` | a disk can grow, never shrink |
+
+So a claim that no pod uses yet stays `Pending`: normal, not an error.
 
 The CSI driver has two parts. The **controller**, one copy on the server, asks OpenStack to create, plug,
 unplug and delete; it needs the credential. The **node part**, on each machine, formats the disk and puts it
