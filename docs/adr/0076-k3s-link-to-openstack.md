@@ -112,3 +112,5 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
   * 1 to 2 GB with the pod stopped, 2 to 3 GB while it wrote 4 KB every second: 83 writes, no error,
     2 s at most between two writes (1 s is the pause of the test), new size seen after 69 s. The
     interruption feared above did not show; one light test, not a busy database.
+  * Claim deleted: no PV and no attachment left 30 s later. Seen from the cluster; the list of volumes
+    in Cinder is looked at in step 4e-3.
