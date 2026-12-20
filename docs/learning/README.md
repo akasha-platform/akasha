@@ -10,5 +10,5 @@ plain words, an example. They explain; the decisions and their reasons are in th
 | [credentials.md](credentials.md) | Which key opens what? Who holds the temporary token, and for how long? |
 | [opentofu.md](opentofu.md) | Which files does `tofu` read? What is in a plan file? What is the state? |
 | [firewalls.md](firewalls.md) | Why two firewalls on one path? What happens when a rule set locks us out? |
-| [kubernetes-basics.md](kubernetes-basics.md) | What is a cluster? A manifest, a chart, Helm? Why so many pods? Why programs that talk to OpenStack? What is a volume, a StorageClass? |
+| [kubernetes-basics.md](kubernetes-basics.md) | What is a cluster? A manifest, a chart, Helm? Why so many pods? Why programs that talk to OpenStack? What is a volume, a StorageClass? How does a connection from the laptop reach a pod? |
 | [k3s-vms.md](k3s-vms.md) | What are the server and the workers? Why a floating IP? Where are the disks? |

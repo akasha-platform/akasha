@@ -84,6 +84,18 @@
   retries: 40
   delay: 6
 
+# --- Load balancers --------------------------------------------------------------------------
+
+# Kubernetes' own label, which kubeadm sets too. Without it the server is a member of every load
+# balancer, and its closed NodePorts make it a dead one.
+- name: Keep the server out of the load balancers
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl label node {{ ansible_facts['hostname'] }} --overwrite
+      node.kubernetes.io/exclude-from-external-load-balancers=true
+  register: k3s_cloud_lb_label
+  changed_when: "'not labeled' not in k3s_cloud_lb_label.stdout"
+
 # --- Volumes ---------------------------------------------------------------------------------
 
 # The chart mounts one source of credentials on every node, though only its controller, on the

@@ -79,7 +79,7 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
 * The cloud provider's options:
   https://github.com/kubernetes/cloud-provider-openstack/blob/v1.37.1/docs/openstack-cloud-controller-manager/using-openstack-cloud-controller-manager.md
 * K3s' Helm controller: https://docs.k3s.io/add-ons/helm
-* Related: ADR-0010, ADR-0057, ADR-0066, ADR-0074, ADR-0075; open question B24.
+* Related: ADR-0010, ADR-0057, ADR-0066, ADR-0074, ADR-0075.
 
 ## Updates
 
@@ -114,3 +114,17 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
     interruption feared above did not show; one light test, not a busy database.
   * Claim deleted: no PV and no attachment left 30 s later. Seen from the cluster; the list of volumes
     in Cinder is looked at in step 4e-3.
+* 2026-12-20 (P4 step 4e-3, the load balancers; plan approved by the owner, not yet on the lab):
+  * **The firewall** as chosen above: the NodePort range on the workers, from the laptop and from
+    `k8s-net`, where OVN's health checks have an address that Neutron picks. It is the same for every
+    Service: without `manage-security-groups`, `loadBalancerSourceRanges` is ignored with OVN (VERIFIED:
+    `pkg/openstack/loadbalancer.go` v1.37.1).
+  * **The server is no member** of the load balancers: Kubernetes' own label
+    `node.kubernetes.io/exclude-from-external-load-balancers`, which kubeadm sets on control planes too.
+  * **A worker lost**, on a throwaway K3s without OVN, asking the surviving worker: with
+    `externalTrafficPolicy: Cluster` some requests failed for 49 s, until Kubernetes saw the node as lost;
+    with `Local`, none. OVN's own detection comes on top, three checks 5 s apart.
+  * **Octavia's member status after a live migration** (open question B24: seen reversed once, ADR-0065
+    Updates, traffic right): accepted, not reproduced. The workers, the only members, cannot be
+    live-migrated (ADR-0074), and the cloud provider does not read this status (VERIFIED in its source).
+    To open again with a third compute, or with an alert that reads it.
