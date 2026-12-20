@@ -82,6 +82,27 @@ in the pod; it does not, so the workers, where the applications run, do not have
 
 A volume is not a backup: all of them are on one disk of `insa`.
 
+## A door for the applications
+
+A pod's address works only inside the cluster and changes with the pod. From outside, one fixed address
+stands in front:
+
+```
+laptop ──► floating IP ──► load balancer (OVN) ──┬──► worker 1, port 3xxxx ──► pod
+                                                 └──► worker 2, port 3xxxx ──► pod
+```
+
+| Word | What it is | Like |
+|---|---|---|
+| **Service** | a fixed name and address for the pods of one application | a department |
+| **Load balancer** | shares the connections between the workers | the receptionist |
+| **Floating IP** | the address the laptop can reach | the phone number |
+| **NodePort** | the port each worker opens for that Service, 30000 to 32767 | the counter's number |
+| **Health check** | OVN knocks on each worker every 5 seconds, and stops sending to one that is silent | a look at who is at their counter |
+
+With `externalTrafficPolicy: Cluster`, a worker may pass the connection on to a pod of another worker, even
+of one that has just died; with `Local`, it serves only its own pods.
+
 ## When OpenStack is down
 
 The interpreters log in to OpenStack with the credential `k3s-cloud`. If OpenStack's APIs are down, running

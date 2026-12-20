@@ -157,6 +157,102 @@ a backup.
   `Multi-Attach error`: the volume is still on the node the pod left; on a node that died, Kubernetes
   waits 6 minutes.
 
+## Load balancers
+
+A Service of type `LoadBalancer` gets a load balancer of OVN and a floating IP; both go away with it.
+Connections go to a port between 30000 and 32767 (NodePort) of the workers, never of the server. The
+project's quota: 3 load balancers, 4 floating IPs, one of them the server's.
+
+Who may connect is the workers' security group in `l3-k8s`, the same for every Service: the laptop only.
+`loadBalancerSourceRanges` in a Service has **no effect** here; a warning event says so.
+
+Test: one page, two pods on two workers, behind two load balancers, one per `externalTrafficPolicy`.
+`Cluster`: a worker may pass the connection on to a pod of the other worker. `Local`: only to its own pods.
+
+```bash
+export KUBECONFIG=~/.kube/akasha.yaml
+kubectl apply -f - <<'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: akasha-web, namespace: default}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: akasha-web}}
+  template:
+    metadata: {labels: {app: akasha-web}}
+    spec:
+      topologySpreadConstraints:
+        - {maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: DoNotSchedule, labelSelector: {matchLabels: {app: akasha-web}}}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: web
+          image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028  # 1.37
+          command: [sh, -c, "mkdir -p /tmp/w && echo \"akasha, from $NODE\" > /tmp/w/index.html && exec httpd -f -v -p 8080 -h /tmp/w"]
+          env: [{name: NODE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
+          readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 5}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: akasha-web-cluster, namespace: default}
+spec: {type: LoadBalancer, externalTrafficPolicy: Cluster, selector: {app: akasha-web}, ports: [{port: 80, targetPort: 8080}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: akasha-web-local, namespace: default}
+spec: {type: LoadBalancer, externalTrafficPolicy: Local, selector: {app: akasha-web}, ports: [{port: 80, targetPort: 8080}]}
+EOF
+kubectl rollout status deploy/akasha-web --timeout=120s
+kubectl wait svc/akasha-web-cluster svc/akasha-web-local --for=jsonpath='{.status.loadBalancer.ingress[0].ip}' --timeout=180s
+lb() { kubectl get svc "akasha-web-$1" -o jsonpath='{.status.loadBalancer.ingress[0].ip}'; }
+C=$(lb cluster); L=$(lb local); echo "cluster $C, local $L"
+sleep 20    # the first health checks
+for ip in $C $L; do echo "== $ip"; for i in $(seq 20); do curl -s -m 3 http://$ip/ || echo "no answer"; done | sort | uniq -c; done   # both workers, no "no answer"
+ssh -o LogLevel=error debian@10.10.0.10 "timeout 4 bash -c '</dev/tcp/$C/80' 2>/dev/null && echo 'bastion: OPEN (wrong)' || echo 'bastion: closed'"
+```
+
+**A worker lost.** `poweroff -ff` cuts worker 1 at once, like a power failure; the requests go on from the
+laptop, one a second on each load balancer:
+
+```bash
+T=$(mktemp -d)
+probe() { while :; do printf '%s %s %s\n' "$(date +%s)" "$1" "$(curl -s -o /dev/null -m 2 -w '%{http_code}' "http://$2/")"; sleep 1; done >> "$T/log"; }
+sum() { awk -v t="$1" '$1>=t {n[$2]++; if ($3!="200") {f[$2]++; last[$2]=$1-t}} END {for (k in n) printf "%s: %d requests, %d failed, last failure %d s after\n", k, n[k], f[k], last[k]}' "$T/log" | sort; }
+probe cluster "$C" & P1=$!; probe local "$L" & P2=$!
+sleep 10; T0=$(date +%s)
+ssh -o LogLevel=error -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -J debian@10.20.0.162 debian@192.168.10.21 'sudo poweroff -ff'
+sleep 120; kubectl get nodes; kubectl get pods -l app=akasha-web -o wide; sum "$T0"
+```
+
+Start it again from a session of [opentofu-l3.md](opentofu-l3.md) ("Every session"), then back in the
+first terminal, still probing:
+
+```bash
+A="uv run --isolated --locked --only-group openstack --quiet openstack --os-auth-type v3applicationcredential --os-auth-url https://api.akasha.internal:5000/v3 --os-region-name RegionOne --os-interface public --os-cacert infra/pki/akasha-root-ca.crt"
+$A server start k3s-worker-1
+```
+
+```bash
+T1=$(date +%s); kubectl wait node/k3s-worker-1 --for=condition=Ready --timeout=180s; sleep 30
+sum "$T1"; kill $P1 $P2; rm -r "${T:?}"
+for ip in $C $L; do for i in $(seq 20); do curl -s -m 3 http://$ip/; done | sort | uniq -c; done
+```
+
+Delete everything; nothing of it may stay in OpenStack:
+
+```bash
+kubectl delete svc/akasha-web-cluster svc/akasha-web-local deploy/akasha-web
+$A floating ip list -f value -c "Floating IP Address" -c Description; $A port list -f value -c Name; $A volume list   # in the session: the server's only
+```
+
+- **Symptom:** the Service stays without an address (`<pending>`).
+- **Diagnosis:** `kubectl describe svc` (a quota error: 3 load balancers), then the cloud provider's log.
+- **Symptom:** it has an address, nothing answers.
+- **Diagnosis:** `kubectl get endpointslices` (no pod ready), then the two rules `Load balancers` of the
+  workers' security group: without the second one, OVN takes both workers for dead.
+
 ## The server's token in OpenBao (once, after the install)
 
 Without it, a snapshot of etcd cannot be restored: it encrypts the cluster's keys. In an OpenBao

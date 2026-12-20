@@ -17,6 +17,8 @@ locals {
   # Who may open what, by security group: `node` is on the three VMs, `server` and `worker` on
   # theirs. Only the ports K3s documents for one server and Flannel VXLAN, and SSH:
   # https://docs.k3s.io/installation/requirements#inbound-rules-for-k3s-nodes
+  # and, on the workers, Kubernetes' NodePort range for the load balancers (ADR-0076). OVN's load
+  # balancer keeps the client's address, and checks the workers from an address of its own in k8s-net.
   # Neutron adds to each group the rules that let all outgoing traffic through.
   rules = {
     node_flannel      = { group = "node", protocol = "udp", port = 8472, from_group = "node", description = "Flannel VXLAN, the pods' network between nodes" }
@@ -25,6 +27,8 @@ locals {
     server_api_laptop = { group = "server", protocol = "tcp", port = 6443, from_cidr = local.tailnet_source, description = "The Kubernetes API, from the owner's laptop" }
     server_ssh        = { group = "server", protocol = "tcp", port = 22, from_cidr = local.tailnet_source, description = "SSH, from the owner's laptop" }
     worker_ssh        = { group = "worker", protocol = "tcp", port = 22, from_group = "server", description = "SSH through the server (ProxyJump)" }
+    worker_lb_laptop  = { group = "worker", protocol = "tcp", port = 30000, port_max = 32767, from_cidr = local.tailnet_source, description = "Load balancers, from the owner's laptop" }
+    worker_lb_checks  = { group = "worker", protocol = "tcp", port = 30000, port_max = 32767, from_cidr = data.openstack_networking_subnet_v2.k8s.cidr, description = "Load balancers' health checks by OVN" }
   }
 }
 
@@ -46,7 +50,7 @@ resource "openstack_networking_secgroup_rule_v2" "k3s" {
   ethertype         = "IPv4"
   protocol          = each.value.protocol
   port_range_min    = each.value.port
-  port_range_max    = each.value.port
+  port_range_max    = try(each.value.port_max, each.value.port)
   remote_ip_prefix  = try(each.value.from_cidr, null)
   remote_group_id   = try(openstack_networking_secgroup_v2.k3s[each.value.from_group].id, null)
 }

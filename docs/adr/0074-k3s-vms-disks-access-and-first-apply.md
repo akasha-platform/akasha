@@ -89,7 +89,7 @@ In step 4g: a reboot of `os-ctl01` leaves the nodes `Ready`, and the server is l
 * etcd and disk latency: https://etcd.io/docs/v3.5/op-guide/hardware/
 * Already seen in the lab: a live migration with a volume attached, and the metadata service
   ([ADR-0065](0065-openstack-node-firewall.md) Updates).
-* Related: ADR-0010, ADR-0028, ADR-0066, ADR-0068, ADR-0072; open questions B1, B24, B28.
+* Related: ADR-0010, ADR-0028, ADR-0066, ADR-0068, ADR-0072; open questions B1, B28.
 
 ## Updates
 

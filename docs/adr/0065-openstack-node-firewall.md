@@ -136,7 +136,8 @@ that the back ends no longer answer the bastion or `core`.
     (runbook `openstack-deploy.md`, "8. Host firewall").
   * Seen during the smoke test, unrelated to the firewall: after the live migration, Octavia
     showed the load balancer's members' status reversed (the running one `ERROR`, the stopped
-    one `ONLINE`) while OVN's `Service_Monitor` and the traffic were right; open question B24.
+    one `ONLINE`) while OVN's `Service_Monitor` and the traffic were right; open question B24 (closed in
+    [ADR-0076](0076-k3s-link-to-openstack.md) Updates).
 * 2026-12-09 (P3 step 3d-5b): a rule for the CI agent's runner (`10.10.0.13`): the public VIP
   `10.10.0.101` only, on the APIs' ports its jobs use (Keystone 5000, Nova 8774, Cinder 8776,
   Glance 9292, Neutron 9696, Octavia 9876); not Horizon, noVNC, Placement nor the internal VIP
