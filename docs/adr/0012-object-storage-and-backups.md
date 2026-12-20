@@ -59,3 +59,6 @@ barman-cloud and K3s etcd-s3 uploads must succeed (A4); a restore drill must pas
   * a backup user that may place delete markers but never delete a version;
   * lifecycle cleanup once the lock has expired;
   * one restic repository per source.
+* 2026-12-20 (P4 step 4f): K3s' etcd snapshots go to AWS with restic, not to versitygw
+  ([ADR-0077](0077-k3s-etcd-backup.md)). versitygw, still not installed, is weighed again in P5 for
+  CloudNativePG.

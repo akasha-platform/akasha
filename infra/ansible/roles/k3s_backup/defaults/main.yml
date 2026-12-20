@@ -1,0 +1,38 @@
+---
+# Off-site backup of the K3s cluster's etcd (ADR-0077): K3s takes the snapshots on its own disk,
+# restic sends them to the repository `k3s` of the backup bucket (ADR-0048), then a ping to a
+# healthchecks.io check (ADR-0060).
+
+# restic: the same pinned release as core's and os-ctl01's (roles openbao_backup, mariadb_backup).
+# To bump (runbook backups.md): verify the release's GPG-signed SHA256SUMS, then change the three
+# values in the three roles. Renovate proposes them (ADR-0042).
+# renovate: datasource=github-releases depName=restic/restic
+k3s_backup_restic_version: 0.20.0
+k3s_backup_restic_sha256: 0ccd9fa7885074a24603b051e01bf9bd8b5e45d6a1791e9d9887e9e9372107f7
+k3s_backup_restic_published_at: "2026-11-19T12:11:52Z"
+k3s_backup_restic_file: restic_{{ k3s_backup_restic_version }}_linux_amd64.bz2
+k3s_backup_restic_url: >-
+  https://github.com/restic/restic/releases/download/v{{ k3s_backup_restic_version
+  }}/{{ k3s_backup_restic_file }}
+k3s_backup_cooldown_days: 6
+
+# Private input, never committed: pass -e "@$HOME/akasha-private/backup_k3s.yml" (runbook
+# backups.md, "k3s"). The bucket name, the access key of akasha-backup-k3s, the password of the
+# restic repository `k3s` and the ping URL of the healthchecks.io check.
+# k3s_backup_bucket:
+# k3s_backup_aws_access_key_id:
+# k3s_backup_aws_secret_access_key:
+# k3s_backup_restic_password:
+# k3s_backup_healthchecks_url:
+
+k3s_backup_region: eu-west-3
+k3s_backup_repository_path: k3s
+k3s_backup_config_dir: /etc/akasha/k3s-backup
+k3s_backup_cache_dir: /var/cache/akasha-k3s-backup
+# K3s' own schedule, left at its defaults: every day at 00:00 and 12:00, the 5 newest kept.
+k3s_backup_snapshot_dir: /var/lib/rancher/k3s/server/db/snapshots
+k3s_backup_on_calendar: "*-*-* 00,12:30:00"
+# The job fails when K3s' newest snapshot is older than this: its schedule has stopped.
+k3s_backup_max_snapshot_age_hours: 13
+# The role fails when the newest snapshot in the repository is older than this.
+k3s_backup_max_age_hours: 26

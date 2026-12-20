@@ -83,3 +83,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0074](0074-k3s-vms-disks-access-and-first-apply.md) | The K3s VMs: root disks on the computes, the API through the tailnet, the first applies by hand | accepted |
 | [0075](0075-k3s-installation-and-hardening.md) | Installing K3s: the official collection with a pinned K3s, and a first level of hardening | accepted |
 | [0076](0076-k3s-link-to-openstack.md) | The K3s cluster's link to OpenStack: how it is installed, its credential, its firewall | accepted |
+| [0077](0077-k3s-etcd-backup.md) | The K3s cluster's etcd goes off-site with restic | accepted |
