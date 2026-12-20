@@ -55,7 +55,9 @@ the volumes, 4e-3 the load balancers.
 * Good, because the cluster does not need OpenStack's APIs to run: without them, only new volumes,
   load balancers and nodes wait.
 * Bad, because the credential can delete everything in the project `k8s`, and whoever is root on the
-  server reads it. The CSI driver's chart also mounts it on the workers (step 4e-2).
+  server reads it. The workers do not have it (Updates, step 4e-2).
+* Bad, because every volume goes through `os-ctl01` (Cinder LVM, ADR-0041): while it is down, an
+  application with a volume waits, then gets disk errors (INFERRED; tested in step 4g).
 * Bad, because a Nova server deleted by mistake also disappears from Kubernetes' nodes: the usual
   behaviour of a cloud provider.
 * Compared with the industry: RKE2, Rancher and Cluster API also install the cloud provider when the
@@ -85,3 +87,22 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
   their flavor's name, no taint `uninitialized` is left; CoreDNS and metrics-server run. A pod resolves
   a name of the cluster, `api.akasha.internal` and a name of the Internet. This is the first use of the
   credential `k3s-cloud` and of the path opened in step 4b by a program of the cluster.
+* 2026-12-20 (P4 step 4e-2, the volumes; chosen by the owner):
+  * **The credential stays off the workers.** The CSI driver's chart mounts one source on every node,
+    and upstream's own manifests do the same, but only the controller part logs in to OpenStack
+    (VERIFIED: `cmd/cinder-csi-plugin/main.go` v1.37.1). The chart therefore reads the host's
+    `/etc/config`: the role fills it on the server, for root only, from the Secret; on a worker it is
+    empty. This departs from "no file holds it" above: the server's disk already holds etcd and the key
+    that decrypts it, so root there gains nothing new. Stricter than most installations. To go back to
+    the Secret once the chart accepts one per part:
+    https://github.com/kubernetes/cloud-provider-openstack/pull/3307
+  * **One class, `cinder`, the default one:** the volume is deleted with its claim, as with the clouds'
+    default classes. A class that keeps volumes is decided in P5 with PostgreSQL and its backups.
+  * **No snapshots:** they need more software and would be on the disk of the volumes.
+  * **Growing a volume in use** may interrupt its input and output: Cinder exports with `tgtadm` and
+    reloads the target by force (`cinder/volume/targets/iscsi.py`, `extend_target`, `stable/2026.1`).
+  * Checked before the lab on two throwaway VMs, with a stand-in for Cinder that plugs real disks into
+    them: from the state of the lab and from zero (80 s); data read again after the pod changed node;
+    a volume grown with the pod stopped and running; the volume gone with its claim; new credentials
+    taken over; no credential on the worker nor in the logs; a second run restarts nothing. The stand-in
+    has no iSCSI: what growing a volume in use does to it is for the lab.

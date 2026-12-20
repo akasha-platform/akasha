@@ -5,3 +5,9 @@
     k3s kubectl -n kube-system get daemonset openstack-cloud-controller-manager >/dev/null 2>&1 || exit 0
     k3s kubectl -n kube-system rollout restart daemonset openstack-cloud-controller-manager
   changed_when: true
+
+- name: Restart the volumes' controller
+  ansible.builtin.shell: |
+    k3s kubectl -n kube-system get deployment openstack-cinder-csi-controllerplugin >/dev/null 2>&1 || exit 0
+    k3s kubectl -n kube-system rollout restart deployment openstack-cinder-csi-controllerplugin
+  changed_when: true

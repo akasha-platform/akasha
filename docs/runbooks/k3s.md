@@ -95,8 +95,65 @@ kubectl -n kube-system logs ds/openstack-cloud-controller-manager --tail=20
   Instance not found: the node's name is not the Nova server's. No pod at all:
   `kubectl -n kube-system logs job/helm-install-openstack-cloud-controller-manager`.
 
-A new version of the cloud provider has the minor version of Kubernetes: change the chart's version and
-SHA-256 and the image's digest in the role's defaults, together with K3s' minor version.
+A new version of the cloud provider has the minor version of Kubernetes: change both charts' versions and
+SHA-256 and the images' digests in the role's defaults, together with K3s' minor version.
+
+## Volumes
+
+A claim (PVC) gets a Cinder volume from the class `cinder`, the default one. The volume is created when
+the first pod uses the claim, follows the pod to another node, and is **deleted with the claim**, data
+included. The project's quota: 10 volumes, 100 GiB. A volume is attached to one node at a time. All of
+them are served by `os-ctl01`: before restarting it, stop the pods that have a volume.
+
+The credentials for this are in `/etc/config` on the server, written by the playbook from the Secret;
+on a worker the directory is empty, and the line `Failed to open OpenStack configuration file` in the log
+of its `nodeplugin` pod is normal.
+
+Test, from one worker to the other:
+
+```bash
+export KUBECONFIG=~/.kube/akasha.yaml
+kubectl apply -f - <<'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: akasha-vol, namespace: default}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+EOF
+vol_pod() { kubectl apply -f - <<EOF && kubectl wait pod/akasha-vol --for=condition=Ready --timeout=180s
+apiVersion: v1
+kind: Pod
+metadata: {name: akasha-vol, namespace: default}
+spec:
+  nodeSelector: {kubernetes.io/hostname: $1}
+  automountServiceAccountToken: false
+  terminationGracePeriodSeconds: 1
+  securityContext: {runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: sh
+      image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028  # 1.37
+      command: [sleep, "3600"]
+      securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      volumeMounts: [{name: data, mountPath: /data}]
+  volumes: [{name: data, persistentVolumeClaim: {claimName: akasha-vol}}]
+EOF
+}
+vol_pod k3s-worker-1 && kubectl exec akasha-vol -- sh -c 'echo "written on worker 1, $(date)" > /data/f; sync; cat /data/f'
+kubectl delete pod akasha-vol
+vol_pod k3s-worker-2 && kubectl exec akasha-vol -- cat /data/f      # the same line
+kubectl delete pod akasha-vol; kubectl delete pvc akasha-vol
+sleep 30; kubectl get pv                                            # none left
+```
+
+**A bigger volume:** raise `spec.resources.requests.storage` of the claim; it never shrinks. Stop the pod
+first: while a volume is in use, Cinder reloads its iSCSI target, which its source says "will cause IO
+disruption in most cases".
+
+- **Symptom:** a claim stays `Pending`, or a pod stays in `ContainerCreating`.
+- **Diagnosis:** `kubectl describe` on the claim and the pod. `WaitForFirstConsumer`: normal, no pod uses
+  the claim yet. A quota error: delete claims or raise it in `l2-openstack-resources`. Otherwise
+  `kubectl -n kube-system logs deploy/openstack-cinder-csi-controllerplugin -c cinder-csi-plugin --tail=20`.
+  `Multi-Attach error`: the volume is still on the node the pod left; on a node that died, Kubernetes
+  waits 6 minutes.
 
 ## The server's token in OpenBao (once, after the install)
 
