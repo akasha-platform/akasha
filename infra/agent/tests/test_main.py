@@ -591,7 +591,7 @@ class Drift(unittest.TestCase):
 
     def test_agent_error_tried_again_without_a_ping(self):
         self.result = ("error", None)
-        start = time.time()
+        start = paris("2026-12-11 03:00")
         self.agent.watch_drift(start)
         self.agent.watch_drift(start + 60)  # within RETRY_AFTER
         self.assertEqual((len(self.jobs), self.pings), (1, []))
