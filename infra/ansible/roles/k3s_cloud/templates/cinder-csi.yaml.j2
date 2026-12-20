@@ -1,0 +1,57 @@
+# Managed by Ansible (role k3s_cloud, ADR-0076): K3s installs this chart.
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: openstack-cinder-csi
+  namespace: kube-system
+spec:
+  targetNamespace: kube-system
+  # Installed from the server: on a new cluster there is no worker yet.
+  bootstrap: true
+  # The archive itself, checked by Ansible: nothing is downloaded by the cluster.
+  chartContent: {{ k3s_cloud_csi_chart.content }}
+  valuesContent: |
+    csi:
+{% for name in ['attacher', 'provisioner', 'resizer', 'livenessprobe', 'nodeDriverRegistrar'] %}
+      {{ name }}:
+        image:
+          tag: {{ k3s_cloud_csi_image_tags[name] | to_json }}
+{% endfor %}
+      # Snapshots need more software, and would be on the same disk as the volumes: not a backup.
+      snapshotter:
+        enabled: false
+      plugin:
+        image:
+          tag: {{ k3s_cloud_csi_image_tags.plugin | to_json }}
+        # Without the chart's /etc/cacert: the CA is next to the credentials.
+        volumes: []
+        volumeMounts:
+          - {name: cloud-config, mountPath: /etc/config, readOnly: true}
+        # The part that logs in to OpenStack: on the server, away from the applications.
+        controllerPlugin:
+          nodeSelector:
+            node-role.kubernetes.io/control-plane: "true"
+          tolerations:
+            - {key: CriticalAddonsOnly, operator: Exists}
+    # /etc/config of each node: the credentials on the server, nothing on a worker.
+    secret:
+      enabled: false
+      hostMount: true
+    # Written on each volume in OpenStack.
+    clusterID: {{ k3s_cloud_cluster_name }}
+    # The only class, so the default one.
+    storageClass:
+      enabled: false
+      custom: |
+        apiVersion: storage.k8s.io/v1
+        kind: StorageClass
+        metadata:
+          name: cinder
+          annotations:
+            storageclass.kubernetes.io/is-default-class: "true"
+        provisioner: cinder.csi.openstack.org
+        # Like the clouds' default classes: deleting the claim deletes the volume and its data.
+        reclaimPolicy: Delete
+        # The volume is created once the scheduler has chosen the pod's node.
+        volumeBindingMode: WaitForFirstConsumer
+        allowVolumeExpansion: true

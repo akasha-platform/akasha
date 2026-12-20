@@ -35,8 +35,32 @@ for OpenStack. "Attach this disk to k3s-worker-1" means nothing to OpenStack unt
 ID. It never changes while the machine lives (reboot, resize, migration); a machine created again under
 the same name is another one, and must register again.
 
-They log in to OpenStack with the credential `k3s-cloud`. If OpenStack is down, running applications
-go on; only new requests wait.
+## A disk that follows its program
+
+A pod is like a hotel guest: it can be started again in another room, and what it left in the first one is
+gone. Data that must stay goes on a volume, a disk of its own in OpenStack:
+
+```
+pod on worker 1 ──writes──► [volume] ──unplugged from worker 1, plugged into worker 2──► pod on worker 2 reads it
+```
+
+| Word | What it is | Like |
+|---|---|---|
+| **PVC** (claim) | "I need 5 GB" | an order form |
+| **StorageClass** | the kind of disk and its rules: deleted with the claim, can grow | the line in the catalogue |
+| **PV** | the disk that was delivered | the delivered item |
+
+The CSI driver has two parts. The **controller**, one copy on the server, asks OpenStack to create, plug,
+unplug and delete; it needs the credential. The **node part**, on each machine, formats the disk and puts it
+in the pod; it does not, so the workers, where the applications run, do not have it.
+
+A volume is not a backup: all of them are on one disk of `insa`.
+
+## When OpenStack is down
+
+The interpreters log in to OpenStack with the credential `k3s-cloud`. If OpenStack's APIs are down, running
+applications go on; only new requests wait. If the machine `os-ctl01` itself is down, applications with a
+volume stop too: their disks are in it.
 
 Decisions: [ADR-0010](../adr/0010-kubernetes-on-openstack.md),
 [ADR-0076](../adr/0076-k3s-link-to-openstack.md).

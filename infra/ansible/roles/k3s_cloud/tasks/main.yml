@@ -83,3 +83,59 @@
     and 'node.cloudprovider.kubernetes.io/uninitialized' not in k3s_cloud_node.stdout
   retries: 40
   delay: 6
+
+# --- Volumes ---------------------------------------------------------------------------------
+
+# The chart mounts one source of credentials on every node, though only its controller, on the
+# server, uses them. A host path instead of the Secret keeps them off the workers (ADR-0076).
+- name: Create the directory of the volumes' credentials, on the server only
+  ansible.builtin.file:
+    path: /etc/config
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Read the credentials' Secret
+  ansible.builtin.command:
+    cmd: k3s kubectl -n kube-system get secret cloud-config -o json
+  register: k3s_cloud_secret
+  changed_when: false
+  no_log: true
+
+- name: Write the volumes' credentials
+  ansible.builtin.copy:
+    content: "{{ (k3s_cloud_secret.stdout | from_json).data[item] | b64decode }}"
+    dest: "/etc/config/{{ item }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: [ca.crt, cloud.conf]
+  no_log: true
+  notify: Restart the volumes' controller
+
+- name: Download the Cinder CSI driver's chart, checked against its pinned SHA-256
+  ansible.builtin.get_url:
+    url: "https://github.com/kubernetes/cloud-provider-openstack/releases/download/openstack-cinder-csi-\
+      {{ k3s_cloud_csi_chart_version }}/openstack-cinder-csi-{{ k3s_cloud_csi_chart_version }}.tgz"
+    dest: "/etc/rancher/k3s/charts/cinder-csi-{{ k3s_cloud_csi_chart_version }}.tgz"
+    checksum: "sha256:{{ k3s_cloud_csi_chart_sha256 }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read the Cinder CSI driver's chart
+  ansible.builtin.slurp:
+    src: "/etc/rancher/k3s/charts/cinder-csi-{{ k3s_cloud_csi_chart_version }}.tgz"
+  register: k3s_cloud_csi_chart
+
+- name: Give K3s the Cinder CSI driver to install
+  ansible.builtin.template:
+    src: cinder-csi.yaml.j2
+    dest: /var/lib/rancher/k3s/server/manifests/akasha-cinder-csi.yaml
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Restart the volumes' controller after new credentials
+  ansible.builtin.meta: flush_handlers

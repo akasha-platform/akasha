@@ -87,6 +87,13 @@
       when: not ansible_check_mode
       tags: [k3s, verify]
 
+    - name: Check the cluster's volumes
+      ansible.builtin.import_role:
+        name: k3s_cloud
+        tasks_from: verify
+      when: not ansible_check_mode
+      tags: [k3s, cloud, verify]
+
     - name: Write the admin's kubeconfig on the laptop
       ansible.builtin.import_role:
         name: k3s_node

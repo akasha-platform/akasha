@@ -8,7 +8,18 @@ k3s_cloud_occm_chart_version: 2.37.1
 k3s_cloud_occm_chart_sha256: 4ae1087addedf3d6efbcae2132c3cc27907a58ddb0645480d3438a8f56bf4deb
 k3s_cloud_occm_image_tag: v1.37.1@sha256:5b1bf75c418ec59b61d6b817329b780a1004b891fca725a2b3898dc4e67b732f
 
-# The name that marks the load balancers of this cluster in OpenStack.
+# The Cinder CSI driver (volumes), same release. The chart's images, each with its digest.
+k3s_cloud_csi_chart_version: 2.37.1
+k3s_cloud_csi_chart_sha256: 4a176fb5b5024d8cf609225ecf5a25624afb026c01ab9c05846f8e998736dcba
+k3s_cloud_csi_image_tags:
+  plugin: v1.37.1@sha256:ad3832945f1eef2e0cfd1f7e12966d38d894c888dfa153fd34d9650710497a8e
+  attacher: v4.10.0@sha256:be59d0556508d3dd419cc34c53062f170a28902ef36e832b947c7796458a083d
+  provisioner: v5.3.0@sha256:bb057f866177d5f4139a1527e594499cbe0feeb67b63aaca8679dfdf0a6016f9
+  resizer: v1.14.0@sha256:5e7cbb63fd497fa913caa21fee1a69f727c220c6fa83c5f8bb0995e2ad73a474
+  livenessprobe: v2.17.0@sha256:9b75b9ade162136291d5e8f13a1dfc3dec71ee61419b1bfc112e0796ff8a6aa9
+  nodeDriverRegistrar: v2.15.0@sha256:11f199f6bec47403b03cb49c79a41f445884b213b382582a60710b8c6fdc316a
+
+# The name that marks the load balancers and the volumes of this cluster in OpenStack.
 k3s_cloud_cluster_name: akasha
 k3s_cloud_auth_url: https://api.akasha.internal:5000/v3
 k3s_cloud_region: RegionOne

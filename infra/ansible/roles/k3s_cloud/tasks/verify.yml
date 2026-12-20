@@ -1,0 +1,20 @@
+---
+# Check, run on the server once the workers have joined: every node can attach volumes.
+
+- name: Wait until the Cinder CSI driver is registered on every node
+  ansible.builtin.command:
+    cmd: k3s kubectl get csinodes -o jsonpath='{range .items[*]}{.spec.drivers[*].name}{"\n"}{end}'
+  register: k3s_cloud_csi_nodes
+  changed_when: false
+  until: >-
+    k3s_cloud_csi_nodes.stdout_lines | select('equalto', 'cinder.csi.openstack.org') | list | length
+    == groups['k3s_cluster'] | length
+  retries: 40
+  delay: 6
+
+- name: Wait until the volumes' controller runs
+  ansible.builtin.command:
+    cmd: >-
+      k3s kubectl -n kube-system rollout status deployment/openstack-cinder-csi-controllerplugin
+      --timeout=240s
+  changed_when: false

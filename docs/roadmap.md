@@ -404,8 +404,8 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
   * 4e-2 — Cinder volumes: data that follows a pod from one worker to the other;
   * 4e-3 — load balancers: a page opened from the laptop, a worker lost, B24.
 * 4f — etcd snapshots to S3, and a cluster rebuilt from one (A4).
-* 4g — failure tests, the cluster in the home node's monitoring, and the memory measured: the
-  cuts of B1 are chosen from it before P5.
+* 4g — failure tests (with a volume: a worker lost, `os-ctl01` restarted), the cluster in the
+  home node's monitoring, and the memory measured: the cuts of B1 are chosen from it before P5.
 * 4h — L3 handed to the CI agent, with its own credential: plans of pull requests, `/apply`,
   drift.
 
