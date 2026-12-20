@@ -106,3 +106,11 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
     a volume grown with the pod stopped and running; the volume gone with its claim; new credentials
     taken over; no credential on the worker nor in the logs; a second run restarts nothing. The stand-in
     has no iSCSI: what growing a volume in use does to it is for the lab.
+* 2026-12-20 (P4 step 4e-2 done on the lab):
+  * A line written on worker 1 was read on worker 2. Pod ready 15 s after the claim, 21 s after the
+    move to the other worker.
+  * 1 to 2 GB with the pod stopped, 2 to 3 GB while it wrote 4 KB every second: 83 writes, no error,
+    2 s at most between two writes (1 s is the pause of the test), new size seen after 69 s. The
+    interruption feared above did not show; one light test, not a busy database.
+  * Claim deleted: no PV and no attachment left 30 s later. Seen from the cluster; the list of volumes
+    in Cinder is looked at in step 4e-3.
