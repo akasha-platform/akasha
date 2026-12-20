@@ -8,7 +8,7 @@ item here.
 
 | # | Test | Why | Phase |
 |---|---|---|---|
-| A4 | barman-cloud (CloudNativePG) and K3s `etcd-s3` uploads to versitygw | Inferred compatibility | P4–P5 |
+| A4 | barman-cloud (CloudNativePG) uploads to versitygw, or to AWS (versitygw is not installed, ADR-0077) | Inferred compatibility | P5 |
 | A6 | cert-manager Vault issuer against OpenBao | Not documented by cert-manager | P5 |
 | A8 | External Secrets Operator Vault provider against OpenBao (JWT auth) | Tested upstream only with old versions | P5 |
 | A9 | Free page reporting end to end (K3s VM → compute → host) | Inferred only | P1/P4 |

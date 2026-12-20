@@ -104,7 +104,7 @@ Passwords and TLS material come from OpenBao. Details: [ADR-0004](../adr/0004-ko
 
 | VM (Nova) | Role | RAM *est.* | Anti-affinity group |
 |---|---|---|---|
-| k3s-server-1 | K3s server, embedded etcd, snapshots to S3 | 2.5 GB | B |
+| k3s-server-1 | K3s server, embedded etcd, snapshots off-site | 2.5 GB | B |
 | k3s-worker-1/2 | Workloads | 3–3.5 GB each | A |
 | k3s-ci-1 | Tainted node for ARC runners and BuildKit; only if P5 chooses it (open question B28) | 2–2.5 GB | B |
 
@@ -127,9 +127,10 @@ and platform services). Cut-downs, if needed, are chosen after measurement from 
   (ADR-0031); L2 and L3 (applied by the CI agent on the runner, ADR-0068, replacing the
   bastion of ADR-0032) in a second one (ADR-0032, ADR-0067); all encrypted client-side (L2's
   with OpenBao Transit) and locked with `use_lockfile`.
-- Data and backups: K3s etcd snapshots, CloudNativePG backups and OpenBao raft snapshots go
-  to the in-lab S3 (versitygw on `core`); restic copies the critical data off-site to AWS S3
-  Standard with Object Lock. VM disks are rebuilt from code.
+- Data and backups: restic sends OpenBao's raft snapshots, OpenStack's database and K3s' etcd
+  snapshots off-site, to AWS S3 Standard with Object Lock (ADR-0049, ADR-0062, ADR-0077).
+  CloudNativePG's backups are decided in P5 (planned: an in-lab S3, versitygw on `core`). VM
+  disks are rebuilt from code.
 
 ## 7. Production north star (not built here)
 

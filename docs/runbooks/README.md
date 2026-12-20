@@ -61,7 +61,8 @@ Lessons from the lab, for the commands of a runbook or a step:
   profiles, private file, the runner's helper and renewal, check, cut access, roll back
 * [backups.md](backups.md) — off-site backups: bucket and IAM user, restic password, session,
   back up, restore, check the lock, retention, undo an attack; core's daily OpenBao backup
-  (user, AppRole, init, check, restore OpenBao, key rotation); failure modes
+  (user, AppRole, init, check, restore OpenBao, key rotation); the OpenStack database's and the K3s
+  cluster's etcd; failure modes
 * [openbao-pki.md](openbao-pki.md) — OpenBao's configuration with OpenTofu: AWS policy and
   passphrase, session (tunnel, token), the intermediate CA, checks, off-AWS copy, failure modes
 * [pki-root-ca.md](pki-root-ca.md) — offline root CA: files, check, use the key, make the root,

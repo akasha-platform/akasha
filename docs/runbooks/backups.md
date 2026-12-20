@@ -9,6 +9,7 @@ repository per source, each with its own password:
 | `laptop` | `~/akasha-private` | `laptop` | 7e-1 |
 | `core` | OpenBao's Raft snapshots, daily from `core` | `restic-password` on `core`, from `~/akasha-private/backup_core.yml` | 7e-2 |
 | `mariadb` | the OpenStack database's full backups, daily from `os-ctl01` | `restic-password` on `os-ctl01`, from `~/akasha-private/backup_mariadb.yml` | P2 8b |
+| `k3s` | the K3s cluster's etcd snapshots, twice a day from `k3s-server-1` | `restic-password` on `k3s-server-1`, from `~/akasha-private/backup_k3s.yml` | P4 4f-1 |
 
 The bucket name is private: `~/akasha-private/aws-backup.env`, and on the same sheet of paper
 as the repository password. Commands run on the laptop, from the repository, in bash. Every
@@ -521,6 +522,130 @@ prepared directory replaces the content of the volume `mariadb` while MariaDB is
 
 As for `core` (above), with `backup_mariadb.yml`: keep `mariadb_backup_restic_password` and
 `mariadb_backup_healthchecks_url` from the old file.
+
+## k3s: the cluster's etcd, twice a day (ADR-0077)
+
+K3s takes a snapshot of etcd every day at 00:00 and 12:00 (UTC) in
+`/var/lib/rancher/k3s/server/db/snapshots` and keeps the 5 newest. `akasha-k3s-backup.timer` runs
+`/usr/local/sbin/akasha-k3s-backup` half an hour later on `k3s-server-1`:
+1. the newest snapshot must be less than 13 hours old;
+2. restic sends the directory, append-only, with the access key of `akasha-backup-k3s`;
+3. it pings the healthchecks.io check `akasha-k3s-backup`, or its `/fail`.
+
+Role `k3s_backup` (`k3s.yml`, only with `--tags backup`) installs it. Its private input is
+`~/akasha-private/backup_k3s.yml`, backed up by `laptop`. **A snapshot cannot be restored without the
+server's token**, in OpenBao (`kv/k3s/server-token`, runbook [k3s.md](k3s.md)).
+
+### Once: the check on healthchecks.io
+
+**Add Check**, name `akasha-k3s-backup`, period **12 hours**, grace **3 hours**, the Discord integration
+on. Keep its ping URL for the next block; never paste it elsewhere.
+
+### Once: the user `akasha-backup-k3s` (as `akasha-admin`)
+
+```bash
+aws login --profile akasha-admin --region eu-west-3 2>&1 | sed -E 's/[0-9]{12}/<account>/g'  # browser: akasha-admin + MFA
+export AWS_PROFILE=akasha-admin AWS_REGION=eu-west-3; . ~/akasha-private/aws-l0-state.env; . ~/akasha-private/aws-backup.env
+mb() { sed "s/$ACCOUNT/<account>/g; s/$BACKUP_BUCKET/<backup-bucket>/g; s/$BUCKET/<bucket>/g"; }
+aws sts get-caller-identity --query Arn --output text 2>&1 | mb      # …:user/akasha-admin
+w=$(umask 077; mktemp -d)
+python3 - "$BACKUP_BUCKET" > "$w/k3s.json" <<'PY'
+import json, sys
+b = "arn:aws:s3:::" + sys.argv[1]
+print(json.dumps({"Version": "2012-10-17", "Statement": [
+    {"Sid": "Bucket", "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": b},
+    {"Sid": "Objects", "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": b + "/k3s/*"},
+    {"Sid": "LocksOnly", "Effect": "Allow", "Action": "s3:DeleteObject", "Resource": b + "/k3s/locks/*"},
+    {"Sid": "NeverDestroyHistory", "Effect": "Deny", "Action": [
+        "s3:DeleteObjectVersion", "s3:PutObjectRetention", "s3:PutObjectLegalHold",
+        "s3:BypassGovernanceRetention", "s3:PutBucketObjectLockConfiguration",
+        "s3:PutLifecycleConfiguration", "s3:PutBucketPolicy", "s3:DeleteBucketPolicy",
+        "s3:PutBucketVersioning", "s3:DeleteBucket"], "Resource": [b, b + "/*"]}]}))
+PY
+aws iam create-policy --policy-name akasha-backup-k3s-repo --policy-document "file://$w/k3s.json" --query Policy.Arn --output text 2>&1 | mb
+aws iam create-user --user-name akasha-backup-k3s --query User.Arn --output text 2>&1 | mb
+aws iam attach-user-policy --user-name akasha-backup-k3s --policy-arn "arn:aws:iam::$ACCOUNT:policy/akasha-backup-k3s-repo" 2>&1 | mb
+```
+
+The lifecycle is replaced as a whole: the block reads it, adds one rule to those it has, and shows both
+lists. Stop if the first list is empty.
+
+```bash
+aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --output json > "$w/old.json"
+python3 - "$w/old.json" > "$w/new.json" <<'PY'
+import json, sys
+rules = json.load(open(sys.argv[1]))["Rules"]
+assert {"locks-laptop", "locks-core", "locks-mariadb", "abort-multipart"} <= {r["ID"] for r in rules}
+rules = [r for r in rules if r["ID"] != "locks-k3s"] + [{
+    "ID": "locks-k3s", "Status": "Enabled", "Filter": {"Prefix": "k3s/locks/"},
+    "NoncurrentVersionExpiration": {"NoncurrentDays": 7}, "Expiration": {"ExpiredObjectDeleteMarker": True}}]
+print(json.dumps({"Rules": rules}))
+PY
+[ -s "$w/new.json" ] && aws s3api put-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --lifecycle-configuration "file://$w/new.json" 2>&1 | mb
+python3 -c 'import json,sys; print("before:", *[r["ID"] for r in json.load(open(sys.argv[1]))["Rules"]])' "$w/old.json"
+echo "after:  $(aws s3api get-bucket-lifecycle-configuration --bucket "$BACKUP_BUCKET" --query 'Rules[].ID' --output text 2>&1 | mb)"   # the same and locks-k3s
+```
+
+The access key, a random password and the ping URL go straight into the private file:
+
+```bash
+f=~/akasha-private/backup_k3s.yml; test ! -e "$f" && (set -euo pipefail; umask 077
+  read -rs -p 'Ping URL of akasha-k3s-backup: ' hc; echo
+  aws iam create-access-key --user-name akasha-backup-k3s --query 'AccessKey.[AccessKeyId,SecretAccessKey]' \
+    --output text 2> >(mb >&2) | { read -r id secret; [ -n "${secret:-}" ] || exit 1
+    printf 'k3s_backup_bucket: %s\nk3s_backup_aws_access_key_id: %s\nk3s_backup_aws_secret_access_key: %s\nk3s_backup_restic_password: %s\nk3s_backup_healthchecks_url: %s\n' \
+      "$BACKUP_BUCKET" "$id" "$secret" "$(openssl rand -hex 32)" "$hc" > "$f.new"; }
+  mv "$f.new" "$f") && grep -c '^k3s_backup_' "$f"   # 5
+rm -rf "${w:?}"; aws logout --profile akasha-admin; unset AWS_PROFILE
+```
+
+Then back up the laptop (section "Back up").
+
+### Once: the role, the repository
+
+The role ends red at its last check until a first backup exists:
+
+```bash
+cd infra/ansible
+uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags backup -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/backup_k3s.yml"
+```
+
+The repository (**point of no return**: what it writes stays 90 days) and the first backup; then the role
+again, whose checks pass:
+
+```bash
+. ~/akasha-private/aws-l0-state.env; . ~/akasha-private/aws-backup.env
+mb() { sed "s/$ACCOUNT/<account>/g; s/$BACKUP_BUCKET/<backup-bucket>/g; s/$BUCKET/<bucket>/g"; }
+S=debian@10.20.0.162
+ssh -o LogLevel=error $S 'sudo bash -c "set -a; . /etc/akasha/k3s-backup/k3s.env; set +a; akasha-k3s-backup --init"' 2>&1 | mb
+ssh -o LogLevel=error $S 'sudo systemctl start akasha-k3s-backup; sudo journalctl -u akasha-k3s-backup -n 20 --no-pager -o cat; systemctl show akasha-k3s-backup -p Result -p MemoryPeak' 2>&1 | mb
+```
+
+### Check
+
+The newest snapshot out of the repository is the one on the server, byte for byte:
+
+```bash
+ssh -o LogLevel=error $S 'sudo bash -s' <<'EOF' 2>&1 | mb
+set -a; . /etc/akasha/k3s-backup/k3s.env; set +a
+d=/var/lib/rancher/k3s/server/db/snapshots; n=$(ls -t $d | head -1); echo "$n"
+sha256sum < "$d/$n"; restic --no-lock dump latest --host k3s-server-1 "$d/$n" | sha256sum
+EOF
+```
+
+### Before a risky change
+
+A fresh snapshot, sent at once. Those taken by hand are never removed by K3s: delete them later with
+`sudo k3s etcd-snapshot delete <name>`.
+
+```bash
+ssh -o LogLevel=error $S 'sudo k3s etcd-snapshot save && sudo systemctl start akasha-k3s-backup && systemctl show akasha-k3s-backup -p Result'
+```
+
+### Rotate the access key
+
+As for `core` (above), with `backup_k3s.yml`: keep `k3s_backup_restic_password` and
+`k3s_backup_healthchecks_url` from the old file.
 
 ## Failure modes
 

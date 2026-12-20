@@ -1,0 +1,46 @@
+#!/bin/bash
+# {{ ansible_managed }}
+# Off-site copy of the K3s cluster's etcd snapshots (ADR-0077, runbook backups.md), run as root by
+# akasha-k3s-backup.timer half an hour after K3s takes its own:
+#   1. the newest snapshot on the disk must be recent, or K3s has stopped taking them;
+#   2. restic sends every snapshot of the directory to the repository `k3s`, append-only: the ones
+#      already sent are deduplicated, and a run that failed is caught up by the next;
+#   3. healthchecks.io gets a ping on success, `/fail` on failure.
+# K3s removes its old snapshots itself. A snapshot cannot be restored without the server's token,
+# which is in OpenBao, not here.
+# `--init` creates the repository once (the bucket's Object Lock then keeps it 90 days).
+# Configuration and credentials: {{ k3s_backup_config_dir }}/k3s.env (EnvironmentFile).
+set -euo pipefail
+umask 077
+conf={{ k3s_backup_config_dir }}
+dir={{ k3s_backup_snapshot_dir }}
+
+# The ping URL is a secret: curl reads it from stdin (-K -), never from its arguments.
+ping_check() {
+  printf 'url = "%s%s"\n' "$(cat "$conf/healthchecks-url")" "$1" \
+    | curl -fsS -m 10 --retry 3 -o /dev/null -K - || echo "healthchecks.io ping failed" >&2
+}
+
+run() {
+  local recent
+  recent=$(find "$dir" -maxdepth 1 -type f -size +0 -mmin -{{ k3s_backup_max_snapshot_age_hours * 60 }} -printf '%f\n' | sort | tail -1)
+  [ -n "$recent" ] || { echo "no etcd snapshot younger than {{ k3s_backup_max_snapshot_age_hours }} h in $dir" >&2; return 1; }
+  restic backup --host k3s-server-1 --tag etcd "$dir"
+  restic snapshots --host k3s-server-1 --latest 1 --compact
+}
+
+case "${1:-}" in
+  --init) restic init ;;
+  --run) run ;;
+  "")
+    # set -e does not apply inside a function called from `if`: run it as its own process.
+    if "$0" --run; then
+      ping_check ""
+    else
+      rc=$?
+      ping_check /fail
+      exit "$rc"
+    fi
+    ;;
+  *) echo "usage: $0 [--init]" >&2; exit 2 ;;
+esac

@@ -103,3 +103,13 @@
         k3s_node_api_url: "https://{{ k3s_api_name }}:6443"
       when: not ansible_check_mode
       tags: [k3s, kubeconfig]
+
+# Only with --tags backup: it needs a private file of its own (runbook backups.md, "k3s").
+- name: Back up the cluster's etcd off-site
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  environment: *c_locale
+  roles:
+    - role: k3s_backup
+      tags: [never, backup]
