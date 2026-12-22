@@ -106,3 +106,16 @@ the laptop and closed from the bastion.
   * The server's token is in OpenBao, `kv/k3s/server-token`, identical to the server's file.
 * 2026-12-19 ([ADR-0076](0076-k3s-link-to-openstack.md)): the cloud provider is installed before the
   workers join, so their unit goes back to K3s' own `Type=notify`.
+* 2026-12-22 (upgrade to v1.37.4, PR #235): rehearsed on throwaway VMs, then run on the lab after an
+  etcd snapshot sent off-site (ADR-0077):
+  * The playbook restarts the server, then both workers. The API did not answer for 1.3 s, then
+    answered "not ready" for 11 s (2.5 s in all on the throwaway VMs). CoreDNS and metrics-server
+    kept their containers. The cloud provider and the CSI controller, both on the server, restarted
+    once or a few times while the API was away (INFERRED: they lose their leader lease), then ran.
+  * A second run keeps K3s' start times. It still reports changes: the collection always runs
+    the install script and rewrites the agents' token line.
+  * Found on the way (VERIFIED): the collection writes IP forwarding to `/etc/sysctl.conf`, which
+    Debian 13 no longer reads at boot (release notes, 5.1.15). IPv4 does not depend on it, because
+    K3s sets it at every start (`pkg/agent/syssetup`); IPv6 forwarding is lost after a reboot, so
+    the next run reports a change on a node that rebooted (worker 1, cut in step 4e-3). No effect
+    on this IPv4 cluster.

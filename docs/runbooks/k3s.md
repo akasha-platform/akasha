@@ -309,8 +309,18 @@ kubectl delete ds/akasha-net
 
 Once the release is 6 days old: change the version and the two SHA-256 in the role's defaults (the
 binary's from the release's `sha256sum-amd64.txt`, the script's from `install.sh` at the same tag),
-then run the playbook: it restarts the server, then the workers. One minor version at a time, after
-a snapshot of etcd (step 4f). First one: v1.37.3 to v1.37.4, from 2026-12-22 (ADR-0075).
+then run the playbook: it restarts the server, then the workers. One minor version at a time.
+
+1. A snapshot sent off-site first: runbook [backups.md](backups.md), "Before a risky change". It is
+   the way back (K3s' [roll-back](https://docs.k3s.io/upgrades/roll-back) restores a snapshot of the
+   old version).
+2. `--check --tags k3s`: the binary changes on every node.
+3. `--tags k3s`: the API is away for about 12 s (v1.37.4, 2026-12-22); pods keep running.
+4. A second run must keep K3s' start times (`systemctl show k3s -p ExecMainStartTimestamp`, and
+   `k3s-agent` on the workers). It still shows changes: the collection always runs the install script.
+5. Some days later, delete the snapshot of step 1: `sudo k3s etcd-snapshot delete <name>`.
+
+A node that rebooted reports a change on IPv6 forwarding: harmless (ADR-0075 Updates).
 
 ## Remove K3s
 
