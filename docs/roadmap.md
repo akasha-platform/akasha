@@ -398,7 +398,8 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
 * ✅ 4c 2026-12-19 — the stack `l3-k8s`: server group, ports, security groups, the three VMs
   (PR #220); the whole path from the VMs to the OpenStack APIs checked (ADR-0074 Updates).
 * ✅ 4d 2026-12-19 — K3s v1.37.3 with the official collection, pinned and hardened (PRs #223,
-  #224, ADR-0075); a second run does not restart it. Upgrade to v1.37.4 from 2026-12-22.
+  #224, ADR-0075); a second run does not restart it. Upgraded to v1.37.4 on 2026-12-22 (PR #235,
+  ADR-0075 Updates).
 * 4e — the cluster's link to OpenStack ([ADR-0076](adr/0076-k3s-link-to-openstack.md)):
   * ✅ 4e-1 2026-12-19 — the cloud provider: nodes initialised, CoreDNS running (PR #226);
   * ✅ 4e-2 2026-12-20 — Cinder volumes: data follows a pod from one worker to the other (PR #228);

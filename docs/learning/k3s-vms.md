@@ -34,3 +34,14 @@ at a time.
 
 Decisions: [ADR-0010](../adr/0010-kubernetes-on-openstack.md),
 [ADR-0074](../adr/0074-k3s-vms-disks-access-and-first-apply.md).
+
+## An upgrade
+
+K3s is one program. An upgrade replaces it on each node, then restarts it: the server first, then the
+workers. The applications' containers are not children that die with it: they keep running while K3s
+restarts, and K3s finds them again when it is back. What stops for a few seconds is the API, the
+server's front desk: `kubectl` gets no answer (`000`), then "not ready yet" (`503`), then the usual
+"who are you?" (`401`) of a working API that has not been given a login. On the lab: about 12 s.
+
+Before an upgrade, a snapshot of etcd goes off-site ([backups.md](backups.md)): going back to the old
+version means restoring a snapshot taken with it.
