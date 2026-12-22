@@ -591,6 +591,7 @@ The access key, a random password and the ping URL go straight into the private 
 ```bash
 f=~/akasha-private/backup_k3s.yml; test ! -e "$f" && (set -euo pipefail; umask 077
   read -rs -p 'Ping URL of akasha-k3s-backup: ' hc; echo
+  [[ $hc =~ ^https://hc-ping\.com/[0-9a-f-]{36}$ ]] || { echo "not a ping URL, nothing created" >&2; exit 1; }
   aws iam create-access-key --user-name akasha-backup-k3s --query 'AccessKey.[AccessKeyId,SecretAccessKey]' \
     --output text 2> >(mb >&2) | { read -r id secret; [ -n "${secret:-}" ] || exit 1
     printf 'k3s_backup_bucket: %s\nk3s_backup_aws_access_key_id: %s\nk3s_backup_aws_secret_access_key: %s\nk3s_backup_restic_password: %s\nk3s_backup_healthchecks_url: %s\n' \
