@@ -71,3 +71,16 @@ snapshot, on a new server: step 4f-2.
 
 * Restoring to a new host needs the server's token: https://docs.k3s.io/cli/etcd-snapshot#restoring-to-new-hosts
 * Related: ADR-0010, ADR-0012, ADR-0048, ADR-0049, ADR-0060, ADR-0062, ADR-0075.
+
+## Updates
+
+* 2026-12-22 (P4 step 4f-1 done on the lab):
+  * K3s' own schedule seen on the server: 5 snapshots of 9.8 MB, at 00:00 and 12:00 UTC.
+  * The role stopped at its last check until the repository existed, as planned. restic's error, "the
+    specified key does not exist", already showed that the key was valid and could list the bucket.
+  * First run: the 5 snapshots, 46.7 MiB, take 7.2 MiB in the repository; 1.6 s of CPU, a memory peak
+    of 136 MiB, twice the throwaway VM's because it read five snapshots (the next runs read one more).
+    The ping reached healthchecks.io.
+  * The role run again: no change, its checks pass. The newest snapshot taken out of the repository has
+    the same SHA-256 as on the server's disk.
+  * The first run by the timer is due at 00:30 UTC the next night; it is looked at before step 4f-2.
