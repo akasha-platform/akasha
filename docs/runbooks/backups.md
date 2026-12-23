@@ -534,7 +534,8 @@ K3s takes a snapshot of etcd every day at 00:00 and 12:00 (UTC) in
 
 Role `k3s_backup` (`k3s.yml`, only with `--tags backup`) installs it. Its private input is
 `~/akasha-private/backup_k3s.yml`, backed up by `laptop`. **A snapshot cannot be restored without the
-server's token**, in OpenBao (`kv/k3s/server-token`, runbook [k3s.md](k3s.md)).
+server's token**, nor started again without the agents' token: both in OpenBao (`kv/k3s/server-token`,
+`kv/k3s/agent-token`, runbook [k3s.md](k3s.md)).
 
 ### Once: the check on healthchecks.io
 

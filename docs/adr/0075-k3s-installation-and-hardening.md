@@ -119,3 +119,9 @@ the laptop and closed from the bastion.
     K3s sets it at every start (`pkg/agent/syssetup`); IPv6 forwarding is lost after a reboot, so
     the next run reports a change on a node that rebooted (worker 1, cut in step 4e-3). No effect
     on this IPv4 cluster.
+* 2026-12-23 (step 4f-2, chosen by the owner): **the agents' token goes to OpenBao too**,
+  `kv/k3s/agent-token`, next to the server's. An etcd snapshot records it: on a new server, the role's
+  fresh agents' token made K3s refuse every start after the restore (`cred/passwd newer than
+  datastore`), on throwaway VMs. Put back before K3s is installed, it lets the restored server start
+  and the workers join unchanged. K3s' documentation names only the server's token; teams that rebuild
+  clusters from code usually keep every join token in their secret store (INFERRED).

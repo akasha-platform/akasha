@@ -84,3 +84,15 @@ snapshot, on a new server: step 4f-2.
   * The role run again: no change, its checks pass. The newest snapshot taken out of the repository has
     the same SHA-256 as on the server's disk.
   * The first run by the timer is due at 00:30 UTC the next night; it is looked at before step 4f-2.
+* 2026-12-23: the timer's first runs, at 00:31 and 12:35 UTC: 4.4 then 1.9 MiB stored, 91 to
+  116 MiB of memory, the healthchecks.io check green. About 2 MiB a run, so the 400 MB in 90 days
+  estimated above holds (ESTIMATED).
+* 2026-12-23 (step 4f-2, rehearsed on throwaway VMs, runbook [k3s.md](../runbooks/k3s.md), "Restore
+  the cluster on a new server"): a server replaced and its etcd restored from a snapshot with the old
+  tokens; a mark written before the snapshot is back, one written after it is gone; the workers join
+  without a change. Four traps met, none in K3s' documentation for a new host: `--token-file` is
+  ignored by a restore (`K3S_TOKEN` works); a K3s started after a failed restore makes a new, empty
+  cluster; the agents' token must be the old one (ADR-0075 Updates); the restored node keeps the old
+  VM's OpenStack ID, and deleting it the usual way hangs, since K3s then tries to remove the only
+  member of etcd. Not rehearsed: restic's download from S3 on the new server, checked on the lab in
+  step 4f-1.
