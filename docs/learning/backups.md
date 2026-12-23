@@ -45,3 +45,21 @@ AWS ──restic──► snapshot file ──K3s, with the server's token──
 The **server's token** is needed to restore a snapshot (K3s encrypts part of it with the token); it is
 kept in OpenBao, not with the backups ([ADR-0077](../adr/0077-k3s-etcd-backup.md)). The restore is
 rehearsed in step 4f-2.
+
+## Two keys, not one
+
+The cluster has two join tokens, like two keys to one building:
+* the **server's token** is the master key: it also encrypts the cluster's own keys inside every
+  snapshot, so a snapshot cannot be opened without it;
+* the **agents' token** lets a worker in, and nothing else. The snapshot remembers it too: a new
+  server that comes with another one refuses to start.
+
+Both are in OpenBao, never next to the snapshots.
+
+## Why a new server must not delete its own name
+
+The snapshot remembers the old machine under the name `k3s-server-1`, with the old OpenStack ID, which
+cannot be changed. Deleting that node the usual way also asks K3s to remove the machine from etcd,
+and etcd has only one member: K3s refuses, and the deletion waits for ever. The runbook removes the
+node's "wait for me" marker (its finalizer) instead: the old record goes, etcd stays, and the server
+registers again under its new ID.

@@ -259,9 +259,11 @@ The two ports without a name are Neutron's own: the router's and the metadata se
 - **Diagnosis:** `kubectl get endpointslices` (no pod ready), then the two rules `Load balancers` of the
   workers' security group: without the second one, OVN takes both workers for dead.
 
-## The server's token in OpenBao (once, after the install)
+## The two tokens in OpenBao (once, after the install)
 
-Without it, a snapshot of etcd cannot be restored: it encrypts the cluster's keys. In an OpenBao
+A snapshot of etcd is restored with both. The server's token encrypts the cluster's keys inside it;
+the agents' token is recorded in it too, and a server started with another one fails at every
+start after the restore (step 4f-2, ADR-0075 Updates). In an OpenBao
 session ([opentofu-l2.md](opentofu-l2.md), "Every session", which gives `$ADMIN`); the token is
 never on the screen:
 
@@ -275,6 +277,186 @@ ssh -o LogLevel=error debian@10.20.0.162 'sudo cat /var/lib/rancher/k3s/server/t
 ssh -o LogLevel=error debian@10.20.0.162 'sudo cat /var/lib/rancher/k3s/server/token' | tr -d '\n' | sha256sum | cut -c1-12
 BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/server-token | tr -d '\n' | sha256sum | cut -c1-12
 ```
+
+The agents' token, the same way:
+
+```bash
+BAO_TOKEN="$ADMIN" bao token capabilities kv/data/k3s/agent-token | grep -q create && \
+ssh -o LogLevel=error debian@10.20.0.162 'sudo cat /etc/rancher/k3s/agent-token' \
+  | python3 -c 'import json,re,sys; t=sys.stdin.read().strip(); assert re.fullmatch("[0-9a-f]{64}", t); print(json.dumps({"token": t}))' \
+  | BAO_TOKEN="$ADMIN" bao kv put -cas=0 -format=json kv/k3s/agent-token - \
+  | python3 -c 'import json,sys; print("kv version", json.load(sys.stdin)["data"]["version"])'
+ssh -o LogLevel=error debian@10.20.0.162 'sudo cat /etc/rancher/k3s/agent-token' | tr -d '\n' | sha256sum | cut -c1-12
+BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/agent-token | tr -d '\n' | sha256sum | cut -c1-12
+```
+
+## Restore the cluster on a new server (step 4f-2)
+
+When `k3s-server-1` is lost, or to prove that its backup works. The cluster stops for the whole
+procedure; its audit log and journal are lost with the old VM. Rehearsed on throwaway VMs; each trap
+named below was met there.
+
+Needs, in one terminal: the session of [opentofu-l3.md](opentofu-l3.md) ("Every session": `$ADMIN`,
+`$L3_TOKEN`, the OpenStack credential, the tunnel to OpenBao) and the `mb` filter of
+[backups.md](backups.md); from the repository's root:
+
+```bash
+. ~/akasha-private/aws-l0-state.env; . ~/akasha-private/aws-backup.env
+mb() { sed "s/$ACCOUNT/<account>/g; s/$BACKUP_BUCKET/<backup-bucket>/g; s/$BUCKET/<bucket>/g"; }
+test -n "$ACCOUNT" -a -n "$BUCKET" -a -n "$BACKUP_BUCKET" && echo "mb ok"
+S=debian@10.20.0.162
+# The admin token lives 1 hour (4 at most): renew it before each step that reads a token.
+renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
+```
+
+1. **Before anything is destroyed: a fresh snapshot, its off-site copy proved, the two tokens
+   proved.** Stop before step 2 unless both lines of each pair match.
+
+   ```bash
+   ssh -o LogLevel=error $S 'sudo bash -s' <<'EOF' 2>&1 | mb
+   set -euo pipefail
+   d=/var/lib/rancher/k3s/server/db/snapshots
+   k3s etcd-snapshot save >/dev/null 2>&1
+   n=$(ls -t $d | head -1); [[ $n == on-demand-* ]] && [ -n "$(find $d/$n -mmin -2)" ] || { echo "no fresh snapshot"; exit 1; }
+   systemctl start akasha-k3s-backup
+   set -a; . /etc/akasha/k3s-backup/k3s.env; set +a
+   id=$(restic snapshots --host k3s-server-1 --latest 1 --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[-1]["short_id"])')
+   echo "N=$n ID=$id"
+   sha256sum < "$d/$n" | cut -c1-16
+   restic --no-lock dump "$id" "$d/$n" | sha256sum | cut -c1-16
+   cat /var/lib/cloud/data/instance-id
+   EOF
+   renew
+   for t in server-token:/var/lib/rancher/k3s/server/token agent-token:/etc/rancher/k3s/agent-token; do
+     ssh -o LogLevel=error $S "sudo cat ${t#*:}" | tr -d '\n' | sha256sum | cut -c1-12
+     BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/${t%%:*} | tr -d '\n' | sha256sum | cut -c1-12
+   done
+   N=on-demand-k3s-server-1-<number>; ID=<id>; OLD=<the old VM's instance-id>
+   ```
+
+   When the server is already lost, see "The server is already lost" below for `N` and `ID`.
+
+2. **The new VM.** Irreversible: the old VM and its disk are destroyed first, then the new one is
+   created; if Nova cannot place it, there is no server until a new apply succeeds. Its address and
+   floating IP stay; its OpenStack ID and host key change. The host key comes from the console, for both
+   addresses:
+
+   ```bash
+   cd infra/opentofu/live/l3-k8s
+   BAO_TOKEN=$L3_TOKEN tofu plan -input=false -replace='openstack_compute_instance_v2.node["k3s-server-1"]' -out=l3.plan   # 1 to add, 0 to change, 1 to destroy
+   BAO_TOKEN=$L3_TOKEN tofu apply l3.plan
+   BAO_TOKEN=$L3_TOKEN tofu plan -input=false   # No changes.
+   cd ../../../..
+   ssh-keygen -R 10.20.0.162; ssh-keygen -R 192.168.10.11
+   V="uv run --isolated --locked --only-group openstack --quiet python infra/scripts/k3s_vms.py"
+   $V && $V --known-hosts | grep -E '^(10\.20\.0\.162|192\.168\.10\.11) ' > /tmp/k3s-server-host \
+     && [ "$(wc -l < /tmp/k3s-server-host)" = 2 ] && ssh-keygen -lf /tmp/k3s-server-host && cat /tmp/k3s-server-host >> ~/.ssh/known_hosts
+   ssh -o LogLevel=error $S 'cat /var/lib/cloud/data/instance-id'   # NEW: not $OLD
+   NEW=<the new VM's instance-id>
+   ```
+
+   Then the state's copy and restic ([opentofu-l3.md](opentofu-l3.md)).
+
+3. **The old agents' token on it, before K3s.** The remote side refuses anything but 64 characters:
+
+   ```bash
+   renew && BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/agent-token | tr -d '\n' \
+     | ssh -o LogLevel=error $S 'sudo bash -c "t=\$(cat); [ \${#t} = 64 ] || { echo no token; exit 1; }; umask 077; mkdir -p /etc/rancher/k3s; printf %s \"\$t\" > /etc/rancher/k3s/agent-token; echo agent token written"'
+   ```
+
+4. **Its base and K3s, alone; then restic, and the snapshot out of the repository.** The first run
+   starts an empty cluster on it for a while: the workers, the link to OpenStack and the checks are
+   left out. It also writes that empty cluster's admin into `~/.kube/akasha.yaml`, so `kubectl` fails
+   until step 8. The backup timer is stopped at once: it would send the empty cluster's snapshots.
+
+   ```bash
+   cp ~/.kube/akasha.yaml ~/.kube/akasha.yaml.before-restore
+   cd infra/ansible
+   uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --skip-tags cloud,verify -e "@$HOME/akasha-private/lab_vms.yml"
+   uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --tags backup -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/backup_k3s.yml"
+   ssh -o LogLevel=error $S 'sudo systemctl disable --now akasha-k3s-backup.timer; systemctl is-active akasha-k3s-backup.timer'   # inactive
+   ssh -o LogLevel=error $S "sudo bash -c 'set -a; . /etc/akasha/k3s-backup/k3s.env; set +a; restic --no-lock dump $ID /var/lib/rancher/k3s/server/db/snapshots/$N > /root/$N; sha256sum < /root/$N | cut -c1-16'" 2>&1 | mb   # as in step 1
+   cd ../..
+   ```
+
+5. **Every node stopped, the empty cluster's data removed, the snapshot restored** with the old server
+   token. Two traps: `--token-file` is not enough for a restore (the token goes through `K3S_TOKEN`,
+   read from stdin); and a K3s started after a failed restore makes a new, empty cluster without a word,
+   so stop here unless the reset's message is there.
+
+   ```bash
+   for w in 192.168.10.21 192.168.10.22; do ssh -o LogLevel=error -J $S debian@$w 'sudo k3s-killall.sh >/dev/null 2>&1; echo "$(hostname) $(systemctl is-active k3s-agent)"'; done   # inactive, both
+   ssh -o LogLevel=error $S "if [ \"\$(cat /var/lib/cloud/data/instance-id)\" = '$NEW' ]; then sudo systemctl stop k3s; sudo k3s-killall.sh >/dev/null 2>&1; sudo rm -rf /var/lib/rancher/k3s/server && echo 'empty cluster removed'; else echo 'NOT the new VM: stop'; fi"
+   renew && BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/server-token | tr -d '\n' \
+     | ssh -o LogLevel=error $S "sudo bash -c 'K3S_TOKEN=\$(cat); [ \${#K3S_TOKEN} -gt 64 ] || { echo \"no token\"; exit 1; }; export K3S_TOKEN; k3s server --cluster-reset --cluster-reset-restore-path=/root/$N > /root/reset.log 2>&1'; sudo grep -c 'membership has been reset' /root/reset.log"   # 1
+   ```
+
+   If the link drops during the reset: `ssh $S 'pgrep -af cluster-reset; sudo tail -3 /root/reset.log'`.
+   Wait while it runs. When it has stopped without the message: `sudo rm -rf /var/lib/rancher/k3s/server`
+   on the server, then the last command again (`/root/$N` stays).
+
+6. **The server started, twice, and the data checked.** The second start proves that the agents' token
+   matches the snapshot (with another one: `cred/passwd newer than datastore`, at every start):
+
+   ```bash
+   ssh -o LogLevel=error $S 'sudo bash -s' <<'EOF'
+   t=$(date '+%F %T'); systemctl start k3s; sleep 20; systemctl restart k3s; sleep 20
+   echo "$(systemctl is-active k3s) restarts=$(systemctl show k3s -p NRestarts --value) newer=$(journalctl -u k3s --since "$t" --no-pager -o cat | grep -c 'newer than datastore')"   # active restarts=0 newer=0
+   k3s kubectl get nodes --no-headers | awk '{print $1}'                 # the three old nodes
+   k3s kubectl -n kube-system get secret cloud-config -o name           # a Secret decrypts
+   k3s secrets-encrypt status | head -2
+   EOF
+   ```
+
+7. **The node with the old OpenStack ID.** The snapshot holds `k3s-server-1` with the old VM's ID, which
+   Kubernetes cannot change and the cloud provider no longer finds. A plain `kubectl delete node` hangs:
+   K3s then tries to remove the only member of etcd, and refuses. The node goes without its finalizers,
+   with the old machine's node password, and the server registers again. K3s restarts by itself when
+   its node goes, so the Secret's line may answer "connection reset": harmless, the check at the end
+   counts the password failures:
+
+   ```bash
+   ssh -o LogLevel=error $S 'sudo bash -s' <<'EOF'
+   K="k3s kubectl"
+   echo "old: $($K get node k3s-server-1 -o jsonpath='{.spec.providerID}')"
+   $K delete node k3s-server-1 --wait=false
+   $K patch node k3s-server-1 --type=merge -p '{"metadata":{"finalizers":null}}'
+   $K -n kube-system delete secret k3s-server-1.node-password.k3s --ignore-not-found
+   systemctl restart k3s
+   for i in $(seq 1 30); do id=$($K get node k3s-server-1 -o jsonpath='{.spec.providerID}' 2>/dev/null); [ -n "$id" ] && break; sleep 5; done
+   echo "new: $id (instance $(cat /var/lib/cloud/data/instance-id))"   # the same ID
+   echo "etcd: $($K get --raw /healthz/etcd)"
+   $K get events -A --field-selector reason=NodePasswordValidationFailed --no-headers | wc -l   # 0
+   EOF
+   ```
+
+8. **The whole playbook** ([Install, or apply a change](#install-or-apply-a-change)): the workers start
+   again with their token, unchanged; the server's label and the laptop's kubeconfig come back. Its
+   checks must pass; a second run must keep K3s' start times ([Upgrade K3s](#upgrade-k3s), step 4).
+   Then `rm ~/.kube/akasha.yaml.before-restore`.
+
+9. **The backup again on the new server:** the role again (`--tags backup`, it enables the timer), then
+   its first run, then the files of the restore removed:
+
+   ```bash
+   ssh -o LogLevel=error $S 'sudo systemctl start akasha-k3s-backup; systemctl show akasha-k3s-backup -p Result; systemctl is-active akasha-k3s-backup.timer'   # success, active
+   ssh -o LogLevel=error $S "sudo rm -f /root/$N /root/reset.log"
+   ```
+
+   The snapshot of step 1 stays in the repository; the new server has no copy of it.
+
+### The server is already lost
+
+No step 1. After step 4's two role runs (the role's last check fails if the repository's newest copy
+is older than 26 hours: expected here, the rest is installed), on the new server choose the newest
+snapshot taken before the loss, never one made after the new VM booted:
+
+```bash
+ssh -o LogLevel=error $S "sudo bash -c 'set -a; . /etc/akasha/k3s-backup/k3s.env; set +a; restic snapshots --host k3s-server-1 --compact; restic ls latest /var/lib/rancher/k3s/server/db/snapshots'" 2>&1 | mb
+```
+
+`ID` is the snapshot's ID, `N` the newest file in it; then step 4's last command and the rest. The
+tokens are the ones in OpenBao.
 
 ## The pods' network between the nodes
 
