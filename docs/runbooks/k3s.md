@@ -349,7 +349,7 @@ renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
    cd ../../../..
    ssh-keygen -R 10.20.0.162; ssh-keygen -R 192.168.10.11
    V="uv run --isolated --locked --only-group openstack --quiet python infra/scripts/k3s_vms.py"
-   $V && $V --known-hosts | grep -E '^(10\.20\.0\.162|192\.168\.10\.11) ' > /tmp/k3s-server-host \
+   $V && $V --known-hosts k3s-server-1 > /tmp/k3s-server-host \
      && [ "$(wc -l < /tmp/k3s-server-host)" = 2 ] && ssh-keygen -lf /tmp/k3s-server-host && cat /tmp/k3s-server-host >> ~/.ssh/known_hosts
    ssh -o LogLevel=error $S 'cat /var/lib/cloud/data/instance-id'   # NEW: not $OLD
    NEW=<the new VM's instance-id>

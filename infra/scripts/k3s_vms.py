@@ -5,10 +5,13 @@ Run from the laptop, with the application credential of `tofu-l3` in the environ
 
     uv run --isolated --locked --only-group openstack python infra/scripts/k3s_vms.py
     uv run --isolated --locked --only-group openstack python infra/scripts/k3s_vms.py --known-hosts
+    uv run --isolated --locked --only-group openstack python infra/scripts/k3s_vms.py --known-hosts k3s-server-1
 
 Without an option it prints each VM and fails if one is not as ADR-0074 wants it. --known-hosts
 prints the lines for ~/.ssh/known_hosts: cloud-init writes the host keys on the console at the
-first boot, and Nova hands the console over TLS, so no key is accepted on trust. It reads only.
+first boot, and Nova hands the console over TLS, so no key is accepted on trust. Names after it
+limit it to those VMs, so a VM whose console no longer holds its key does not stop the others.
+It reads only.
 """
 
 import os
@@ -54,8 +57,9 @@ def problems(servers):
 
 
 def main(argv):
-    if argv not in ([], ["--known-hosts"]):
-        sys.exit("usage: k3s_vms.py [--known-hosts]")
+    if argv[:1] not in ([], ["--known-hosts"]) or not set(argv[1:]) <= set(NAMES):
+        sys.exit("usage: k3s_vms.py [--known-hosts [VM ...]]")
+    wanted = argv[1:] or NAMES
     import openstack
 
     cloud = openstack.connect(
@@ -74,7 +78,7 @@ def main(argv):
     servers = {s.name: s for s in cloud.compute.servers() if s.name in NAMES}
 
     if argv:
-        for name in NAMES:
+        for name in wanted:
             if name not in servers:
                 sys.exit(f"{name}: not found")
             console = cloud.compute.get_server_console_output(servers[name])["output"]
