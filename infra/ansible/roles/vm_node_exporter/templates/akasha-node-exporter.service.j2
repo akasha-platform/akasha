@@ -1,0 +1,56 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Node exporter of a lab VM (akasha, ADR-0079)
+Documentation=https://github.com/prometheus/node_exporter
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# The VM's address only. Without the containers' mounts and interfaces, as kube-prometheus does
+# (jsonnet/kube-prometheus/components/node-exporter.libsonnet); the systemd collector reports the
+# listed units over D-Bus. systemd reads "$$" as one "$".
+ExecStart=/usr/local/bin/node_exporter \
+  --web.listen-address={{ vm_node_exporter_listen_address }}:{{ vm_node_exporter_port }} \
+  --no-collector.wifi \
+  --no-collector.hwmon \
+  --no-collector.btrfs \
+  --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run/k3s/containerd/.+|var/lib/docker/.+|var/lib/kubelet/pods/.+)($$|/) \
+  --collector.netclass.ignored-devices=^(veth.*|[a-f0-9]{15})$$ \
+  --collector.netdev.device-exclude=^(veth.*|[a-f0-9]{15})$$ \
+  --collector.systemd \
+  --collector.systemd.unit-include={{ vm_node_exporter_units }}
+Restart=on-failure
+RestartSec=5
+# Hardening, as on the home node (home_monitoring): a static user of its own (the systemd
+# collector fails with DynamicUser on Debian's dbus-daemon, ADR-0060 Updates), no capabilities,
+# the system read-only, private /tmp and devices, read-only /home for the filesystem collector,
+# the clock read with adjtimex only, netlink for the network collectors.
+User=akasha-node-exp
+Group=akasha-node-exp
+RemoveIPC=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallErrorNumber=EPERM
+UMask=0077
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallFilter=@system-service @clock
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,30 @@
+---
+argument_specs:
+  main:
+    short_description: The node exporter on a lab VM (ADR-0079)
+    description:
+      - Installs the pinned upstream node exporter, checked against its SHA-256 and refused before
+        the cooldown, and runs it as a hardened systemd service of its own user, listening on the
+        VM's address only. Checks the running version and the listening socket.
+    options:
+      vm_node_exporter_version:
+        type: str
+        description: The node exporter's release, without the leading v.
+      vm_node_exporter_sha256:
+        type: str
+        description: SHA-256 of the release's linux-amd64 tarball.
+      vm_node_exporter_published_at:
+        type: str
+        description: The GitHub release's published_at, in UTC (YYYY-MM-DDTHH:MM:SSZ).
+      vm_node_exporter_cooldown_days:
+        type: int
+        description: Days a release must be public before the role installs it.
+      vm_node_exporter_listen_address:
+        type: str
+        description: The address it listens on, the VM's own on its network.
+      vm_node_exporter_port:
+        type: int
+        description: The port it listens on.
+      vm_node_exporter_units:
+        type: str
+        description: Regular expression of the systemd units the systemd collector reports.

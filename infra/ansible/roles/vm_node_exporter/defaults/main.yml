@@ -1,0 +1,17 @@
+---
+# The node exporter on a lab VM (ADR-0079): the upstream release, pinned by version, the SHA-256 of
+# its linux-amd64 tarball (the release's sha256sums.txt) and the GitHub release's `published_at`
+# (UTC), refused before the cooldown (ADR-0022). The same release as the home node's
+# (home_monitoring): Renovate proposes both bumps.
+# renovate: datasource=github-releases depName=prometheus/node_exporter
+vm_node_exporter_version: 1.13.1
+vm_node_exporter_sha256: 5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477
+vm_node_exporter_published_at: "2026-11-19T20:29:54Z"
+vm_node_exporter_cooldown_days: 6
+
+# The VM's own address on its network: never 0.0.0.0, so that it answers on that interface only.
+vm_node_exporter_listen_address: "{{ ansible_facts['default_ipv4']['address'] }}"
+vm_node_exporter_port: 9100
+
+# The units the systemd collector reports (five series each), as a regular expression.
+vm_node_exporter_units: (k3s|k3s-agent|akasha-.+|ssh|chrony|systemd-timesyncd)[.]service
