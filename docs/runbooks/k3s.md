@@ -277,6 +277,10 @@ The role checks the running version, the systemd collector and the only listenin
 release: change the three pinned values here and in `home_monitoring` together (Renovate proposes
 both).
 
+The home node finds the VMs by their `k3s_floating_ip` in `inventories/lab/hosts.yml`: after a
+tofu-l3 apply that changes a worker's floating IP, write the new one there and run the role
+`home_monitoring` ([home-monitoring.md](home-monitoring.md)).
+
 ## The two tokens in OpenBao (once, after the install)
 
 A snapshot of etcd is restored with both. The server's token encrypts the cluster's keys inside it;

@@ -10,7 +10,8 @@ argument_specs:
         amtool first, and reloads by SIGHUP. Stops if a home route overlaps the lab's networks or
         if Debian's Prometheus packages are installed. Probes insa (ICMP), sends alerts
         to Discord and Watchdog to a dead man's switch, with secrets from private variables handed
-        to Alertmanager's unit by systemd (ADR-0060).
+        to Alertmanager's unit by systemd (ADR-0060). Scrapes the K3s VMs' node exporters and
+        probes K3s' API on their floating IPs (ADR-0079).
     options:
       home_monitoring_prometheus_version:
         type: str
@@ -122,3 +123,9 @@ argument_specs:
       home_monitoring_root_ca_src:
         type: str
         description: Path on the controller of the lab's root CA certificate.
+      home_monitoring_k3s_network:
+        type: str
+        description: OpenStack's external network, which holds the K3s VMs' floating IPs (ADR-0079).
+      home_monitoring_k3s_ca_src:
+        type: str
+        description: Path on the controller of K3s' server CA certificate, for the probe of the API.

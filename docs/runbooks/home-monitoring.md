@@ -28,6 +28,18 @@ Role `home_monitoring`, in `infra/ansible/playbooks/home.yml` (tag `monitoring`)
     ```
   * the tailnet grants `icmp:*` to `akasha-host`, with its test;
   * the SSH alias `insa` resolves to `insa`'s tailnet address: the role reads it there.
+* **The K3s cluster (ADR-0079):**
+  * each VM's floating IP is its `k3s_floating_ip` in `inventories/lab/hosts.yml` (the workers'
+    from `tofu output worker_floating_ips` in `l3-k8s`); the role stops if one is missing;
+  * the tailnet grants the three addresses `tcp:9100` and the server `tcp:6443`, with their tests;
+  * `infra/pki/k3s-server-ca.crt` is the cluster's CA. From the work laptop, the two fingerprints
+    must be the same:
+
+    ```bash
+    ssh -o LogLevel=error -o BatchMode=yes debian@10.20.0.162 'sudo cat /var/lib/rancher/k3s/server/tls/server-ca.crt' \
+      | openssl x509 -noout -fingerprint -sha256
+    openssl x509 -in ~/Documents/dev/Projets/akasha/infra/pki/k3s-server-ca.crt -noout -fingerprint -sha256
+    ```
 
 ## Run the role
 
@@ -200,6 +212,23 @@ versions with the pinned ones.
     `ssh -t akasha-home 'sudo systemd-run --on-active=3 systemctl restart tailscaled'`.
     The laptop can have the same fault towards `insa`: `sudo systemctl restart tailscaled` there.
   - The OpenStack exporter, scraped every 5 minutes, comes back last.
+
+- **`K3sApiDown`** while the lab's other targets answer: the server VM or K3s is down, or the
+  probe's check fails. From the work laptop, the probe's own request:
+
+  ```bash
+  curl -sS -o /dev/null -w 'readyz: %{http_code}\n' --cacert ~/Documents/dev/Projets/akasha/infra/pki/k3s-server-ca.crt \
+    --resolve k8s.akasha.internal:6443:10.20.0.162 https://k8s.akasha.internal:6443/readyz   # 401 = the API answers
+  ```
+
+  - **`readyz: 401`** from the laptop but the alert stays: the tailnet's grant of `tcp:6443` to
+    the home node is missing.
+  - **A certificate error:** the cluster was made from scratch and has a new CA (a restore keeps
+    it). Replace `infra/pki/k3s-server-ca.crt` (fingerprints above) in a pull request, then run
+    the role.
+  - **No answer:** the server VM or `k3s.service` (runbook [k3s.md](k3s.md)).
+  - The probe never proves that the API is ready: K3s refuses anonymous requests before it checks
+    readiness, so a 401 is the best answer the home node gets without a token.
 
 ### A service does not start or is killed
 

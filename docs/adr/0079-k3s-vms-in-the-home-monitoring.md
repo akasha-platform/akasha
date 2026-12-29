@@ -95,3 +95,21 @@ Discord; a second run of each role changes nothing.
 ## More Information
 
 * Related: ADR-0015, ADR-0022, ADR-0059, ADR-0060, ADR-0074, ADR-0076; open questions B1, B21.
+
+## Updates
+
+* 2026-12-29 (step 4g-1c, before the lab run):
+  * Checked from the laptop: `/readyz` answers 401; the API's certificate passes K3s' server CA
+    for `k8s.akasha.internal` and holds `IP:10.20.0.162`; the CA is the one of 2026-12-19, kept
+    by the restore of step 4f-2.
+  * The CA is committed as `infra/pki/k3s-server-ca.crt` (owner's choice), not read from the server
+    at each run: the home node's role needs no access to the cluster. A cluster made from scratch
+    has a new CA, and the probe fails until the file is replaced.
+  * `K3sApiDown` waits **3 minutes**, not 2 (owner's choice): with 2, it fires on the same
+    evaluation as `LabUnreachable` when the link to the lab drops, and Alertmanager may not inhibit
+    it. A test of `rules_test.yml` fails with 2 minutes. kubernetes-mixin's `KubeAPIDown` waits
+    15 minutes.
+  * A 401 comes before any readiness check: the probe shows that the API answers with the right
+    certificate, not that it is ready.
+  * The VMs' floating IPs are `k3s_floating_ip` in the inventory; the role stops if one is missing
+    or outside 10.20.0.0/24.

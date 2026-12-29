@@ -64,6 +64,43 @@ tests:
           - exp_labels: {severity: critical}
             exp_annotations: {summary: No target of the lab answers the home node.}
 
+  # The link to the lab drops at minute 2: the K3s API's probe fails with the lab's targets.
+  # LabUnreachable must fire before K3sApiDown, so that Alertmanager inhibits it.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_home",site="home",node="home",probe="k3s-api",instance="k3s-api"}'
+        values: '1 1 0x8'
+      - {series: 'up{job="k3s_node",site="lab",node="k3s-server-1",instance="10.20.0.162:9100"}', values: '1 1 0x8'}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LabUnreachable
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: No target of the lab answers the home node.}
+      - {eval_time: 4m, alertname: K3sApiDown, exp_alerts: []}
+      - eval_time: 5m
+        alertname: K3sApiDown
+        exp_alerts:
+          - exp_labels:
+              {severity: critical, job: blackbox_home, site: home, node: home, probe: k3s-api, instance: k3s-api}
+            exp_annotations: {summary: "The K3s API does not answer on the server's floating IP."}
+
+  # Only the K3s API fails (the rest of the lab answers): K3sApiDown after 3 minutes.
+  - interval: 1m
+    input_series:
+      - series: 'probe_success{job="blackbox_home",site="home",node="home",probe="k3s-api",instance="k3s-api"}'
+        values: '1 0x6'
+      - {series: 'up{job="node",site="lab",node="os-ctl01",instance="10.10.0.11:9100"}', values: '1x7'}
+    alert_rule_test:
+      - {eval_time: 3m, alertname: K3sApiDown, exp_alerts: []}
+      - eval_time: 4m
+        alertname: K3sApiDown
+        exp_alerts:
+          - exp_labels:
+              {severity: critical, job: blackbox_home, site: home, node: home, probe: k3s-api, instance: k3s-api}
+            exp_annotations: {summary: "The K3s API does not answer on the server's floating IP."}
+      - {eval_time: 4m, alertname: LabUnreachable, exp_alerts: []}
+
   # One API endpoint fails its probe: ApiEndpointDown after 5 minutes.
   - interval: 1m
     input_series:

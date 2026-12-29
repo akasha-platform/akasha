@@ -43,3 +43,8 @@ inhibit_rules:
   # A lab out of reach explains its targets down.
   - source_matchers: [alertname = LabUnreachable]
     target_matchers: [alertname = TargetDown, site = lab]
+  # K3s' API is probed through the same path (ADR-0079).
+  - source_matchers: [alertname = InsaUnreachable]
+    target_matchers: [alertname = K3sApiDown]
+  - source_matchers: [alertname = LabUnreachable]
+    target_matchers: [alertname = K3sApiDown]

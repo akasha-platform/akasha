@@ -63,6 +63,13 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 			"ip":  ["tcp:9100", "tcp:18080", "tcp:9177", "tcp:1981"],
 		},
 		{"src": ["tag:akasha-home"], "dst": ["10.10.0.100/32"], "ip": ["tcp:9198"]},
+		// The K3s VMs' node exporters and the API, on their floating IPs (ADR-0079).
+		{
+			"src": ["tag:akasha-home"],
+			"dst": ["10.20.0.162/32", "<worker-1-floating-ip>/32", "<worker-2-floating-ip>/32"],
+			"ip":  ["tcp:9100"],
+		},
+		{"src": ["tag:akasha-home"], "dst": ["10.20.0.162/32"], "ip": ["tcp:6443"]},
 		// The home node pings insa, ICMP only (ADR-0060).
 		{"src": ["tag:akasha-home"], "dst": ["akasha-host"], "ip": ["icmp:*"]},
 	],
@@ -86,17 +93,19 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 			"accept": ["akasha-host:22", "akasha-other:22"],
 			"deny":   ["10.10.0.1:8080", "10.20.0.1:8080"],
 		},
-		// The laptop reaches the home node; the home node reaches the exporters only, not SSH,
-		// the APIs, the floating network or the owner's devices.
+		// The laptop reaches the home node; the home node reaches the exporters and K3s' API
+		// only, not SSH, OpenStack's APIs, the rest of the floating network or the owner's devices.
 		{"src": "akasha-laptop", "accept": ["tag:akasha-home:22"]},
 		{
 			"src":    "tag:akasha-home",
-			"accept": ["10.10.0.11:9100", "10.10.0.11:9115", "10.10.0.21:9177", "10.10.0.22:1981", "10.10.0.100:9198"],
+			"accept": ["10.10.0.11:9100", "10.10.0.11:9115", "10.10.0.21:9177", "10.10.0.22:1981", "10.10.0.100:9198",
+			           "10.20.0.162:9100", "10.20.0.162:6443", "<worker-1-floating-ip>:9100"],
 		},
 		{"src": "tag:akasha-home", "proto": "icmp", "accept": ["akasha-host:0"]},
 		{
 			"src":  "tag:akasha-home",
-			"deny": ["10.10.0.1:22", "10.10.0.11:22", "10.10.0.21:22", "10.10.0.100:5000", "10.20.0.1:8080", "akasha-laptop:22", "akasha-host:22"],
+			"deny": ["10.10.0.1:22", "10.10.0.11:22", "10.10.0.21:22", "10.10.0.100:5000", "10.20.0.1:8080", "akasha-laptop:22", "akasha-host:22",
+			         "10.20.0.162:22", "<worker-1-floating-ip>:6443"],
 		},
 	],
 }

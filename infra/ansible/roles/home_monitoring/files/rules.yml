@@ -78,6 +78,17 @@ groups:
         annotations:
           summary: "{{ $labels.service }} ({{ $labels.instance }}) fails its probe."
 
+      # K3s' API on the server's floating IP (ADR-0079); a 401 counts as an answer. `for` longer
+      # than LabUnreachable's, so that Alertmanager inhibits it when the whole lab is out of reach
+      # (tested). kubernetes-mixin's KubeAPIDown waits 15 minutes.
+      - alert: K3sApiDown
+        expr: probe_success{probe="k3s-api"} == 0
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: The K3s API does not answer on the server's floating IP.
+
       - alert: CertificateExpiring
         expr: (probe_ssl_earliest_cert_expiry - time()) / 86400 < 30
         for: 1h
