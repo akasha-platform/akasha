@@ -42,6 +42,16 @@ Lessons from the lab, for the commands of a runbook or a step:
   second set of resources with the same names.
 * **`comm` compares in the C locale:** sort both files with `LC_ALL=C sort` and run
   `LC_ALL=C comm`. With another locale, `comm` stops with "not in sorted order".
+* **Absolute paths in a block pasted into a terminal** (`cd "$R/infra/…"`, not `cd infra/…` then
+  `cd ../..`). Pasted in another terminal or directory, a relative block half-runs: on
+  2026-12-26 the `apply` failed but the next `ssh-keygen -R` lines still removed live host keys.
+* **A destructive line runs only after what it needs succeeded:** chain with `&&`, or capture a
+  state and test it (`[ "$X" = "empty cluster removed" ] && …`). Separate lines run on after a
+  failure.
+* **No `| tail` on a long run** (a playbook): tail prints only at the end, and a block that looks
+  hung invites a Ctrl+C in the middle.
+* **Before typing a password a command asks for** (`age`, `sudo -t`), check that its prompt is the
+  last line: a browser started from the same terminal (`aws login`) keeps writing logs over it.
 
 ## Index
 

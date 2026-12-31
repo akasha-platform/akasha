@@ -304,10 +304,15 @@ Needs, in one terminal: the session of [opentofu-l3.md](opentofu-l3.md) ("Every 
 . ~/akasha-private/aws-l0-state.env; . ~/akasha-private/aws-backup.env
 mb() { sed "s/$ACCOUNT/<account>/g; s/$BACKUP_BUCKET/<backup-bucket>/g; s/$BUCKET/<bucket>/g"; }
 test -n "$ACCOUNT" -a -n "$BUCKET" -a -n "$BACKUP_BUCKET" && echo "mb ok"
-S=debian@10.20.0.162
+S=debian@10.20.0.162; R=~/Documents/dev/Projets/akasha
 # The admin token lives 1 hour (4 at most): renew it before each step that reads a token.
 renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
 ```
+
+The blocks use absolute paths (`$R`) and stop at the first failure: a block pasted in another
+terminal or directory must fail, not half-run. An expired token cannot be renewed ("permission
+denied"): after a break, log in again (the lines `ADMIN=` and `L3_TOKEN=` of "Every session"). The
+VMs' security groups drop ICMP: measure the link on the router.
 
 1. **Before anything is destroyed: a fresh snapshot, its off-site copy proved, the two tokens
    proved.** Stop before step 2 unless both lines of each pair match.
@@ -336,25 +341,29 @@ renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
 
    When the server is already lost, see "The server is already lost" below for `N` and `ID`.
 
+   For a drill, two marks prove which moment comes back: `kubectl -n default create configmap
+   akasha-restore-mark` before this step, `kubectl -n default create configmap akasha-after-mark`
+   after it. Step 6 must find the first one only.
+
 2. **The new VM.** Irreversible: the old VM and its disk are destroyed first, then the new one is
    created; if Nova cannot place it, there is no server until a new apply succeeds. Its address and
    floating IP stay; its OpenStack ID and host key change. The host key comes from the console, for both
    addresses:
 
    ```bash
-   cd infra/opentofu/live/l3-k8s
+   cd "$R/infra/opentofu/live/l3-k8s"
+   ping -i 0.5 -c 20 -q 10.10.0.1 | tail -2   # no loss, the maximum below 500 ms
    BAO_TOKEN=$L3_TOKEN tofu plan -input=false -replace='openstack_compute_instance_v2.node["k3s-server-1"]' -out=l3.plan   # 1 to add, 0 to change, 1 to destroy
-   BAO_TOKEN=$L3_TOKEN tofu apply l3.plan
-   BAO_TOKEN=$L3_TOKEN tofu plan -input=false   # No changes.
-   cd ../../../..
-   ssh-keygen -R 10.20.0.162; ssh-keygen -R 192.168.10.11
-   V="uv run --isolated --locked --only-group openstack --quiet python infra/scripts/k3s_vms.py"
-   $V && $V --known-hosts k3s-server-1 > /tmp/k3s-server-host \
-     && [ "$(wc -l < /tmp/k3s-server-host)" = 2 ] && ssh-keygen -lf /tmp/k3s-server-host && cat /tmp/k3s-server-host >> ~/.ssh/known_hosts
-   ssh -o LogLevel=error $S 'cat /var/lib/cloud/data/instance-id'   # NEW: not $OLD
-   NEW=<the new VM's instance-id>
+   BAO_TOKEN=$L3_TOKEN tofu show -no-color l3.plan | grep -E '^  # '   # only k3s-server-1, "will be replaced, as requested"
+   BAO_TOKEN=$L3_TOKEN tofu apply l3.plan && BAO_TOKEN=$L3_TOKEN tofu plan -input=false \
+     && cd "$R" && { ssh-keygen -R 10.20.0.162; ssh-keygen -R 192.168.10.11; }   # No changes.
+   V="uv run --isolated --locked --only-group openstack --quiet python $R/infra/scripts/k3s_vms.py"
+   $V && $V --known-hosts k3s-server-1 > ~/.ssh/k3s-server-host && [ "$(grep -c . ~/.ssh/k3s-server-host)" = 2 ] \
+     && ssh-keygen -lf ~/.ssh/k3s-server-host && cat ~/.ssh/k3s-server-host >> ~/.ssh/known_hosts
+   NEW=$(ssh -o LogLevel=error -o BatchMode=yes $S 'cat /var/lib/cloud/data/instance-id'); echo "NEW=$NEW (OLD=$OLD)"
    ```
 
+   "no host key on the console": the first boot is not over; run the `$V` line again a minute later.
    Then the state's copy and restic ([opentofu-l3.md](opentofu-l3.md)).
 
 3. **The old agents' token on it, before K3s.** The remote side refuses anything but 64 characters:
@@ -370,25 +379,31 @@ renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
    until step 8. The backup timer is stopped at once: it would send the empty cluster's snapshots.
 
    ```bash
-   cp ~/.kube/akasha.yaml ~/.kube/akasha.yaml.before-restore
-   cd infra/ansible
-   uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --skip-tags cloud,verify -e "@$HOME/akasha-private/lab_vms.yml"
-   uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --tags backup -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/backup_k3s.yml"
-   ssh -o LogLevel=error $S 'sudo systemctl disable --now akasha-k3s-backup.timer; systemctl is-active akasha-k3s-backup.timer'   # inactive
-   ssh -o LogLevel=error $S "sudo bash -c 'set -a; . /etc/akasha/k3s-backup/k3s.env; set +a; restic --no-lock dump $ID /var/lib/rancher/k3s/server/db/snapshots/$N > /root/$N; sha256sum < /root/$N | cut -c1-16'" 2>&1 | mb   # as in step 1
-   cd ../..
+   cp ~/.kube/akasha.yaml ~/.kube/akasha.yaml.before-restore && cd "$R/infra/ansible" \
+   && uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --skip-tags cloud,verify -e "@$HOME/akasha-private/lab_vms.yml" \
+   && uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --tags backup -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/backup_k3s.yml" \
+   && ssh -o LogLevel=error $S 'sudo systemctl disable --now akasha-k3s-backup.timer; systemctl is-active akasha-k3s-backup.timer' \
+   ; ssh -o LogLevel=error $S "sudo bash -c 'set -a; . /etc/akasha/k3s-backup/k3s.env; set +a; restic --no-lock dump $ID /var/lib/rancher/k3s/server/db/snapshots/$N > /root/$N; sha256sum < /root/$N | cut -c1-16'" 2>&1 | mb
+   # failed=0 twice; inactive; the SHA-256 of step 1
    ```
+
+   The first run must say `ok`, not `changed`, at "Make the agents' join token, once": it kept the
+   token of step 3.
 
 5. **Every node stopped, the empty cluster's data removed, the snapshot restored** with the old server
    token. Two traps: `--token-file` is not enough for a restore (the token goes through `K3S_TOKEN`,
    read from stdin); and a K3s started after a failed restore makes a new, empty cluster without a word,
    so stop here unless the reset's message is there.
 
+   The reset runs only when both workers are stopped and the server's data is gone:
+
    ```bash
-   for w in 192.168.10.21 192.168.10.22; do ssh -o LogLevel=error -J $S debian@$w 'sudo k3s-killall.sh >/dev/null 2>&1; echo "$(hostname) $(systemctl is-active k3s-agent)"'; done   # inactive, both
-   ssh -o LogLevel=error $S "if [ \"\$(cat /var/lib/cloud/data/instance-id)\" = '$NEW' ]; then sudo systemctl stop k3s; sudo k3s-killall.sh >/dev/null 2>&1; sudo rm -rf /var/lib/rancher/k3s/server && echo 'empty cluster removed'; else echo 'NOT the new VM: stop'; fi"
-   renew && BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/server-token | tr -d '\n' \
-     | ssh -o LogLevel=error $S "sudo bash -c 'K3S_TOKEN=\$(cat); [ \${#K3S_TOKEN} -gt 64 ] || { echo \"no token\"; exit 1; }; export K3S_TOKEN; k3s server --cluster-reset --cluster-reset-restore-path=/root/$N > /root/reset.log 2>&1'; sudo grep -c 'membership has been reset' /root/reset.log"   # 1
+   W=$(for w in 192.168.10.21 192.168.10.22; do ssh -o LogLevel=error -J $S debian@$w 'sudo k3s-killall.sh >/dev/null 2>&1; echo "$(hostname) $(systemctl is-active k3s-agent)"'; done); echo "$W"
+   X=$(ssh -o LogLevel=error $S "if [ \"\$(cat /var/lib/cloud/data/instance-id)\" = '$NEW' ]; then sudo systemctl stop k3s; sudo k3s-killall.sh >/dev/null 2>&1; sudo rm -rf /var/lib/rancher/k3s/server && echo 'empty cluster removed'; else echo 'NOT the new VM: stop'; fi"); echo "$X"
+   [ "$(grep -c ' inactive$' <<< "$W")" = 2 ] && [ "$X" = "empty cluster removed" ] \
+   && renew && BAO_TOKEN="$ADMIN" bao kv get -field=token kv/k3s/server-token | tr -d '\n' \
+     | ssh -o LogLevel=error $S "sudo bash -c 'K3S_TOKEN=\$(cat); [ \${#K3S_TOKEN} -gt 64 ] || { echo \"no token\"; exit 1; }; export K3S_TOKEN; k3s server --cluster-reset --cluster-reset-restore-path=/root/$N > /root/reset.log 2>&1'; sudo grep -c 'membership has been reset' /root/reset.log"
+   # both workers inactive; empty cluster removed; token ok; 1
    ```
 
    If the link drops during the reset: `ssh $S 'pgrep -af cluster-reset; sudo tail -3 /root/reset.log'`.
@@ -405,6 +420,7 @@ renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
    k3s kubectl get nodes --no-headers | awk '{print $1}'                 # the three old nodes
    k3s kubectl -n kube-system get secret cloud-config -o name           # a Secret decrypts
    k3s secrets-encrypt status | head -2
+   k3s kubectl get configmap -A --no-headers | awk '$2 ~ /^akasha-.*-mark$/ {print $1, $2}'   # a drill: akasha-restore-mark only
    EOF
    ```
 
@@ -433,14 +449,23 @@ renew() { BAO_TOKEN="$ADMIN" bao token renew >/dev/null && echo "token ok"; }
 8. **The whole playbook** ([Install, or apply a change](#install-or-apply-a-change)): the workers start
    again with their token, unchanged; the server's label and the laptop's kubeconfig come back. Its
    checks must pass; a second run must keep K3s' start times ([Upgrade K3s](#upgrade-k3s), step 4).
-   Then `rm ~/.kube/akasha.yaml.before-restore`.
+   Run it without `| tail`: tail prints only at the end, and some tasks wait a minute or two for
+   pods. The playbook stopping with the server `UNREACHABLE`: see whether its compute restarted
+   ([openstack-deploy.md](openstack-deploy.md), "Failure modes").
 
-9. **The backup again on the new server:** the role again (`--tags backup`, it enables the timer), then
-   its first run, then the files of the restore removed:
+9. **The backup again on the new server:** the role again (`--tags backup`, it enables the timer),
+   then a snapshot and the first run, then the files of the restore removed. The job needs a snapshot
+   younger than 13 hours on the disk, or it fails and pings `/fail`; K3s takes its first one at the
+   next 00:00 or 12:00 UTC:
 
    ```bash
-   ssh -o LogLevel=error $S 'sudo systemctl start akasha-k3s-backup; systemctl show akasha-k3s-backup -p Result; systemctl is-active akasha-k3s-backup.timer'   # success, active
+   cd "$R/infra/ansible" \
+   && uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --limit k3s-server-1 --tags backup -e "@$HOME/akasha-private/lab_vms.yml" -e "@$HOME/akasha-private/backup_k3s.yml" 2>&1 | tail -n 4 \
+   && ssh -o LogLevel=error $S 'sudo k3s etcd-snapshot save 2>&1 | tail -n 1; sudo systemctl start akasha-k3s-backup
+     echo "$(systemctl show akasha-k3s-backup -p Result) timer=$(systemctl is-active akasha-k3s-backup.timer)"' 2>&1 | mb   # Result=success timer=active
    ssh -o LogLevel=error $S "sudo rm -f /root/$N /root/reset.log"
+   kubectl -n default delete configmap akasha-restore-mark   # a drill's mark
+   rm ~/.kube/akasha.yaml.before-restore
    ```
 
    The snapshot of step 1 stays in the repository; the new server has no copy of it.

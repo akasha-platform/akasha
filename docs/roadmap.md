@@ -408,7 +408,10 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
 * 4f — etcd's backup ([ADR-0077](adr/0077-k3s-etcd-backup.md)):
   * ✅ 4f-1 2026-12-22 — snapshots off-site twice a day with restic, watched by healthchecks.io: a
     snapshot taken out of the repository has the same SHA-256 as on the server (ADR-0077 Updates);
-  * 4f-2 — the server's VM destroyed, and the cluster rebuilt from a snapshot.
+  * ✅ 4f-2 2026-12-26 — the server's VM destroyed and the cluster rebuilt on a new one from the
+    snapshot sent off-site: the data of the snapshot's moment is back, the workers join unchanged,
+    the backup runs again (PRs #238, #239, ADR-0077 Updates). A compute's kernel panic stopped it
+    halfway; the computes now boot without KVM's async page faults (PR #240, ADR-0078).
 * 4g — failure tests (with a volume: a worker lost, `os-ctl01` restarted; behind a load balancer: a
   worker that hangs), the cluster in the home node's monitoring, and the memory measured: the cuts
   of B1 are chosen from it before P5.

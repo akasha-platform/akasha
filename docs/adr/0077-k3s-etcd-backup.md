@@ -96,3 +96,23 @@ snapshot, on a new server: step 4f-2.
   VM's OpenStack ID, and deleting it the usual way hangs, since K3s then tries to remove the only
   member of etcd. Not rehearsed: restic's download from S3 on the new server, checked on the lab in
   step 4f-1.
+* 2026-12-26 (step 4f-2 done on the lab, runbook [k3s.md](../runbooks/k3s.md), "Restore the cluster on
+  a new server"): a fresh snapshot sent off-site, the same SHA-256 on the server and in the
+  repository; `tofu apply` replaced the server in 29 s (destroyed in 7 s, created in 22 s), with the
+  same addresses and a new OpenStack ID. On the new VM, restic took the snapshot back from AWS with the
+  same SHA-256; the reset said "membership has been reset"; two starts without "newer than datastore";
+  a Secret decrypted; the mark written before the snapshot is back, the one written after it is gone;
+  the node registered again with the new ID, no node password refused; the workers joined with their
+  old token and name; the whole playbook passed, and a second run kept K3s' start times; the backup
+  runs again (first copy 1.4 s of CPU, 77.5 MiB). What the rehearsal did not show:
+  * `os-cmp01` panicked during step 8 and stopped the new server and a worker: `insa` swaps the lab's
+    memory and the computes run VMs themselves (ADR-0078). The restored etcd came back intact when
+    the VMs were started again.
+  * Step 9 needs a snapshot younger than 13 hours on the new server, or the job fails and sends
+    `/fail`: K3s takes its first one at the next 00:00 or 12:00 UTC, so step 9 takes one first.
+  * The admin token of OpenBao lives 1 hour and `renew` cannot bring back an expired one: after a
+    break, log in again. A command block whose lines do not depend on each other ran on after a
+    failure; the blocks now stop at the first one (`&&`, guards on the workers' and the server's
+    state before the reset).
+  * The VMs' security groups drop ICMP: the link is measured on the router, `ping 10.10.0.1`.
+  * The new server runs the image's kernel, 6.12.116, until its next reboot (the others 6.12.122).
