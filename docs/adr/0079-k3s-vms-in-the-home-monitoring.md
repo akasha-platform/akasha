@@ -98,6 +98,13 @@ Discord; a second run of each role changes nothing.
 
 ## Updates
 
+* 2026-12-31 (steps 4g-1a and 4g-1b done on the lab):
+  * tofu-l3: 3 added, then No changes; the workers got 10.20.0.222 and 10.20.0.160 from Neutron;
+    both still reach the Internet through their floating IPs.
+  * The node exporters: 1.13.1 on the three VMs, 528 to 570 `node_` lines each from the laptop
+    on the floating IPs, 24 to 26 MiB RSS each; a second run changed nothing; K3s untouched.
+  * A dry run counts one more change on the server: `/var/cache/akasha` exists there already
+    (role `k3s_backup`, same owner and mode), so the release is "downloaded" in check mode.
 * 2026-12-29 (step 4g-1c, before the lab run):
   * Checked from the laptop: `/readyz` answers 401; the API's certificate passes K3s' server CA
     for `k8s.akasha.internal` and holds `IP:10.20.0.162`; the CA is the one of 2026-12-19, kept
