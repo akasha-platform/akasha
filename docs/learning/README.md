@@ -13,3 +13,4 @@ plain words, an example. They explain; the decisions and their reasons are in th
 | [kubernetes-basics.md](kubernetes-basics.md) | What is a cluster? A manifest, a chart, Helm? Why so many pods? Why programs that talk to OpenStack? What is a volume, a StorageClass? How does a connection from the laptop reach a pod? |
 | [k3s-vms.md](k3s-vms.md) | What are the server and the workers? Why a floating IP? Where are the disks? What happens during an upgrade? |
 | [backups.md](backups.md) | K3s already takes snapshots of etcd: what is restic for? How does a restore work? Why two tokens? |
+| [nested-swap-panic.md](nested-swap-panic.md) | Why did a compute panic? What are swap and async page faults? Why does a VM inside a VM matter? |
