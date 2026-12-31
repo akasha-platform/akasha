@@ -1,0 +1,159 @@
+---
+# The node exporter on a lab VM (ADR-0079): the pinned upstream release, a hardened systemd
+# service of its own user, listening on the VM's address only. Same download, unpacking and links
+# as the home node's (home_monitoring), one version kept per directory.
+
+- name: Check that the pinned release is past the cooldown (ADR-0022)
+  ansible.builtin.assert:
+    that:
+      - >-
+        (now(utc=true) - (vm_node_exporter_published_at | to_datetime('%Y-%m-%dT%H:%M:%SZ'))).total_seconds()
+        >= (vm_node_exporter_cooldown_days | int) * 86400
+    fail_msg: >-
+      node_exporter {{ vm_node_exporter_version }} was published at {{ vm_node_exporter_published_at }}:
+      wait until {{ vm_node_exporter_cooldown_days }} days have passed. Nothing was changed.
+    quiet: true
+
+- name: Check that the address is the VM's own, never every interface
+  ansible.builtin.assert:
+    that:
+      - vm_node_exporter_listen_address != '0.0.0.0'
+      - vm_node_exporter_listen_address in ansible_facts['all_ipv4_addresses']
+    fail_msg: >-
+      {{ vm_node_exporter_listen_address }} is not one of this VM's addresses:
+      {{ ansible_facts['all_ipv4_addresses'] }}
+    quiet: true
+
+- name: Create the node exporter's group
+  ansible.builtin.group:
+    name: akasha-node-exp
+    system: true
+
+- name: Create the node exporter's user
+  ansible.builtin.user:
+    name: akasha-node-exp
+    group: akasha-node-exp
+    system: true
+    create_home: false
+    home: /nonexistent
+    shell: /usr/sbin/nologin
+
+- name: Create the download cache and the directory of the releases
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /var/cache/akasha
+    - /usr/local/lib/akasha
+
+- name: Look for the download cache
+  ansible.builtin.stat:
+    path: /var/cache/akasha
+  register: vm_node_exporter_cache
+
+# get_url checks the SHA-256 before the file is kept: a mismatch fails and leaves nothing. A dry
+# run without the cache directory skips it (get_url would fail there).
+- name: Download the pinned release
+  ansible.builtin.get_url:
+    url: >-
+      https://github.com/prometheus/node_exporter/releases/download/v{{ vm_node_exporter_version
+      }}/node_exporter-{{ vm_node_exporter_version }}.linux-amd64.tar.gz
+    dest: /var/cache/akasha/node_exporter-{{ vm_node_exporter_version }}.linux-amd64.tar.gz
+    checksum: sha256:{{ vm_node_exporter_sha256 }}
+    owner: root
+    group: root
+    mode: "0644"
+  when: not ansible_check_mode or vm_node_exporter_cache.stat.exists
+
+- name: Look for the downloaded release
+  ansible.builtin.stat:
+    path: /var/cache/akasha/node_exporter-{{ vm_node_exporter_version }}.linux-amd64.tar.gz
+  register: vm_node_exporter_tarball
+
+- name: Unpack the release
+  ansible.builtin.unarchive:
+    src: /var/cache/akasha/node_exporter-{{ vm_node_exporter_version }}.linux-amd64.tar.gz
+    dest: /usr/local/lib/akasha
+    remote_src: true
+    owner: root
+    group: root
+    creates: /usr/local/lib/akasha/node_exporter-{{ vm_node_exporter_version }}.linux-amd64/node_exporter
+  when: vm_node_exporter_tarball.stat.exists
+
+- name: Point /usr/local/bin at the pinned version
+  ansible.builtin.file:
+    src: /usr/local/lib/akasha/node_exporter-{{ vm_node_exporter_version }}.linux-amd64/node_exporter
+    dest: /usr/local/bin/node_exporter
+    state: link
+    owner: root
+    group: root
+  notify: Restart the node exporter
+  when: not ansible_check_mode or vm_node_exporter_tarball.stat.exists
+
+- name: Install the unit
+  ansible.builtin.template:
+    src: akasha-node-exporter.service.j2
+    dest: /etc/systemd/system/akasha-node-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the node exporter
+
+- name: Apply a new binary or unit now
+  ansible.builtin.meta: flush_handlers
+
+- name: Look for the installed unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/akasha-node-exporter.service
+  register: vm_node_exporter_unit
+
+# A dry run on a new VM writes no unit: nothing to enable there.
+- name: Enable and start the node exporter
+  ansible.builtin.systemd_service:
+    name: akasha-node-exporter.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode or vm_node_exporter_unit.stat.exists
+
+# --- Checks ----------------------------------------------------------------------------------
+# From the VM itself, with Ansible's own modules: a worker has no curl.
+
+- name: Read the metrics on the VM's address
+  ansible.builtin.uri:
+    url: http://{{ vm_node_exporter_listen_address }}:{{ vm_node_exporter_port }}/metrics
+    return_content: true
+  register: vm_node_exporter_metrics
+  until: vm_node_exporter_metrics.status == 200
+  retries: 10
+  delay: 1
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Read the listening sockets
+  ansible.builtin.command: ss -tlnpH
+  register: vm_node_exporter_sockets
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check the version, the systemd collector and that it listens on the VM's address only
+  vars:
+    vm_node_exporter_listening: >-
+      {{ vm_node_exporter_sockets.stdout_lines | select('search', '"node_exporter"') | list }}
+  ansible.builtin.assert:
+    that:
+      - >-
+        vm_node_exporter_metrics.content
+        is search('node_exporter_build_info[{][^}]*version="' ~ (vm_node_exporter_version | regex_escape) ~ '"')
+      - vm_node_exporter_metrics.content is search('(?m)^node_systemd_unit_state[{]')
+      - vm_node_exporter_listening | length == 1
+      - >-
+        vm_node_exporter_listening[0]
+        is search('\\s' ~ ((vm_node_exporter_listen_address ~ ':' ~ vm_node_exporter_port) | regex_escape) ~ '\\s')
+    fail_msg: "{{ vm_node_exporter_listening }}"
+    quiet: true
+  when: not ansible_check_mode

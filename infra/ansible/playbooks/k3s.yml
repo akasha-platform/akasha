@@ -23,6 +23,11 @@
       tags: [k3s]
     - role: k3s_node
       tags: [k3s]
+    # Scraped by the home node through the floating IPs (ADR-0079).
+    - role: vm_node_exporter
+      tags: [node_exporter]
+      vars:
+        vm_node_exporter_listen_address: "{{ k3s_node_ip }}"
 
 - name: Run the K3s server and the cluster's link to OpenStack
   hosts: k3s_servers

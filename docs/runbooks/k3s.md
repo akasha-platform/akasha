@@ -259,6 +259,24 @@ The two ports without a name are Neutron's own: the router's and the metadata se
 - **Diagnosis:** `kubectl get endpointslices` (no pod ready), then the two rules `Load balancers` of the
   workers' security group: without the second one, OVN takes both workers for dead.
 
+## Node exporters (step 4g-1)
+
+Each VM runs the upstream node exporter, role `vm_node_exporter` (ADR-0079): a hardened unit
+`akasha-node-exporter.service` of the user `akasha-node-exp`, on the node's address and port 9100
+only. The home node scrapes it through the floating IPs (the workers' from
+`tofu output worker_floating_ips` in `l3-k8s`). From `infra/ansible`:
+
+```bash
+uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags node_exporter --check -e "@$HOME/akasha-private/lab_vms.yml"
+uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags node_exporter -e "@$HOME/akasha-private/lab_vms.yml"   # a second run: changed=0
+for a in 10.20.0.162 <worker floating IPs>; do
+  curl -fsS -m 5 http://$a:9100/metrics | grep -c '^node_' | sed "s/^/$a: /"; done   # from the laptop: a few hundred lines each
+```
+
+The role checks the running version, the systemd collector and the only listening socket. A new
+release: change the three pinned values here and in `home_monitoring` together (Renovate proposes
+both).
+
 ## The two tokens in OpenBao (once, after the install)
 
 A snapshot of etcd is restored with both. The server's token encrypts the cluster's keys inside it;
