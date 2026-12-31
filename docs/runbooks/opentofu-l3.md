@@ -178,10 +178,11 @@ for w in 192.168.10.21 192.168.10.22; do ssh -o LogLevel=error -J debian@$S debi
 The host keys come from the console, which Nova hands over TLS: no key is accepted on trust. Read
 them soon after the first boot; the console keeps a limited history.
 
-From the bastion and the home node, 22 and 6443 of the server must stay closed:
+From the bastion, 22 and 6443 of the server must stay closed; from the home node, 22 (since step
+4g-1c the tailnet grants it 6443, for the probe of the API, ADR-0079):
 
 ```bash
-for h in debian@10.10.0.10 akasha-home; do ssh -o LogLevel=error $h "for p in 22 6443; do timeout 4 bash -c '</dev/tcp/$S/'\$p 2>/dev/null && echo \"\$(hostname) \$p OPEN (wrong)\" || echo \"\$p closed\"; done"; done
+for hp in "debian@10.10.0.10:22 6443" "akasha-home:22"; do ssh -o LogLevel=error ${hp%%:*} "for p in ${hp#*:}; do timeout 4 bash -c '</dev/tcp/$S/'\$p 2>/dev/null && echo \"\$(hostname) \$p OPEN (wrong)\" || echo \"\$p closed\"; done"; done
 ```
 
 The path to the APIs, whole this time (router, `os-ctl01`), from the server (its floating IP as

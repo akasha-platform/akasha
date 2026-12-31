@@ -51,6 +51,19 @@
       Nothing was changed.
     quiet: true
 
+# The K3s VMs are reached on their floating IPs (ADR-0079), written in the inventory after
+# tofu-l3's apply: a missing or wrong one would only show as a target down.
+- name: Check the K3s VMs' floating IPs in the inventory
+  ansible.builtin.assert:
+    that:
+      - hostvars[item]['k3s_floating_ip'] is defined
+      - hostvars[item]['k3s_floating_ip'] is ansible.utils.in_network(home_monitoring_k3s_network)
+    fail_msg: >-
+      Set k3s_floating_ip of {{ item }} in inventories/lab/hosts.yml (tofu-l3's outputs, runbook
+      home-monitoring.md), inside {{ home_monitoring_k3s_network }}. Nothing was changed.
+    quiet: true
+  loop: "{{ groups['k3s_cluster'] }}"
+
 # The home node accepts insa's routes to the lab (tailscale set --accept-routes): a home network
 # inside a lab range would be routed to the lab, or the lab hidden behind it.
 - name: Read the home node's own IPv4 routes
@@ -258,6 +271,17 @@
     group: root
     mode: "0644"
   diff: false
+
+# Before the modules: a module naming a missing CA passes --config.check (it does not read the
+# file) but fails each probe.
+- name: Install K3s' server CA for the blackbox exporter
+  ansible.builtin.copy:
+    src: "{{ home_monitoring_k3s_ca_src }}"
+    dest: /etc/akasha/blackbox/k3s-server-ca.crt
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload blackbox_exporter
 
 - name: Write the blackbox exporter's modules (checked by blackbox_exporter)
   ansible.builtin.copy:

@@ -129,6 +129,18 @@ home_monitoring_lab_networks:
 # The lab's root CA (public), for the OpenStack exporter's certificate.
 home_monitoring_root_ca_src: "{{ role_path }}/../../../pki/akasha-root-ca.crt"
 
+# --- The K3s cluster (ADR-0079) --------------------------------------------------------------
+
+# Each K3s VM is scraped and probed on its floating IP, `k3s_floating_ip` in the inventory (a
+# worker's from tofu-l3's output worker_floating_ips). The role stops if one is missing or
+# outside OpenStack's external network.
+home_monitoring_k3s_network: 10.20.0.0/24
+
+# K3s' server CA (public): it signs the API's certificate. A restore from an etcd snapshot keeps
+# it (step 4f-2); a cluster made from scratch has a new one, and the probe fails until this file
+# is replaced. The probe's module, with the API's name, is in files/blackbox.yml.
+home_monitoring_k3s_ca_src: "{{ role_path }}/../../../pki/k3s-server-ca.crt"
+
 # --- Probes and alerts (ADR-0060) ------------------------------------------------------------
 
 # insa's tailnet address is never committed: the role reads it on the work laptop from the SSH

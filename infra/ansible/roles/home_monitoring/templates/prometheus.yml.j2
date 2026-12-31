@@ -49,11 +49,17 @@ scrape_configs:
 
   # --- Probes from the home node (ADR-0060) ----------------------------------------------------
   # `up` of this job is the home node's blackbox exporter, hence site home; `probe` names what is
-  # probed. insa's tailnet address is in insa.yml, written by the role, never committed.
+  # probed. insa's tailnet address is in insa.yml, written by the role, never committed. K3s' API
+  # on the server's floating IP (ADR-0079).
   - job_name: blackbox_home
     metrics_path: /probe
     file_sd_configs:
       - files: [/etc/akasha/prometheus/insa.yml]
+    static_configs:
+{% for n in groups['k3s_servers'] %}
+      - targets: ["https://{{ hostvars[n]['k3s_floating_ip'] }}:6443/readyz"]
+        labels: {site: home, node: home, probe: k3s-api, module: k3s_api}
+{% endfor %}
     relabel_configs:
       - source_labels: [__address__]
         target_label: __param_target
@@ -75,6 +81,15 @@ scrape_configs:
       - targets: ["{{ addr(n) }}:{{ j.port }}"]
         labels: {site: lab, node: {{ n }}}
 {% endfor %}
+{% endfor %}
+
+  # --- The K3s cluster (ADR-0079) ------------------------------------------------------------
+  # The node exporter of each VM (role vm_node_exporter, port 9100), on its floating IP.
+  - job_name: k3s_node
+    static_configs:
+{% for n in groups['k3s_cluster'] %}
+      - targets: ["{{ hostvars[n]['k3s_floating_ip'] }}:9100"]
+        labels: {site: lab, node: {{ n }}}
 {% endfor %}
 
   - job_name: openstack_exporter

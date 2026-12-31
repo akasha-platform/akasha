@@ -9,3 +9,19 @@ modules:
     icmp:
       preferred_ip_protocol: ip4
       ip_protocol_fallback: false
+
+  # K3s' API on the server's floating IP (ADR-0079). The API server refuses anonymous requests
+  # (--anonymous-auth=false), so 401 is its answer: the probe shows that the API answers with a
+  # certificate of K3s' CA for its name, not that it is ready. No token of the cluster at home.
+  # The name is k3s_api_name (group_vars/k3s_cluster.yml); the CA is installed by the role.
+  k3s_api:
+    prober: http
+    timeout: 5s
+    http:
+      preferred_ip_protocol: ip4
+      ip_protocol_fallback: false
+      valid_status_codes: [401]
+      fail_if_not_ssl: true
+      tls_config:
+        ca_file: /etc/akasha/blackbox/k3s-server-ca.crt
+        server_name: k8s.akasha.internal

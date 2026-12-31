@@ -269,13 +269,17 @@ only. The home node scrapes it through the floating IPs (the workers' from
 ```bash
 uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags node_exporter --check -e "@$HOME/akasha-private/lab_vms.yml"
 uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags node_exporter -e "@$HOME/akasha-private/lab_vms.yml"   # a second run: changed=0
-for a in 10.20.0.162 <worker floating IPs>; do
+for a in 10.20.0.162 10.20.0.222 10.20.0.160; do
   curl -fsS -m 5 http://$a:9100/metrics | grep -c '^node_' | sed "s/^/$a: /"; done   # from the laptop: a few hundred lines each
 ```
 
 The role checks the running version, the systemd collector and the only listening socket. A new
 release: change the three pinned values here and in `home_monitoring` together (Renovate proposes
 both).
+
+The home node finds the VMs by their `k3s_floating_ip` in `inventories/lab/hosts.yml`: after a
+tofu-l3 apply that changes a worker's floating IP, write the new one there and run the role
+`home_monitoring` ([home-monitoring.md](home-monitoring.md)).
 
 ## The two tokens in OpenBao (once, after the install)
 
