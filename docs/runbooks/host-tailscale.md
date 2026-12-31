@@ -66,7 +66,7 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 		// The K3s VMs' node exporters and the API, on their floating IPs (ADR-0079).
 		{
 			"src": ["tag:akasha-home"],
-			"dst": ["10.20.0.162/32", "<worker-1-floating-ip>/32", "<worker-2-floating-ip>/32"],
+			"dst": ["10.20.0.162/32", "10.20.0.222/32", "10.20.0.160/32"],
 			"ip":  ["tcp:9100"],
 		},
 		{"src": ["tag:akasha-home"], "dst": ["10.20.0.162/32"], "ip": ["tcp:6443"]},
@@ -99,13 +99,13 @@ The real policy holds Tailscale addresses and the owner's login: keep it in
 		{
 			"src":    "tag:akasha-home",
 			"accept": ["10.10.0.11:9100", "10.10.0.11:9115", "10.10.0.21:9177", "10.10.0.22:1981", "10.10.0.100:9198",
-			           "10.20.0.162:9100", "10.20.0.162:6443", "<worker-1-floating-ip>:9100"],
+			           "10.20.0.162:9100", "10.20.0.162:6443", "10.20.0.222:9100", "10.20.0.160:9100"],
 		},
 		{"src": "tag:akasha-home", "proto": "icmp", "accept": ["akasha-host:0"]},
 		{
 			"src":  "tag:akasha-home",
 			"deny": ["10.10.0.1:22", "10.10.0.11:22", "10.10.0.21:22", "10.10.0.100:5000", "10.20.0.1:8080", "akasha-laptop:22", "akasha-host:22",
-			         "10.20.0.162:22", "<worker-1-floating-ip>:6443"],
+			         "10.20.0.162:22", "10.20.0.222:6443"],
 		},
 	],
 }
