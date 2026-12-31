@@ -85,3 +85,4 @@ its status changed or a dated note pointing to the new one. Only dated sections 
 | [0076](0076-k3s-link-to-openstack.md) | The K3s cluster's link to OpenStack: how it is installed, its credential, its firewall | accepted |
 | [0077](0077-k3s-etcd-backup.md) | The K3s cluster's etcd goes off-site with restic | accepted |
 | [0078](0078-computes-without-kvm-async-page-faults.md) | The computes boot without KVM's async page faults | accepted |
+| [0079](0079-k3s-vms-in-the-home-monitoring.md) | The K3s VMs in the home node's monitoring: a node exporter each, a floating IP per worker | accepted |

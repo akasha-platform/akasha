@@ -117,3 +117,4 @@ In step 4g: a reboot of `os-ctl01` leaves the nodes `Ready`, and the server is l
     rule of step 4b is proven.
   * Memory before K3s: 269 MiB used on the server, 261 on a worker; `insa` went from 12 271 to
     9 822 MiB available (ADR-0069).
+* 2026-12-26: each worker gets a floating IP too, for the home node's scrapes of its node exporter (9100 from the tailnet only, no new SSH path): [ADR-0079](0079-k3s-vms-in-the-home-monitoring.md), which departs from "one floating IP, on the server".

@@ -29,6 +29,7 @@ locals {
     worker_ssh        = { group = "worker", protocol = "tcp", port = 22, from_group = "server", description = "SSH through the server (ProxyJump)" }
     worker_lb_laptop  = { group = "worker", protocol = "tcp", port = 30000, port_max = 32767, from_cidr = local.tailnet_source, description = "Load balancers, from the owner's laptop" }
     worker_lb_checks  = { group = "worker", protocol = "tcp", port = 30000, port_max = 32767, from_cidr = data.openstack_networking_subnet_v2.k8s.cidr, description = "Load balancers' health checks by OVN" }
+    node_metrics      = { group = "node", protocol = "tcp", port = 9100, from_cidr = local.tailnet_source, description = "node exporter, from the home node (ADR-0079)" }
   }
 }
 
@@ -72,10 +73,19 @@ resource "openstack_networking_port_v2" "node" {
   }
 }
 
-# The only way in from outside k8s-net. Neutron picks the address in 10.20.0.100-250: choosing it
+# The ways in from outside k8s-net. Neutron picks the addresses in 10.20.0.100-250: choosing them
 # takes a role that tofu-l3 does not have.
 resource "openstack_networking_floatingip_v2" "server" {
   pool        = "ext"
   port_id     = openstack_networking_port_v2.node["k3s-server-1"].id
   description = "The K3s server: SSH and the Kubernetes API from the tailnet (ADR-0074)"
+}
+
+# The workers' only use of theirs: the home node scrapes their node exporter (ADR-0079). Their
+# security group still accepts SSH from the server only.
+resource "openstack_networking_floatingip_v2" "worker" {
+  for_each    = { for name, node in local.nodes : name => node if node.role == "worker" }
+  pool        = "ext"
+  port_id     = openstack_networking_port_v2.node[each.key].id
+  description = "A K3s worker: its node exporter from the home node (ADR-0079)"
 }
