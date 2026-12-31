@@ -1,7 +1,8 @@
 ---
 # Before Kolla-Ansible's bootstrap-servers (ADR-0054): cloud-init disabled after the first boot
-# and Docker's pins on every node, Cinder's volume group on the controller. Run again after
-# bootstrap-servers: it then checks the installed Docker versions.
+# and Docker's pins on every node, no KVM async page faults on the computes (ADR-0078), Cinder's
+# volume group on the controller. Run again after bootstrap-servers: it then checks the
+# installed Docker versions.
 
 # The nodes' user-data has manage_etc_hosts: true, which wins over Kolla's cloud.cfg.d file:
 # at every boot cloud-init would put back `127.0.1.1 <name>` and drop Kolla's entries, and
@@ -54,6 +55,54 @@
       Docker is not the pinned versions (a pinned version left Docker's repository?): expected
       {{ os_node_prep_docker_expected }}, installed {{ os_node_prep_docker.stdout_lines }}.
     quiet: true
+
+# --- No KVM async page faults, computes only (ADR-0078) -----------------------------------
+
+# When insa swaps a compute's memory, its KVM may tell the compute "this page is on disk, run
+# something else" while the compute's kernel runs, and Linux then panics on purpose
+# (os-cmp01, 2026-12-26). With no-kvmapf the vCPU waits for the page instead. grub-mkconfig
+# reads /etc/default/grub.d/*.cfg in order, after the image's 10_cloud.cfg, so its console
+# arguments stay. Active from the next reboot (runbook openstack-deploy.md, section 9).
+- name: Boot the computes without KVM's async page faults
+  when: inventory_hostname in os_node_prep_nested_hypervisors
+  block:
+    - name: Add no-kvmapf to the kernel's arguments
+      ansible.builtin.copy:
+        dest: /etc/default/grub.d/akasha-no-kvmapf.cfg
+        content: |
+          # akasha (ADR-0078): no KVM async page faults on a compute that is itself a VM.
+          GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX no-kvmapf"
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Update GRUB
+
+    - name: Write the boot menu now
+      ansible.builtin.meta: flush_handlers
+
+    # Every kernel of the menu, the fallback ones too, must have it.
+    - name: Count the kernel lines of the boot menu, all and with no-kvmapf
+      ansible.builtin.shell: |
+        set -uo pipefail
+        echo "$(grep -cE '^[[:space:]]+linux[[:space:]]' /boot/grub/grub.cfg)" \
+             "$(grep -cE '^[[:space:]]+linux[[:space:]].*[[:space:]]no-kvmapf([[:space:]]|$)' /boot/grub/grub.cfg)"
+      args:
+        executable: /bin/bash
+      register: os_node_prep_grub
+      changed_when: false
+      check_mode: false
+      when: not ansible_check_mode
+
+    - name: Check that every kernel of the boot menu has no-kvmapf
+      ansible.builtin.assert:
+        that:
+          - os_node_prep_grub.stdout.split()[0] | int > 0
+          - os_node_prep_grub.stdout.split()[0] == os_node_prep_grub.stdout.split()[1]
+        fail_msg: >-
+          /boot/grub/grub.cfg has {{ os_node_prep_grub.stdout.split()[0] }} kernel lines,
+          {{ os_node_prep_grub.stdout.split()[1] }} of them with no-kvmapf.
+        quiet: true
+      when: not ansible_check_mode
 
 # --- Cinder's volume group, controller only ------------------------------------------------
 
