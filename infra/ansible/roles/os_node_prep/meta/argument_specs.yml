@@ -8,6 +8,8 @@ argument_specs:
         the newest one when a pinned version is gone).
       - Disables cloud-init after the first boot, so that it never rewrites /etc/hosts again
         (Kolla's hosts entries; RabbitMQ needs the node's name on its management address).
+      - On the computes, which are VMs running VMs, adds no-kvmapf to the kernel's arguments
+        (ADR-0078), since an async page fault from insa's KVM would make their kernel panic.
       - On the controller (Kolla's group storage), creates Cinder's LVM volume group on the
         blank raw disk lv_cinder, only with an explicit confirmation; an existing volume group
         on that disk is left alone.
@@ -22,6 +24,10 @@ argument_specs:
         type: list
         elements: str
         description: Docker packages never installed (Pin-Priority -1).
+      os_node_prep_nested_hypervisors:
+        type: list
+        elements: str
+        description: The nodes that boot without KVM's async page faults (the computes).
       os_node_prep_cinder_host:
         type: str
         description: The node that holds Cinder's volume group (Kolla's group storage).

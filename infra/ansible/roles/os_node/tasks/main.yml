@@ -1,7 +1,7 @@
 ---
 # Read-only checks of an OpenStack node VM (ADR-0041): its three NICs, the CPU topology the
-# guest sees, nested virtualisation on the computes, the blank raw disk for Cinder on the
-# controller. It changes nothing.
+# guest sees, nested virtualisation and no KVM async page faults on the computes, the blank raw
+# disk for Cinder on the controller. It changes nothing.
 
 - name: Find this node's expected shape
   ansible.builtin.set_fact:
@@ -25,6 +25,8 @@
     echo "vmx=$(grep -cE '^flags[[:space:]]*:.*[[:space:]]vmx([[:space:]]|$)' /proc/cpuinfo || true)"
     test -c /dev/kvm && echo dev_kvm=yes
     grep -q '^kvm_intel ' /proc/modules && echo kvm_intel=loaded
+    # Booted without KVM async page faults (ADR-0078; written by os_node_prep, active after a reboot).
+    grep -qw no-kvmapf /proc/cmdline && echo no_kvmapf=yes
     {% endif %}
     true  # missing items are reported by the assertion below, not by the exit code
   args:
@@ -53,7 +55,8 @@
         os_node_expected.kind != 'compute'
         or ('dev_kvm=yes' in os_node_state.stdout_lines
             and 'kvm_intel=loaded' in os_node_state.stdout_lines
-            and ('vmx=' ~ os_node_expected.vcpus) in os_node_state.stdout_lines)
+            and ('vmx=' ~ os_node_expected.vcpus) in os_node_state.stdout_lines
+            and 'no_kvmapf=yes' in os_node_state.stdout_lines)
     fail_msg: "{{ os_node_state.stdout_lines }}"
     quiet: true
 
