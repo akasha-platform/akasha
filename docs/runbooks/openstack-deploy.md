@@ -83,6 +83,7 @@ From the laptop, in `infra/ansible`. The role `os_node_prep`, on the three nodes
   `/etc/hosts` at every boot and break RabbitMQ;
 * pins Docker's packages that Kolla does not pin, blocks `docker-buildx-plugin` and
   `docker-compose-plugin`, and checks the installed versions once Docker is there;
+* on the computes, adds `no-kvmapf` to the kernel's arguments, active after a reboot (section 9);
 * on `os-ctl01`, creates Cinder's volume group `cinder-volumes` on the blank disk
   `/dev/disk/by-id/virtio-lv_cinder`. It refuses any disk that is not `lv_cinder` (serial),
   blank, or already that volume group.
@@ -520,7 +521,46 @@ delete table inet akasha`. Do not run the role again (`--tags firewall`, or the 
 tags) before the cause is fixed: it loads the rules again. Without SSH, use the node's serial
 console (runbook `lab-vms.md`).
 
+## 9. Computes without KVM's async page faults
+
+The computes are VMs that run VMs. When `insa` swaps their memory, its KVM may send them an
+async page fault while their kernel runs, and they panic (ADR-0078, `os-cmp01` on 2026-12-26:
+`Kernel panic - not syncing: Host injected async #PF in kernel mode` in its serial console on
+`insa`). The role `os_node_prep` adds `no-kvmapf` to their kernel's arguments; it is active from
+the next boot. Until then the node checks (`os_node`, tag `node`) fail on the computes: run the
+role with `--tags prep` only.
+
+From the laptop, in `infra/ansible`:
+
+```bash
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep --limit os-cmp01,os-cmp02 --check --diff -e "@$HOME/akasha-private/lab_vms.yml"
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep --limit os-cmp01,os-cmp02 -e "@$HOME/akasha-private/lab_vms.yml"   # Update GRUB on both
+uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags prep --limit os-cmp01,os-cmp02 -e "@$HOME/akasha-private/lab_vms.yml"   # changed=0
+```
+
+Then reboot one compute at a time, with `check` and `rb` of section 2. Its instances stop with it
+and stay `SHUTOFF` afterwards (Nova's default): list them first, start them again after.
+
+```bash
+ssh -o LogLevel=error debian@10.10.0.21 'sudo docker exec nova_libvirt virsh list --all'
+rb 10.10.0.21
+ssh -o LogLevel=error debian@10.10.0.21 'grep -oE "console=ttyS0[^ ]*|no-kvmapf" /proc/cmdline
+  sudo docker ps --format "{{.Names}} {{.Status}}" | grep -E "^(nova_compute|nova_libvirt|ovn_controller) "'
+# console=ttyS0,115200, no-kvmapf; the three containers Up
+```
+
+Then `10.10.0.22` the same way, and the node checks on both:
+`uv run --locked ansible-playbook playbooks/openstack-nodes.yml --tags node --limit os-cmp01,os-cmp02 -e "@$HOME/akasha-private/lab_vms.yml"`.
+
+**Rollback**: on the compute, `sudo rm /etc/default/grub.d/akasha-no-kvmapf.cfg && sudo update-grub`,
+remove the compute from `os_node_prep_nested_hypervisors`, reboot.
+
 ## Failure modes
+
+* **A compute restarted by itself, its instances `SHUTOFF`, Nova logs "Instance shutdown by
+  itself"**: read the end of its serial console on `insa`
+  (`/var/log/libvirt/qemu/<node>-serial.log`) for `Kernel panic`. "Host injected async #PF":
+  `no-kvmapf` is missing (section 9).
 
 * **`kolla_certificates_dir` / "certificate file is not found"** (prechecks): no `read` in this
   session, or `clean` already ran.

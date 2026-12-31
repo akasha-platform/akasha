@@ -16,6 +16,9 @@ os_node_prep_docker_blocked:
   - docker-buildx-plugin
   - docker-compose-plugin
 
+# The nodes that are VMs running VMs: they boot without KVM's async page faults (ADR-0078).
+os_node_prep_nested_hypervisors: [os-cmp01, os-cmp02]
+
 # Cinder's volume group on the controller's raw disk lv_cinder (ADR-0041), as
 # infra/kolla/globals.d/30-services.yml names it. The role creates it only on a blank disk and
 # only with `-e os_node_prep_cinder_confirm=true`; otherwise it checks and changes nothing.
