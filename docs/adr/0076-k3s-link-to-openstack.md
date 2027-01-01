@@ -165,3 +165,29 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
     in step 4g-2b, which uses a volume.
   * The cluster's events were gone (kept about an hour) when they were read after the cleanup; the
     runbook now reads them before it.
+* 2027-01-01 (P4 step 4g-2b, a worker lost with a volume; plan approved by the owner): one pod of a
+  Deployment on `k3s-worker-1` appending a numbered line a second to a 1 GiB Cinder volume, `sync`
+  after each; `poweroff -ff` of the worker, 12 minutes of defaults, then the taint
+  `node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`:
+  * Nova `SHUTOFF` 27 s after the poweroff, the node `NotReady` after 43 s, the pod evicted 300 s later;
+    the new pod on worker 2 then waited with `Waiting for detach … Volume is already used by pod(s)`,
+    the volume still attached to worker 1 at 12 minutes, 6 min 26 s after the eviction.
+  * By default the volume is never freed while the node is off (VERIFIED, Kubernetes v1.37.4): the
+    attach-detach controller starts its 6-minute force detach only for a volume no pod needs on that
+    node (`reconciler.go` L172-221), and a pod still counts while its last status, written before the
+    kubelet died, shows a running container (`populator.go` L187, `pkg/volume/util/util.go` L303).
+    The cloud provider only adds `node.cloudprovider.kubernetes.io/shutdown:NoSchedule`, which no
+    controller acts on. Same report: https://github.com/kubernetes/cloud-provider-openstack/issues/1354.
+    The runbook said "Kubernetes waits 6 minutes": fixed.
+  * The taint, added by the test only after Nova said `SHUTOFF` and the node was not `Ready`: the old
+    pod force-deleted after 7 s (PodGC), the volume off worker 1 after 10 s and on worker 2 after 19 s
+    (Nova detaches from a stopped VM), the new pod ready after 23 to 25 s.
+  * No line lost: 314 lines from worker 1, the last one written about 1 s before the poweroff (the
+    last read before it was line 312), numbered without a gap; worker 2 went on from 315.
+  * Worker 1 started again: `Ready` after 23 s, the taint removed by hand, the cloud provider's and
+    the node controller's taints gone by themselves, no `vdb` left on it, one attachment only in Cinder
+    (worker 2). `TargetDown` of its node exporter reached Discord, then its resolution.
+  * Who watches for this is open question B34: until then, the runbook's procedure by hand.
+  * The Cinder CSI node plugin's old restarts (4g-2a): the last one of every container on the three
+    nodes ended on 2026-12-26 between 18:19 and 18:20 UTC, `Unknown` with exit code 255, as when K3s
+    is stopped under them: the restore of step 4f-2 (INFERRED). None since; 3 more with this reboot.
