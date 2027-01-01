@@ -113,3 +113,8 @@ about one poll, with nothing done by hand.
   new samples had to outweigh the old ones: 5 polls of 64 s. The poll is now 16 s,
   `minpoll 4 maxpoll 4` as AWS (owner's choice), expected about 80 s (INFERRED, measured again).
   `minsamples` was left at its default.
+* 2027-01-01 (the measure again, `minpoll 4 maxpoll 4`, worker 1 paused 60 s): 63.5 s behind after
+  `unpause`; the router unselectable 11 s later, selected again and the clock stepped 93 s after
+  `unpause`, then 0.00 s off. 369 s with 64 s polls; up to 34 minutes with timesyncd, or a restart
+  by hand. Kept (owner's choice); `minsamples 3` might halve it (INFERRED, not tried). Open question
+  B33 is answered here and removed.
