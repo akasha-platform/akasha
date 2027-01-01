@@ -191,3 +191,7 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
   * The Cinder CSI node plugin's old restarts (4g-2a): the last one of every container on the three
     nodes ended on 2026-12-26 between 18:19 and 18:20 UTC, `Unknown` with exit code 255, as when K3s
     is stopped under them: the restore of step 4f-2 (INFERRED). None since; 3 more with this reboot.
+  * A pod of the CSI controller's old ReplicaSet (0 replicas wanted), started on 2026-12-20, was left
+    `Failed` on the server: "Pod was rejected: Predicate NodeAffinity failed", likely when the
+    server's kubelet started before its labels during step 4f-2 (INFERRED). Deleted by the owner; the
+    controller itself ran, 1/1.
