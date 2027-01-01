@@ -3,8 +3,8 @@ argument_specs:
   main:
     short_description: chrony on a K3s VM, the router as its only source (ADR-0080)
     description:
-      - Replaces systemd-timesyncd with chrony, the router as its only source, polled at most every
-        2^maxpoll seconds, and the clock stepped at any update that finds it more than the threshold
+      - Replaces systemd-timesyncd with chrony, the router as its only source, polled every
+        2^minpoll to 2^maxpoll seconds, and the clock stepped at any update that finds it more than the threshold
         off, so that a paused or frozen VM is right again within one poll. Checks that chrony is
         synchronised to the router and runs with these settings.
     options:
@@ -14,9 +14,12 @@ argument_specs:
       vm_chrony_makestep_threshold:
         type: int
         description: Seconds off above which chrony steps the clock, at any update.
+      vm_chrony_minpoll:
+        type: int
+        description: The shortest poll interval, as a power of 2 in seconds.
       vm_chrony_maxpoll:
         type: int
-        description: The longest poll interval, as a power of 2 in seconds.
+        description: The longest poll interval, as a power of 2 in seconds, not below the shortest.
       vm_chrony_sync_tries:
         type: int
         description: Tries of 10 s the checks wait for chrony to synchronise.
