@@ -98,6 +98,17 @@ Discord; a second run of each role changes nothing.
 
 ## Updates
 
+* 2027-01-01 (steps 4g-1c and 4g-1d done on the lab):
+  * home_monitoring: the dry run showed the six expected changes only; the real run changed 6
+    files and reloaded Prometheus, Alertmanager and the blackbox exporter; a second run changed
+    nothing.
+  * The home node's Prometheus: the three `k3s_node` targets and the `k3s-api` probe are up,
+    `probe_success` is 1, the API's serving certificate expires in 359 days (K3s renews it),
+    only `Watchdog` fires.
+  * The node exporter of `k3s-worker-1` stopped at 11:42:01 UTC: `TargetDown` pending at
+    11:43:34, firing at 11:48:46; Discord received it, then its resolution once the exporter was
+    started again; the four targets up and only `Watchdog` after.
+
 * 2026-12-31 (steps 4g-1a and 4g-1b done on the lab):
   * tofu-l3: 3 added, then No changes; the workers got 10.20.0.222 and 10.20.0.160 from Neutron;
     both still reach the Internet through their floating IPs.
