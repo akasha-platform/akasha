@@ -1,0 +1,17 @@
+---
+# chrony on a K3s VM (ADR-0080): the router is its only time source, as for the rest of the lab
+# (ADR-0029, ADR-0036), at the address Neutron's DHCP gives the OpenStack instances
+# (infra/kolla/config/neutron/ml2_conf.ini).
+vm_chrony_server: 10.20.0.1
+
+# A VM that was paused or frozen comes back late by as long, and neither chrony nor the kernel
+# notices (ADR-0080): step the clock at any update that finds it further off than this many
+# seconds (`makestep <seconds> -1`), not only at the first three updates after boot.
+vm_chrony_makestep_threshold: 1
+
+# Poll the router at most every 2^this seconds (6: 64 s), which bounds the lag after a freeze.
+vm_chrony_maxpoll: 6
+
+# The checks wait until chrony has synchronised to the router: at most this many tries of
+# 10 seconds.
+vm_chrony_sync_tries: 18
