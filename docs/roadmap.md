@@ -413,8 +413,11 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
     the backup runs again (PRs #238, #239, ADR-0077 Updates). A compute's kernel panic stopped it
     halfway; the computes now boot without KVM's async page faults (PR #240, ADR-0078).
 * 4g — the cluster watched, tested and measured:
-  * 4g-1 — the cluster in the home node's monitoring ([ADR-0079](adr/0079-k3s-vms-in-the-home-monitoring.md)):
-    a node exporter on each VM, a floating IP per worker, the API probed, alerts;
+  * ✅ 4g-1 2027-01-01 — the cluster in the home node's monitoring
+    ([ADR-0079](adr/0079-k3s-vms-in-the-home-monitoring.md)): a floating IP per worker, a node
+    exporter on each VM, the home node scrapes the three and probes the API; a node exporter
+    stopped on a worker brought `TargetDown` to Discord, then its resolution (PRs #242 to #244,
+    ADR-0079 Updates);
   * 4g-2 — failure tests: with a volume, a worker lost and `os-ctl01` restarted; behind a load
     balancer, a worker that hangs; the server live-migrated (ADR-0074, ADR-0076);
   * 4g-3 — the memory measured: the cuts of B1 are chosen from it before P5.
