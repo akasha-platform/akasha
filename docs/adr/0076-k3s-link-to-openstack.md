@@ -138,3 +138,30 @@ On the lab: runbook [k3s.md](../runbooks/k3s.md), "The link to OpenStack".
   * Worker 1 started again: no failed request of 39 on either, both workers answer again.
   * Services deleted: no load balancer's port and no floating IP left.
   * For P5: `Local` is the better start for the ingress, with a pod of it on each worker.
+* 2027-01-01 (P4 step 4g-2a, a worker that hangs; plan approved by the owner): `openstack server pause
+  k3s-worker-1` for 3 minutes (libvirt's `virDomainSuspend`: the vCPUs stop, the port stays bound),
+  one page on two workers behind one load balancer with `Local` (one floating IP left, open question
+  B32), one request a second from the laptop:
+  * OVN's health monitor (the cloud provider's defaults: TCP to the NodePort, 5 s apart, 3 s timeout,
+    down after 3 failures; VERIFIED in `pkg/openstack/openstack.go` v1.37.1 and ovn-octavia-provider's
+    `driver.py` stable/2026.1) took the worker out 21 to 27 s after the pause (Octavia read every 5 to
+    6 s): 7 requests failed of 151, between 5 and 25 s, none after.
+  * The node `Unknown` after 42 s (50 s after the kubelet's last renewal of its lease, every 10 s), no
+    eviction (300 s). After `unpause`: the member `ONLINE` after 4 s, the node `Ready` after 11 s, the
+    same two pods, no alert at home.
+  * 2 requests failed of 58, between 3 and 6 s after `unpause`. The agent's journal shows every watch
+    of the worker (EndpointSlices included) ended and its connection to the server dialled again 1 to
+    5 s after it ran again. Likely (INFERRED: K3s does not log kube-proxy's rule syncs at its default
+    level): kube-proxy read the pods marked not ready during the pause and dropped the NodePort's
+    traffic (`Local`, no ready pod on the node) until the kubelet set them ready again. For P5: an
+    ingress pod on a worker that comes back may fail a few seconds of requests.
+  * The worker's clock: kvm-clock stops with the vCPUs, so it came back 187 s behind. Without
+    qemu-guest-agent in the VM, Nova's time sync at `unpause` does nothing; systemd-timesyncd, polling
+    every 34 minutes, did not notice. A restart of timesyncd stepped it (+3 min 6.5 s): open question
+    B33. Its poll interval was 34 minutes again some 3 minutes later, sooner than the hour expected
+    (not looked into).
+  * Seen before the test: the Cinder CSI node plugin on worker 1 had restarted 42 times, the last
+    time 5 days 19 hours before, about when the server was rebuilt (step 4f-2, INFERRED); to look at
+    in step 4g-2b, which uses a volume.
+  * The cluster's events were gone (kept about an hour) when they were read after the cleanup; the
+    runbook now reads them before it.

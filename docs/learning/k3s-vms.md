@@ -8,8 +8,9 @@
 ## The way in
 
 The VMs have private addresses, `192.168.10.x`, that the laptop cannot reach. The server also gets a
-**floating IP**, an address of `10.20.0.x` that OpenStack forwards to it. The workers have none: SSH
-goes through the server (`ssh -J`).
+**floating IP**, an address of `10.20.0.x` that OpenStack forwards to it. Since ADR-0079 each worker
+has one too, for the home node's monitoring only (port 9100): SSH still goes through the server
+(`ssh -J`).
 
 ## The disks
 

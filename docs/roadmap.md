@@ -418,8 +418,13 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
     exporter on each VM, the home node scrapes the three and probes the API; a node exporter
     stopped on a worker brought `TargetDown` to Discord, then its resolution (PRs #242 to #244,
     ADR-0079 Updates);
-  * 4g-2 — failure tests: with a volume, a worker lost and `os-ctl01` restarted; behind a load
-    balancer, a worker that hangs; the server live-migrated (ADR-0074, ADR-0076);
+  * 4g-2 — failure tests (ADR-0074, ADR-0076):
+    * ✅ 4g-2a 2027-01-01 — a worker that hangs behind a load balancer (`openstack server pause`,
+      3 minutes): OVN took it out after 21 to 27 s, 7 requests failed of 151, 2 more just after it
+      ran again; its clock stayed 187 s behind until timesyncd was restarted (ADR-0076 Updates);
+    * 4g-2b — with a volume, a worker lost;
+    * 4g-2c — the server live-migrated;
+    * 4g-2d — `os-ctl01` restarted;
   * 4g-3 — the memory measured: the cuts of B1 are chosen from it before P5.
 * 4h — L3 handed to the CI agent, with its own credential: plans of pull requests, `/apply`,
   drift.
