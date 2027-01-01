@@ -19,6 +19,10 @@
   roles:
     - role: vm_base
       tags: [base]
+    # chrony, the router as only source, steps at any update: a paused VM is right again within
+    # one poll (ADR-0080).
+    - role: vm_chrony
+      tags: [time]
     - role: k3s.orchestration.prereq
       tags: [k3s]
     - role: k3s_node

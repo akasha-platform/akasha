@@ -1,0 +1,8 @@
+---
+# Command that checks a chrony file before it is used (`validate:` and the dry run), as in the role
+# lab_client: Debian's AppArmor profile for /usr/sbin/chronyd lets it read /etc/chrony/ and
+# `/etc/chrony.*`, not Ansible's temporary files, so the file is copied to
+# /etc/chrony.akasha-check.conf, parsed with `chronyd -p`, then removed.
+vm_chrony_check_command: >-
+  /bin/sh -c 'f=/etc/chrony.akasha-check.conf; install -m 0600 "$1" "$f"
+  && /usr/sbin/chronyd -p -f "$f"; rc=$?; rm -f "$f"; exit $rc' check

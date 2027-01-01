@@ -1,0 +1,130 @@
+---
+# chrony on a K3s VM (ADR-0080), in place of the image's systemd-timesyncd (they conflict on
+# `time-daemon`): the router as its only source, polled at most every 2^maxpoll seconds, and the
+# clock stepped at any update that finds it more than the threshold off. The checks of the files
+# are those of the role lab_client.
+
+- name: Install chrony (apt removes systemd-timesyncd)
+  ansible.builtin.apt:
+    name: chrony
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+# On a VM without chrony, a dry run has neither its directories nor chronyd: the files can
+# only be checked by the real run (`validate:` below).
+- name: Look for chronyd
+  ansible.builtin.stat:
+    path: /usr/sbin/chronyd
+  register: vm_chrony_chronyd
+
+- name: Configure chrony
+  when: not ansible_check_mode or vm_chrony_chronyd.stat.exists
+  block:
+    # `validate:` does not run in check mode: check the rendered sources file with the VM's
+    # chronyd in a temporary file, so the dry run already proves the syntax.
+    - name: Check the rendered sources file in a dry run
+      when: ansible_check_mode
+      check_mode: false
+      block:
+        - name: Create a temporary file for the rendered sources
+          ansible.builtin.tempfile:
+            suffix: .sources
+          register: vm_chrony_tmp
+
+        - name: Render the sources into the temporary file
+          ansible.builtin.template:
+            src: akasha.sources.j2
+            dest: "{{ vm_chrony_tmp.path }}"
+            mode: "0644"
+
+        - name: Check the sources with chronyd
+          ansible.builtin.command: "{{ vm_chrony_check_command }} {{ vm_chrony_tmp.path }}"
+          changed_when: false
+      always:
+        - name: Remove the temporary file
+          ansible.builtin.file:
+            path: "{{ vm_chrony_tmp.path }}"
+            state: absent
+          when: vm_chrony_tmp.path is defined
+
+    # The Debian pool line of the packaged chrony.conf: the router is the only source.
+    - name: Turn off the Debian pool (checked by chronyd before the file is replaced)
+      ansible.builtin.lineinfile:
+        path: /etc/chrony/chrony.conf
+        regexp: '^#?\s*pool 2\.debian\.pool\.ntp\.org'
+        line: "#pool 2.debian.pool.ntp.org iburst  # off: the router is the only source (akasha, ADR-0080)"
+        validate: "{{ vm_chrony_check_command }} %s"
+      notify: Restart chrony
+
+    # The packaged `makestep 1 3` steps only at the first three updates after boot. Its line is
+    # replaced in place, so that one `makestep` is read, not two from two files.
+    - name: Step the clock at any update (checked by chronyd before the file is replaced)
+      ansible.builtin.lineinfile:
+        path: /etc/chrony/chrony.conf
+        regexp: '^makestep\s'
+        line: "makestep {{ vm_chrony_makestep_threshold }} -1"
+        validate: "{{ vm_chrony_check_command }} %s"
+      notify: Restart chrony
+
+    - name: Make the router the time source (checked by chronyd before the file is written)
+      ansible.builtin.template:
+        src: akasha.sources.j2
+        dest: /etc/chrony/sources.d/akasha.sources
+        owner: root
+        group: root
+        mode: "0644"
+        validate: "{{ vm_chrony_check_command }} %s"
+      notify: Restart chrony
+
+    - name: Check the whole chrony configuration
+      ansible.builtin.command: /usr/sbin/chronyd -p
+      changed_when: false
+      check_mode: false
+
+    - name: Enable and start chrony
+      ansible.builtin.systemd_service:
+        name: chrony.service
+        enabled: true
+        state: started
+
+- name: Apply a changed time configuration now
+  ansible.builtin.meta: flush_handlers
+
+# --- Checks ----------------------------------------------------------------------------------
+
+- name: Read chrony's state, sources and settings
+  ansible.builtin.shell: |
+    set -o pipefail
+    echo "unit=$(systemctl is-active chrony.service)"
+    echo "timesyncd=$(dpkg-query -W -f='${Status}' systemd-timesyncd 2>/dev/null || echo absent)"
+    chronyc waitsync {{ vm_chrony_sync_tries }} 0.1 >/dev/null && echo sync=yes
+    echo "ntp_synchronized=$(timedatectl show --property=NTPSynchronized --value)"
+    chronyc -n sources | awk '$1 ~ /^\^\*/ { print "selected=" $2 }'
+    # Source lines start with a two-character mode and state (^* ^+ =? ...); the header
+    # line of ===== below the column titles must not count.
+    chronyc -n sources | awk 'length($1) == 2 && $1 ~ /^[\^=]/ { n++ } END { print "ntp_sources=" n + 0 }'
+    # `chronyd -p` prints chrony.conf, not the files of its sourcedir.
+    /usr/sbin/chronyd -p | grep -E '^makestep '
+    grep -h '^server ' /etc/chrony/sources.d/*.sources
+  args:
+    executable: /bin/bash
+  register: vm_chrony_state
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Check that chrony follows the router only, with the settings of ADR-0080
+  ansible.builtin.assert:
+    that:
+      - "'unit=active' in vm_chrony_state.stdout_lines"
+      - "'timesyncd=install ok installed' not in vm_chrony_state.stdout_lines"
+      - "'sync=yes' in vm_chrony_state.stdout_lines"
+      - "'ntp_synchronized=yes' in vm_chrony_state.stdout_lines"
+      - ('selected=' ~ vm_chrony_server) in vm_chrony_state.stdout_lines
+      - "'ntp_sources=1' in vm_chrony_state.stdout_lines"
+      - ('makestep ' ~ vm_chrony_makestep_threshold ~ ' -1') in vm_chrony_state.stdout_lines
+      - ('server ' ~ vm_chrony_server ~ ' iburst maxpoll ' ~ vm_chrony_maxpoll) in vm_chrony_state.stdout_lines
+    fail_msg: "{{ vm_chrony_state.stdout_lines }}"
+    quiet: true
+  when: not ansible_check_mode

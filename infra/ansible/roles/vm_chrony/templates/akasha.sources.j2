@@ -1,0 +1,4 @@
+# {{ ansible_managed }}
+# The router is this VM's only time source, polled at most every 2^{{ vm_chrony_maxpoll }} s (ADR-0080,
+# role vm_chrony).
+server {{ vm_chrony_server }} iburst maxpoll {{ vm_chrony_maxpoll }}
