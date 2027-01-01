@@ -1,6 +1,6 @@
 ---
 # chrony on a K3s VM (ADR-0080), in place of the image's systemd-timesyncd (they conflict on
-# `time-daemon`): the router as its only source, polled at most every 2^maxpoll seconds, and the
+# `time-daemon`): the router as its only source, polled every 2^minpoll to 2^maxpoll seconds, and the
 # clock stepped at any update that finds it more than the threshold off. The checks of the files
 # are those of the role lab_client.
 
@@ -124,7 +124,9 @@
       - ('selected=' ~ vm_chrony_server) in vm_chrony_state.stdout_lines
       - "'ntp_sources=1' in vm_chrony_state.stdout_lines"
       - ('makestep ' ~ vm_chrony_makestep_threshold ~ ' -1') in vm_chrony_state.stdout_lines
-      - ('server ' ~ vm_chrony_server ~ ' iburst maxpoll ' ~ vm_chrony_maxpoll) in vm_chrony_state.stdout_lines
+      - >-
+        ('server ' ~ vm_chrony_server ~ ' iburst minpoll ' ~ vm_chrony_minpoll ~ ' maxpoll ' ~ vm_chrony_maxpoll)
+        in vm_chrony_state.stdout_lines
     fail_msg: "{{ vm_chrony_state.stdout_lines }}"
     quiet: true
   when: not ansible_check_mode

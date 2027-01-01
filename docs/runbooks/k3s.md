@@ -393,9 +393,9 @@ The two ports without a name are Neutron's own: the router's and the metadata se
 ## The clock (step 4g-2c-0)
 
 Each VM runs chrony in place of systemd-timesyncd, role `vm_chrony` (ADR-0080): the router
-`10.20.0.1` as only source, polled at most every 64 s, and the clock stepped at any update that
-finds it more than 1 s off, so that a paused or frozen VM is right again within one poll. From
-`infra/ansible`, worker 2 first:
+`10.20.0.1` as only source, polled every 16 s, and the clock stepped at any update that
+finds it more than 1 s off, so that a paused or frozen VM is right again by itself within a few
+polls (ADR-0080 Updates). From `infra/ansible`, worker 2 first:
 
 ```bash
 uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags time --check -e "@$HOME/akasha-private/lab_vms.yml"
@@ -404,7 +404,7 @@ uv run --locked ansible-playbook playbooks/k3s.yml -T 30 --tags time -e "@$HOME/
 ```
 
 The role checks that chrony is synchronised to the router only, with `makestep 1 -1` and
-`maxpoll 6`. On a VM: `chronyc tracking` (the offset, `System time`) and `chronyc -n sources`
+`minpoll 4 maxpoll 4`. On a VM: `chronyc tracking` (the offset, `System time`) and `chronyc -n sources`
 (`^*` before `10.20.0.1`).
 
 - **Symptom:** the role stops at its last check, `sync=yes` missing.
