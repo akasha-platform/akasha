@@ -27,5 +27,7 @@ its kubelet sets them ready: 2 requests failed in step 4g-2a.
 
 The VM's clock (kvm-clock) stops with its processors, so it comes back late by the time it was
 frozen: 187 s. Nothing fixes it at once: Nova would set the time through qemu-guest-agent, which the
-VMs do not run, and timesyncd asks the router for the time only every 34 minutes. Until then the
-node's logs carry the wrong time. Restarting timesyncd makes it ask at once (open question B33).
+VMs do not run, and timesyncd asked the router for the time only every 34 minutes. Since ADR-0080
+the nodes run chrony, asking every 16 s and allowed to jump the clock at any time: after a pause of
+60 s it was right again 93 s later by itself. Not at the first answer: a sample 63 s away from the
+previous ones looks like noise to chrony, which waits until a few new samples agree.

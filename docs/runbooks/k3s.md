@@ -346,7 +346,7 @@ req & P1=$!; mem & P2=$!; nod & P3=$!
 sleep 15; $A server pause k3s-worker-1; T0=$(date +%s); sleep 180
 $A server unpause k3s-worker-1; T1=$(date +%s)
 echo "behind by $(( $(date +%s) - $(ssh $W 'date +%s') )) s"   # the time paused; the ssh adds about 2 s
-ssh $W 'sudo systemctl restart systemd-timesyncd'             # else behind for up to 34 minutes (B33)
+# chrony steps it back by itself within about 90 s ("The clock" below, ADR-0080)
 kubectl wait node/k3s-worker-1 --for=condition=Ready --timeout=180s; sleep 60; kill $P1 $P2 $P3
 kubectl get events -A --sort-by=.lastTimestamp | grep -E 'k3s-worker-1|akasha-web'   # before the cleanup: kept about an hour
 ssh $W "sudo journalctl -u k3s-agent --since @$((T0-20)) --until @$((T1+90)) --no-pager"  # its clock was behind until the restart
@@ -370,9 +370,9 @@ rm -r "${T:?}"
 
 On 2027-01-01: the member down after 27 s, 7 requests failed of 151 until 25 s; the node `Unknown`
 after 42 s; after `unpause`, 2 failed of 58 between 3 and 6 s, the member online after 4 s, the node
-`Ready` after 11 s; the clock 187 s behind until the restart (ADR-0076 Updates). If the block stops
-halfway, the worker may still be paused: `kill $P1 $P2 $P3; $A server unpause k3s-worker-1`, then the
-restart of timesyncd.
+`Ready` after 11 s; the clock 187 s behind until timesyncd was restarted, before chrony (ADR-0076
+Updates). If the block stops halfway, the worker may still be paused: `kill $P1 $P2 $P3; $A server
+unpause k3s-worker-1`.
 
 Delete everything; nothing of it may stay in OpenStack:
 

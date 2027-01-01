@@ -425,8 +425,9 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
     * ✅ 4g-2b 2027-01-01 — a worker lost with a volume (`poweroff -ff`): by default the new pod waits
       for the volume as long as the worker is off (12 minutes here); the out-of-service taint moved
       it in 25 s, no line lost (ADR-0076 Updates);
-    * 4g-2c-0 — the K3s VMs' clock: chrony, the router as only source, a step at any update
-      (ADR-0080, open question B33);
+    * ✅ 4g-2c-0 2027-01-01 — the K3s VMs' clock: chrony, the router as only source every 16 s, a
+      step at any update; after a pause of 60 s, right again 93 s later by itself, against 369 s
+      with 64 s polls and up to 34 minutes before (PRs #248, #249, ADR-0080 Updates);
     * 4g-2c — the server live-migrated;
     * 4g-2d — `os-ctl01` restarted;
   * 4g-3 — the memory measured: the cuts of B1 are chosen from it before P5.
