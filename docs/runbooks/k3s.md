@@ -154,8 +154,93 @@ a backup.
 - **Diagnosis:** `kubectl describe` on the claim and the pod. `WaitForFirstConsumer`: normal, no pod uses
   the claim yet. A quota error: delete claims or raise it in `l2-openstack-resources`. Otherwise
   `kubectl -n kube-system logs deploy/openstack-cinder-csi-controllerplugin -c cinder-csi-plugin --tail=20`.
-  `Multi-Attach error`: the volume is still on the node the pod left; on a node that died, Kubernetes
-  waits 6 minutes.
+  `Multi-Attach error` or `Waiting for detach`: the volume is still on the node the pod left. On a node
+  that died, Kubernetes never frees it by itself: "A worker lost with a volume" below.
+
+**A worker lost with a volume.** Its pods are evicted 5 minutes after it went `NotReady`, but their
+volumes stay attached to it as long as it is off: the new pods wait (step 4g-2b, ADR-0076 Updates).
+Once the VM is known to be off, the taint `out-of-service` tells Kubernetes so: it deletes the old
+pods and moves their volumes at once (25 s on 2027-01-01). **Never on a VM that may still run or is
+restarting:** its disks would be taken away while it writes to them. A worker that hangs (`ACTIVE`
+but `NotReady`) is stopped first, `$A server stop`. With `$A` of the section "Load balancers":
+
+```bash
+N=k3s-worker-1                                                                           # the lost node
+$A server show $N -f value -c status                                                     # SHUTOFF, else stop here
+kubectl get node $N -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'; echo  # Unknown or False
+kubectl taint nodes $N node.kubernetes.io/out-of-service=nodeshutdown:NoExecute
+sleep 60; kubectl get pods -A -o wide | grep -v Running; kubectl get volumeattachment   # its volumes on the other worker
+```
+
+Then the VM started again (`$A server start $N`), and once the node is `Ready`, the taint removed; the
+other taints go by themselves:
+
+```bash
+kubectl wait node/$N --for=condition=Ready --timeout=300s && kubectl taint nodes $N node.kubernetes.io/out-of-service=nodeshutdown:NoExecute-
+kubectl get node $N -o jsonpath='{.spec.taints}'; echo                                  # nothing
+```
+
+Test (step 4g-2b), in a session of [opentofu-l3.md](opentofu-l3.md) ("Every session"): a claim and one
+pod writing a numbered line a second, with `sync`, preferably on worker 1:
+
+```bash
+kubectl apply -f - <<'EOF'
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: akasha-vol, namespace: default}
+spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 1Gi}}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: akasha-writer, namespace: default}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: akasha-writer}}
+  template:
+    metadata: {labels: {app: akasha-writer}}
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - {weight: 100, preference: {matchExpressions: [{key: kubernetes.io/hostname, operator: In, values: [k3s-worker-1]}]}}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext: {runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: writer
+          image: busybox@sha256:5b0da975d434fb4475a57a353c505122dffbe8b066b7414a3a4391e20bc41028  # 1.37
+          command: [sh, -c, 'if [ -f /data/log ]; then i=$(wc -l < /data/log); else i=0; fi; while :; do i=$((i+1)); echo "$i $(date -u +%T) $NODE" >> /data/log; sync; sleep 1; done']
+          env: [{name: NODE, valueFrom: {fieldRef: {fieldPath: spec.nodeName}}}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /data}]
+      volumes: [{name: data, persistentVolumeClaim: {claimName: akasha-vol}}]
+EOF
+kubectl rollout status deploy/akasha-writer --timeout=180s
+OLD=$(kubectl get pods -l app=akasha-writer -o jsonpath='{.items[0].metadata.name}')
+```
+
+Then the line seen last, the worker cut, and the procedure above after 12 minutes of defaults. Once
+the new pod is ready, the events first (kept about an hour), then the data, read by the new pod:
+
+```bash
+OBS=$(kubectl exec "$OLD" -- tail -n 1 /data/log)
+ssh -o LogLevel=error -o ServerAliveInterval=2 -o ServerAliveCountMax=2 -J debian@10.20.0.162 debian@192.168.10.21 'sudo poweroff -ff'
+# ... 12 minutes, then the taint as above ...
+kubectl get events -n default --sort-by=.lastTimestamp | tail -n 25    # Waiting for detach, then SuccessfulAttachVolume
+NEW=$(kubectl get pods -l app=akasha-writer -o jsonpath='{range .items[?(@.spec.nodeName=="k3s-worker-2")]}{.metadata.name}{end}')
+kubectl exec "$NEW" -- cat /data/log | awk -v obs="$OBS" '{ if ($1 != NR) bad++; if ($3=="k3s-worker-1") l1=$1 " " $2 }
+  END { print "lines", NR ", out of order", bad+0, "| last of worker-1:", l1, "| seen before the cut:", obs }'
+```
+
+On 2027-01-01: Nova `SHUTOFF` after 27 s, `NotReady` after 43 s, the new pod created 300 s later and
+still waiting at 12 minutes; with the taint, ready after 25 s; 314 lines from worker 1 (312 seen
+before the cut), none out of order. Then the VM started, the taint removed, and, all gone from Cinder:
+
+```bash
+kubectl delete deploy/akasha-writer pvc/akasha-vol
+sleep 30; kubectl get volumeattachment,pv; $A volume list    # nothing
+```
 
 ## Load balancers
 

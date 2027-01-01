@@ -422,7 +422,9 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
     * ✅ 4g-2a 2027-01-01 — a worker that hangs behind a load balancer (`openstack server pause`,
       3 minutes): OVN took it out after 21 to 27 s, 7 requests failed of 151, 2 more just after it
       ran again; its clock stayed 187 s behind until timesyncd was restarted (ADR-0076 Updates);
-    * 4g-2b — with a volume, a worker lost;
+    * ✅ 4g-2b 2027-01-01 — a worker lost with a volume (`poweroff -ff`): by default the new pod waits
+      for the volume as long as the worker is off (12 minutes here); the out-of-service taint moved
+      it in 25 s, no line lost (ADR-0076 Updates);
     * 4g-2c — the server live-migrated;
     * 4g-2d — `os-ctl01` restarted;
   * 4g-3 — the memory measured: the cuts of B1 are chosen from it before P5.
