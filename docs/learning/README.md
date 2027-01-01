@@ -15,4 +15,5 @@ plain words, an example. They explain; the decisions and their reasons are in th
 | [backups.md](backups.md) | K3s already takes snapshots of etcd: what is restic for? How does a restore work? Why two tokens? |
 | [nested-swap-panic.md](nested-swap-panic.md) | Why did a compute panic? What are swap and async page faults? Why does a VM inside a VM matter? |
 | [alert-order.md](alert-order.md) | Why does one cause send one message, not a dozen? Why do alerts wait different times? Why is a 401 a good answer? |
+| [hung-node.md](hung-node.md) | What changes when a node hangs instead of dying? Who notices it, and when? Why is its clock late afterwards? |
 | [promql-or.md](promql-or.md) | Why did `a or b` return only `a`? How to ask Prometheus for two metrics at once? |

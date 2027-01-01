@@ -161,7 +161,8 @@ a backup.
 
 A Service of type `LoadBalancer` gets a load balancer of OVN and a floating IP; both go away with it.
 Connections go to a port between 30000 and 32767 (NodePort) of the workers, never of the server. The
-project's quota: 3 load balancers, 4 floating IPs, one of them the server's.
+project's quota: 3 load balancers, 4 floating IPs; the server and the two workers hold 3 of them (ADR-0079),
+so one load balancer at a time: apply only one of the two Services below (open question B32).
 
 Who may connect is the workers' security group in `l3-k8s`, the same for every Service: the laptop only.
 `loadBalancerSourceRanges` in a Service has **no effect** here; a warning event says so.
@@ -242,6 +243,51 @@ kubectl rollout status deploy/akasha-web --timeout=120s; sleep 30
 sum "$T1"; kill $P1 $P2; rm -r "${T:?}"
 for ip in $C $L; do for i in $(seq 20); do curl -s -m 3 http://$ip/; done | sort | uniq -c; done
 ```
+
+**A worker that hangs** (step 4g-2a). `openstack server pause` stops the VM's vCPUs and keeps its port:
+OVN must see it by its own health checks. The manifest above without `akasha-web-cluster`, `$L` its
+address, `$A` as above in a session of [opentofu-l3.md](opentofu-l3.md) ("Every session"; its OpenBao
+part can be closed once the credential is exported). One request a second, Octavia's member status and
+the node's `Ready` logged, the worker paused 3 minutes (below the eviction, 300 s after `Unknown`, and
+`TargetDown`, 5 minutes):
+
+```bash
+POOL=$($A loadbalancer pool list --loadbalancer "$($A loadbalancer list -f value -c id -c name | awk '/akasha-web-local/ {print $1}')" -f value -c id)
+T=$(mktemp -d); W="-o LogLevel=error -o ConnectTimeout=5 -J debian@10.20.0.162 debian@192.168.10.21"
+req() { while :; do r=$(curl -s -m 2 "http://$L/" | sed -n 's/^akasha, from k3s-//p'); echo "$(date +%s) req ${r:-fail}"; sleep 1; done >> "$T/log"; }
+mem() { while :; do o=$($A loadbalancer member list "$POOL" -f value -c name -c operating_status 2>/dev/null); t=$(date +%s); printf '%s\n' "$o" | sed "s/^/$t member /"; sleep 2; done >> "$T/log"; }
+nod() { while :; do echo "$(date +%s) node $(kubectl get node k3s-worker-1 -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' 2>/dev/null)"; sleep 2; done >> "$T/log"; }
+req & P1=$!; mem & P2=$!; nod & P3=$!
+sleep 15; $A server pause k3s-worker-1; T0=$(date +%s); sleep 180
+$A server unpause k3s-worker-1; T1=$(date +%s)
+echo "behind by $(( $(date +%s) - $(ssh $W 'date +%s') )) s"   # the time paused; the ssh adds about 2 s
+ssh $W 'sudo systemctl restart systemd-timesyncd'             # else behind for up to 34 minutes (B33)
+kubectl wait node/k3s-worker-1 --for=condition=Ready --timeout=180s; sleep 60; kill $P1 $P2 $P3
+kubectl get events -A --sort-by=.lastTimestamp | grep -E 'k3s-worker-1|akasha-web'   # before the cleanup: kept about an hour
+ssh $W "sudo journalctl -u k3s-agent --since @$((T0-20)) --until @$((T1+90)) --no-pager"  # its clock was behind until the restart
+```
+
+The summary, from the log:
+
+```bash
+awk -v t0="$T0" -v t1="$T1" '
+  $2=="req" { p = ($1<t0) ? "1 before" : ($1<t1 ? "2 paused" : "3 after"); n[p]++
+              if ($3=="fail") { f[p]++; if (!(p in a)) a[p]=$1-(p=="3 after"?t1:t0); z[p]=$1-(p=="3 after"?t1:t0) } }
+  $2=="member" && $3=="k3s-worker-1" { if ($1>=t0 && $1<t1 && $4!="ONLINE" && md=="") md=($1-t0) " s after the pause (" $4 ")"
+                                       if ($1>=t1 && $4=="ONLINE" && mu=="") mu=($1-t1) " s after the unpause" }
+  $2=="node" { if ($1>=t0 && $1<t1 && $3!="True" && nd=="") nd=($1-t0) " s after the pause (" $3 ")"
+               if ($1>=t1 && $3=="True" && nu=="") nu=($1-t1) " s after the unpause" }
+  END { for (p in n) printf "requests %s: %d, failed %d%s\n", substr(p,3), n[p], f[p], (p in a) ? sprintf(", from %d s to %d s", a[p], z[p]) : ""
+        print "member k3s-worker-1 down: " (md==""?"never":md) "; online again: " (mu==""?"not seen":mu)
+        print "node k3s-worker-1 not Ready: " (nd==""?"never":nd) "; Ready again: " (nu==""?"not seen":nu) }' "$T/log" | sort
+rm -r "${T:?}"
+```
+
+On 2027-01-01: the member down after 27 s, 7 requests failed of 151 until 25 s; the node `Unknown`
+after 42 s; after `unpause`, 2 failed of 58 between 3 and 6 s, the member online after 4 s, the node
+`Ready` after 11 s; the clock 187 s behind until the restart (ADR-0076 Updates). If the block stops
+halfway, the worker may still be paused: `kill $P1 $P2 $P3; $A server unpause k3s-worker-1`, then the
+restart of timesyncd.
 
 Delete everything; nothing of it may stay in OpenStack:
 
