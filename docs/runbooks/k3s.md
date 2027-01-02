@@ -411,6 +411,43 @@ The role checks that chrony is synchronised to the router only, with `makestep 1
 - **Diagnosis:** `chronyc -n sources` on the VM: `^?` means no answer from the router (its
   `allow` list, role `router_time`, or the path through the project router).
 
+## Live-migrate the server (step 4g-2c)
+
+The server can move to the other compute while it runs, for the maintenance of a compute; the
+workers cannot (hard anti-affinity). Only the admin may choose the destination: from a Kolla
+session ([openstack-deploy.md](openstack-deploy.md), "A Kolla session"), on the bastion as `akasha`,
+after a `git pull` of `~/akasha`. Not between 23:50 and 00:40 or 11:50 and 12:40 UTC: the etcd
+snapshots at 00:00 and 12:00 and the backup at 00:30 and 12:30 would compete for the same disk.
+First a snapshot and the backup (`Result=success`, as in "Restore the cluster on a new server").
+
+```bash
+cd ~/akasha/infra/kolla
+O() { OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml OS_CLOUD=kolla-admin-internal mise exec -- uv run --locked openstack "$@"; }
+S=$(O server list --all-projects --name '^k3s-server-1$' -f value -c ID)   # the admin finds it by ID only
+O server list --all-projects --long -f value -c Name -c Host | grep k3s   # where each VM is
+OS_CLIENT_CONFIG_FILE=/run/akasha-kolla/clouds.yaml mise exec -- uv run --locked python ~/akasha/infra/scripts/live_migrate.py "$S" os-cmp02
+```
+
+The script refuses to start unless the destination keeps at least 300 MiB once the server's memory
+is there (the computes have no swap: their OOM killer would take the worker already there), prints
+the commands to abort by hand, then every second the progress and the destination's memory. It
+aborts below 250 MiB, when the memory cannot be read three times in a row, or after 300 s (a fourth
+argument raises it, 600 once if a healthy migration was cut). It ends with `after: … on <host> …
+completed`. `openstack server migrate --wait` would say "Complete" even after a failure: always
+read the host.
+
+On 2027-01-02: about 30 s each way; the API out for at most 1.4 s from a worker, 2.9 s through the
+floating IP; K3s not restarted (ADR-0074 Updates). Then on each compute
+`sudo docker exec nova_libvirt virsh list --all`: the server's domain runs on one of them only.
+
+- **Symptom:** `after:` shows `failed` or `error`, the server still on its source.
+- **Diagnosis:** Nova rolled it back; `O server event list "$S"` and `nova-compute`'s log on both
+  computes. Nothing to undo.
+- **Symptom:** the server `ERROR`, or its domain paused on the source.
+- **Diagnosis:** `virsh list --all` on both computes first. A paused source with no domain on the
+  destination: `virsh resume` it there (INFERRED: libvirt usually does). A domain running on one
+  host: `O server set --state active "$S"`, then `O server show` must name that host.
+
 ## Node exporters (step 4g-1)
 
 Each VM runs the upstream node exporter, role `vm_node_exporter` (ADR-0079): a hardened unit

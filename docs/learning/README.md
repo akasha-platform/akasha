@@ -17,4 +17,5 @@ plain words, an example. They explain; the decisions and their reasons are in th
 | [alert-order.md](alert-order.md) | Why does one cause send one message, not a dozen? Why do alerts wait different times? Why is a 401 a good answer? |
 | [volume-failover.md](volume-failover.md) | Why does a pod with a volume stay stuck when its worker dies? What does the `out-of-service` taint do, and when is it dangerous? |
 | [hung-node.md](hung-node.md) | What changes when a node hangs instead of dying? Who notices it, and when? Why is its clock late afterwards? |
+| [live-migration.md](live-migration.md) | How does a running VM move to another computer? What stops, and for how long? Why may only the admin do it? |
 | [promql-or.md](promql-or.md) | Why did `a or b` return only `a`? How to ask Prometheus for two metrics at once? |
