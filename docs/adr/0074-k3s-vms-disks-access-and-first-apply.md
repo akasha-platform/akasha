@@ -118,3 +118,30 @@ In step 4g: a reboot of `os-ctl01` leaves the nodes `Ready`, and the server is l
   * Memory before K3s: 269 MiB used on the server, 261 on a worker; `insa` went from 12 271 to
     9 822 MiB available (ADR-0069).
 * 2026-12-26: each worker gets a floating IP too, for the home node's scrapes of its node exporter (9100 from the tailnet only, no new SSH path): [ADR-0079](0079-k3s-vms-in-the-home-monitoring.md), which departs from "one floating IP, on the server".
+* 2027-01-02 (P4 step 4g-2c, the server live-migrated; plan approved by the owner, reviewed
+  independently): `k3s-server-1` from os-cmp01 to os-cmp02, then back, with
+  `infra/scripts/live_migrate.py` in a Kolla session. Only the admin may choose the destination
+  (`os_compute_api:os-migrate-server:migrate_live:host` is `role:admin`, Nova stable/2026.1), so the
+  project's credentials cannot.
+  * Before: os-cmp02 had 4356 MiB available and the server's QEMU 2053 MiB RSS on os-cmp01, so it
+    kept about 2.3 GiB (the go/no-go was 300 MiB: the computes have no swap, and their OOM killer
+    would take the largest QEMU, the worker already there). Placement: 5120 of 5239 MiB after it.
+    Block migration (local disks): 2 GiB of memory and the 4.64 GiB qcow2 overlay; the backing file
+    was cached on both computes.
+  * Each way about 30 s from the request to the end (32 s there, 30 s back), migration `completed`,
+    the destination never below 2216 MiB available, `insa` never below 6434 MiB.
+  * The API, probed every 0.2 s: from worker 2 to the server's address, at most 1.4 s without an
+    answer there and none back; from the laptop through the floating IP, at most 2.8 s there and
+    1.2 s back; `/readyz` with the owner's kubeconfig, at most 2.9 s and 0.6 s. These are the time
+    from the last answer to the next one, so upper bounds. The floating IP's path takes longer: its
+    traffic enters at the new compute once OVN moved it (INFERRED). Two gaps of about 2 to 3 s on the
+    laptop's paths only, before the migration started, came from the laptop's link to the lab.
+  * K3s kept its process (`MainPID` and start time unchanged), no etcd line about a slow disk or a
+    lost lease, no OOM on either compute or on `insa`, the nodes `Ready`, the clock 6 to 8 µs off
+    after chrony's next polls (ADR-0080).
+  * Nova reported no progress of the memory copy until the last seconds (`memory -`): the disk
+    went first, then the memory in a few seconds.
+  * The stream travels in clear on the management network, the guest's memory and disk included,
+    etcd's Secrets with them (libvirt over TCP, `live_migration_with_native_tls` off): open
+    question B36.
+  * The workers still cannot be moved (hard anti-affinity with two computes).

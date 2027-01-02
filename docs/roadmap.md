@@ -428,7 +428,9 @@ in P5 (open question B28). Steps approved by the owner on 2026-12-18:
     * ✅ 4g-2c-0 2027-01-01 — the K3s VMs' clock: chrony, the router as only source every 16 s, a
       step at any update; after a pause of 60 s, right again 93 s later by itself, against 369 s
       with 64 s polls and up to 34 minutes before (PRs #248, #249, ADR-0080 Updates);
-    * 4g-2c — the server live-migrated;
+    * ✅ 4g-2c 2027-01-02 — the server live-migrated to the other compute and back, about 30 s
+      each way: the API out for at most 1.4 s from inside the cluster and 2.9 s through its
+      floating IP, K3s not restarted, no OOM (`infra/scripts/live_migrate.py`, ADR-0074 Updates);
     * 4g-2d — `os-ctl01` restarted;
   * 4g-3 — the memory measured: the cuts of B1 are chosen from it before P5.
 * 4h — L3 handed to the CI agent, with its own credential: plans of pull requests, `/apply`,
